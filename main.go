@@ -698,7 +698,7 @@ func stopPlexSessions() {
 			skipped = append(skipped, s.User.Title)
 			continue
 		}
-		if err := stopPlexSession(s.Session.ID, cfg.PlexStopMsg); err != nil {
+		if err := stopPlexSession(s.SessionKey, cfg.PlexStopMsg); err != nil {
 			errored = append(errored, s.User.Title)
 			logError("Plex: ERROR stopping session for %s: %v", s.User.Title, err)
 		} else {
