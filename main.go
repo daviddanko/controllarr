@@ -631,7 +631,7 @@ func plexRequest(method, path string) (*http.Response, error) {
 	}
 	req.Header.Set("X-Plex-Token", cfg.PlexToken)
 	req.Header.Set("X-Plex-Client-Identifier", "controllarr")
-	req.Header.Set("X-Plex-Product", "Controllarr")
+	req.Header.Set("X-Plex-Product", "controllarr")
 	req.Header.Set("Accept", "application/json")
 	return http.DefaultClient.Do(req)
 }
@@ -654,6 +654,7 @@ func getPlexSessions() ([]PlexSession, error) {
 		logError("Plex: ERROR decoding sessions: %v", err)
 		return nil, fmt.Errorf("decode sessions: %w", err)
 	}
+	logPlex("Plex: DEBUG raw sessions: %s", string(body))
 	return sessions.MediaContainer.Metadata, nil
 }
 
@@ -1021,7 +1022,7 @@ func main() {
 	log.SetFlags(log.Ldate | log.Ltime)
 	setupFileLogging("/logs")
 	http.DefaultClient.Timeout = 30 * time.Second
-	logInfo("Starting Controllarr...")
+	logInfo("Starting controllarr...")
 
 	cfg = loadConfig()
 

@@ -1,4 +1,4 @@
-# Controllarr
+# controllarr
 
 Personal home-lab service that ties together Prowlarr, Plex, and qBittorrent into one container.
 
