@@ -660,7 +660,6 @@ func getPlexSessions() ([]PlexSession, error) {
 func stopPlexSession(sessionKey, reason string) error {
 	path := fmt.Sprintf("/status/sessions/terminate?sessionId=%s&reason=%s&X-Plex-Token=%s",
 		url.QueryEscape(sessionKey), url.QueryEscape(reason), url.QueryEscape(cfg.PlexToken))
-	logPlex("Plex: terminating session id=%s", sessionKey)
 	resp, err := plexRequest("GET", path)
 	if err != nil {
 		return err
@@ -688,7 +687,6 @@ func stopPlexSessions() {
 		logError("Plex: ERROR fetching sessions: %v", err)
 		return
 	}
-	logPlex("Plex: %d active session(s) found", len(sessions))
 	if len(sessions) == 0 {
 		return
 	}
