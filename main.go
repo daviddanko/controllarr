@@ -24,6 +24,7 @@ const (
 	colorGold   = "\033[93m"       // Plex
 	colorRed    = "\033[38;5;196m" // errors
 	colorGreen  = "\033[38;5;42m"  // qBittorrent
+	colorPurple = "\033[38;5;135m" // Radarr
 )
 
 func logInfo(format string, args ...interface{}) {
@@ -44,6 +45,10 @@ func logQbit(format string, args ...interface{}) {
 
 func logError(format string, args ...interface{}) {
 	log.Printf(colorRed+format+colorReset, args...)
+}
+
+func logRadarr(format string, args ...interface{}) {
+	log.Printf(colorPurple+format+colorReset, args...)
 }
 
 // ── File logging ──────────────────────────────────────────────────────────────
@@ -655,7 +660,7 @@ func handleRadarrWebhook(w http.ResponseWriter, r *http.Request) {
 		msg += fmt.Sprintf(" [%s]", strings.Join(langs, ", "))
 	}
 
-	logInfo("Radarr: upgrade detected — %s", msg)
+	logRadarr("Radarr: upgrade detected — %s", msg)
 	if cfg.NtfyURL == "" {
 		logError("Radarr: NTFY_URL not set — skipping notification")
 		w.WriteHeader(http.StatusNoContent)
@@ -1120,9 +1125,9 @@ func main() {
 	}
 
 	if cfg.NtfyURL != "" {
-		logInfo("Radarr: ntfy notifications enabled → %s", cfg.NtfyURL)
+		logRadarr("Radarr: ntfy notifications enabled → %s", cfg.NtfyURL)
 	} else {
-		logInfo("Radarr: NTFY_URL not set — upgrade notifications disabled")
+		logRadarr("Radarr: NTFY_URL not set — upgrade notifications disabled")
 	}
 
 	http.HandleFunc("/health", handleHealth)
