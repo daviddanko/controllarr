@@ -47,6 +47,13 @@ Writes to `/logs/controllarr.log` (plain text, ANSI stripped). Lines older than 
 | `QBIT_MAX_SEED_DAYS` | `30` | Remove torrents seeded longer than this |
 | `QBIT_MAX_RATIO` | `1.5` | Remove torrents that hit this ratio |
 
+### Radarr upgrade notifications (optional)
+| Variable | Description |
+|---|---|
+| `NTFY_URL` | Full ntfy topic URL, e.g. `https://ntfy.example.com/my-topic` |
+
+In Radarr: **Settings → Connect → Add → Webhook**, set the URL to `http://<controllarr-host>:5678/radarr-webhook` and enable **On Download**. Upgrades are filtered server-side — fresh downloads are silently ignored, only upgrades trigger a push.
+
 ### Other
 | Variable | Description |
 |---|---|

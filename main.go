@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -180,6 +179,22 @@ type Config struct {
 	PlexStopUsers []string
 	PlexStopMsg   string
 
+	NtfyURL string
+}
+
+type RadarrWebhookPayload struct {
+	EventType string `json:"eventType"`
+	IsUpgrade bool   `json:"isUpgrade"`
+	Movie     struct {
+		Title string `json:"title"`
+		Year  int    `json:"year"`
+	} `json:"movie"`
+	MovieFile struct {
+		Quality   string `json:"quality"`
+		Languages []struct {
+			Name string `json:"name"`
+		} `json:"languages"`
+	} `json:"movieFile"`
 }
 
 type timeOfDay struct {
@@ -284,6 +299,8 @@ func loadConfig() Config {
 			}
 		}
 	}
+
+	c.NtfyURL = strings.TrimRight(os.Getenv("NTFY_URL"), "/")
 
 	// qBittorrent config — optional
 	c.QbitURL = strings.TrimRight(os.Getenv("QBIT_URL"), "/")
@@ -589,37 +606,67 @@ func triggerEnable() {
 	})
 }
 
-func handleConn(conn net.Conn) {
-	defer conn.Close()
-	buf := make([]byte, 512)
-	conn.SetReadDeadline(time.Now().Add(2 * time.Second))
-	n, _ := conn.Read(buf)
+func handleHealth(w http.ResponseWriter, r *http.Request) {
+	fmt.Fprint(w, "OK")
+}
 
-	if n > 0 && strings.HasPrefix(string(buf[:n]), "GET ") {
-		requestLine := strings.SplitN(string(buf[:n]), "\r\n", 2)[0]
-		parts := strings.Fields(requestLine)
-		path := ""
-		if len(parts) >= 2 {
-			path = parts[1]
-		}
+func handleEnableProwlarr(w http.ResponseWriter, r *http.Request) {
+	go triggerEnable()
+	fmt.Fprint(w, "OK")
+}
 
-		if path == "/health" {
-			body := "OK"
-			fmt.Fprintf(conn,
-				"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s",
-				len(body), body)
-			return
-		}
-		if path == "/enable-prowlarr" {
-			go triggerEnable()
-			body := "OK"
-			fmt.Fprintf(conn,
-				"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s",
-				len(body), body)
-			return
-		}
-		fmt.Fprintf(conn, "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+func sendNtfy(title, message string) error {
+	req, err := http.NewRequest("POST", cfg.NtfyURL, strings.NewReader(message))
+	if err != nil {
+		return err
 	}
+	req.Header.Set("Title", title)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	resp.Body.Close()
+	return nil
+}
+
+func handleRadarrWebhook(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	var payload RadarrWebhookPayload
+	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	if !payload.IsUpgrade {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+
+	var langs []string
+	for _, l := range payload.MovieFile.Languages {
+		if l.Name != "" {
+			langs = append(langs, l.Name)
+		}
+	}
+	msg := fmt.Sprintf("%s (%d) → %s", payload.Movie.Title, payload.Movie.Year, payload.MovieFile.Quality)
+	if len(langs) > 0 {
+		msg += fmt.Sprintf(" [%s]", strings.Join(langs, ", "))
+	}
+
+	logInfo("Radarr: upgrade detected — %s", msg)
+	if cfg.NtfyURL == "" {
+		logError("Radarr: NTFY_URL not set — skipping notification")
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if err := sendNtfy("Movie upgraded", msg); err != nil {
+		logError("Radarr: ERROR sending ntfy notification: %v", err)
+		http.Error(w, "notification failed", http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // ── Plex ──────────────────────────────────────────────────────────────────────
@@ -1072,18 +1119,18 @@ func main() {
 
 	}
 
-	ln, err := net.Listen("tcp", ":"+triggerPort)
-	if err != nil {
-		log.Fatalf("Failed to listen on port %s: %v", triggerPort, err)
+	if cfg.NtfyURL != "" {
+		logInfo("Radarr: ntfy notifications enabled → %s", cfg.NtfyURL)
+	} else {
+		logInfo("Radarr: NTFY_URL not set — upgrade notifications disabled")
 	}
-	logInfo("Listening on port %s", triggerPort)
 
-	for {
-		conn, err := ln.Accept()
-		if err != nil {
-			log.Printf("Accept error: %v", err)
-			continue
-		}
-		go handleConn(conn)
+	http.HandleFunc("/health", handleHealth)
+	http.HandleFunc("/enable-prowlarr", handleEnableProwlarr)
+	http.HandleFunc("/radarr-webhook", handleRadarrWebhook)
+
+	logInfo("Listening on port %s", triggerPort)
+	if err := http.ListenAndServe(":"+triggerPort, nil); err != nil {
+		log.Fatalf("HTTP server error: %v", err)
 	}
 }
