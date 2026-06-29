@@ -6,28 +6,28 @@ services:
     ports:
       - "5678:5678"
     environment:
-      - TZ=${TZ:-Europe/London}
+      - TZ=Europe/London
 
       # Prowlarr (required)
-      - PROWLARR_URL=${PROWLARR_URL:-http://prowlarr:9696}
-      - PROWLARR_API_KEY=${PROWLARR_API_KEY:-}
-      - PROWLARR_DEFAULT_INDEXERS=${PROWLARR_DEFAULT_INDEXERS:-indexer1,indexer2}
-      - PROWLARR_ENABLE_DURATION_SECONDS=${PROWLARR_ENABLE_DURATION_SECONDS:-300}
+      - PROWLARR_URL=http://prowlarr:9696
+      - PROWLARR_API_KEY=your-prowlarr-api-key
+      - PROWLARR_DEFAULT_INDEXERS=indexer1,indexer2
+      - PROWLARR_ENABLE_DURATION_SECONDS=300
 
       # Radarr — upgrade notifications via ntfy (optional)
-      - NTFY_URL=${NTFY_URL:-}
+      - NTFY_URL=https://ntfy.example.com/your-topic
 
       # Plex — scheduled session kills (optional, all or nothing)
-      - PLEX_URL=${PLEX_URL:-}
-      - PLEX_TOKEN=${PLEX_TOKEN:-}
-      - PLEX_STOP_TIMES=${PLEX_STOP_TIMES:-23:00}
-      - PLEX_STOP_USERS=${PLEX_STOP_USERS:-}
+      - PLEX_URL=http://plex:32400
+      - PLEX_TOKEN=your-plex-token
+      - PLEX_STOP_TIMES=23:00
+      - PLEX_STOP_USERS=user1,user2
 
       # qBittorrent — periodic maintenance (optional)
-      - QBIT_URL=${QBIT_URL:-}
-      - QBIT_API_KEY=${QBIT_API_KEY:-}
-      - QBIT_INTERVAL_HOURS=${QBIT_INTERVAL_HOURS:-4}
-      - QBIT_MAX_SEED_DAYS=${QBIT_MAX_SEED_DAYS:-30}
-      - QBIT_MAX_RATIO=${QBIT_MAX_RATIO:-1.5}
+      - QBIT_URL=http://qbittorrent:8080
+      - QBIT_API_KEY=your-qbit-api-key
+      - QBIT_INTERVAL_HOURS=4
+      - QBIT_MAX_SEED_DAYS=30
+      - QBIT_MAX_RATIO=1.5
     volumes:
       - ./logs:/logs
