@@ -1,0 +1,9 @@
+# compiled binary
+controllarr
+
+# Claude Code project files
+.claude/
+
+# env files (secrets)
+.env
+.env.*
