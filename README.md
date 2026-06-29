@@ -23,7 +23,7 @@ Writes to `/logs/controllarr.log` (plain text, ANSI stripped). Lines older than 
 
 ---
 
-## Docker Compose
+## docker-compose.yml
 
 ```yaml
 services:
