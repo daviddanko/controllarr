@@ -1,6 +1,6 @@
 services:
   controllarr:
-    image: ghcr.io/daviddanko/controllarr:latest
+    image: daviddanko/controllarr:latest
     container_name: controllarr
     restart: unless-stopped
     ports:

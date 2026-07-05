@@ -28,7 +28,7 @@ Writes to `/logs/controllarr.log` (plain text, ANSI stripped). Lines older than 
 ```yaml
 services:
   controllarr:
-    image: ghcr.io/daviddanko/controllarr:latest
+    image: daviddanko/controllarr:latest
     container_name: controllarr
     restart: unless-stopped
     ports:
