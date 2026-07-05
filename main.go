@@ -16,6 +16,8 @@ import (
 
 const triggerPort = "5678"
 
+var version = "dev"
+
 // ANSI colors
 const (
 	colorReset  = "\033[0m"
@@ -1081,7 +1083,7 @@ func main() {
 	log.SetFlags(log.Ldate | log.Ltime)
 	setupFileLogging("/logs")
 	http.DefaultClient.Timeout = 30 * time.Second
-	logInfo("Starting controllarr...")
+	logInfo("Starting controllarr %s...", version)
 
 	cfg = loadConfig()
 
