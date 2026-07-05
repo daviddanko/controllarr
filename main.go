@@ -147,7 +147,10 @@ func formatDuration(d time.Duration) string {
 }
 
 func withRetry(name string, logFn func(string, ...interface{}), fn func() error) {
-	backoff := []time.Duration{30 * time.Second, 60 * time.Second, 120 * time.Second}
+	withRetryBackoff(name, logFn, []time.Duration{30 * time.Second, 60 * time.Second, 120 * time.Second}, fn)
+}
+
+func withRetryBackoff(name string, logFn func(string, ...interface{}), backoff []time.Duration, fn func() error) {
 	if err := fn(); err == nil {
 		return
 	}
@@ -748,9 +751,16 @@ func stopPlexSessions() {
 			skipped = append(skipped, s.User.Title)
 			continue
 		}
-		if err := stopPlexSession(s.Session.ID, cfg.PlexStopMsg); err != nil {
+		var stopErr error
+		withRetryBackoff(fmt.Sprintf("Plex: stop session for %s", s.User.Title), logPlex,
+			[]time.Duration{5 * time.Second, 15 * time.Second, 30 * time.Second},
+			func() error {
+				stopErr = stopPlexSession(s.Session.ID, cfg.PlexStopMsg)
+				return stopErr
+			})
+		if stopErr != nil {
 			errored = append(errored, s.User.Title)
-			logError("Plex: ERROR stopping session for %s: %v", s.User.Title, err)
+			logError("Plex: ERROR stopping session for %s: %v", s.User.Title, stopErr)
 		} else {
 			stopped = append(stopped, s.User.Title)
 		}
