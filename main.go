@@ -1054,6 +1054,30 @@ func startProwlarrReconnect() {
 	}
 }
 
+func startPlexReconnect() {
+	for attempt := 0; ; attempt++ {
+		wait := reconnectDelay(attempt)
+		logPlex("Plex: retrying in %s...", formatDuration(wait))
+		time.Sleep(wait)
+		if sessions, err := getPlexSessions(); err != nil {
+			logPlex("Plex: retry failed — %v", err)
+		} else {
+			logPlex("Plex: connected — %d active session(s) | users: %s | schedule: %s",
+				len(sessions),
+				strings.Join(cfg.PlexStopUsers, ", "),
+				func() string {
+					var ts []string
+					for _, t := range cfg.PlexStopTimes {
+						ts = append(ts, fmt.Sprintf("%02d:%02d", t.hour, t.min))
+					}
+					return strings.Join(ts, ", ")
+				}())
+			go startPlexScheduler()
+			return
+		}
+	}
+}
+
 func startQbitReconnect() {
 	for attempt := 0; ; attempt++ {
 		wait := reconnectDelay(attempt)
@@ -1104,7 +1128,7 @@ func main() {
 		sessions, err := getPlexSessions()
 		if err != nil {
 			logPlex("Plex: connection FAILED — %v", err)
-			logPlex("Plex: session stopper will NOT start")
+			go startPlexReconnect()
 		} else {
 			logPlex("Plex: OK — %d active session(s) | users: %s | schedule: %s",
 				len(sessions),
