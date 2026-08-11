@@ -35,6 +35,7 @@ services:
       - "5678:5678"
     environment:
       - TZ=Europe/London
+      - DEBUG=false
 
       # Prowlarr (required)
       - PROWLARR_URL=http://prowlarr:9696
