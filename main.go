@@ -45,8 +45,33 @@ func logQbit(format string, args ...interface{}) {
 	log.Printf(colorGreen+format+colorReset, args...)
 }
 
+func logQbitDebug(format string, args ...interface{}) {
+	if cfg.Debug {
+		log.Printf(colorGreen+format+colorReset, args...)
+	}
+}
+
+func logPlexDebug(format string, args ...interface{}) {
+	if cfg.Debug {
+		log.Printf(colorGold+format+colorReset, args...)
+	}
+}
+
 func logError(format string, args ...interface{}) {
-	log.Printf(colorRed+format+colorReset, args...)
+	msg := fmt.Sprintf(format, args...)
+	log.Print(colorRed + msg + colorReset)
+	notifyError(msg)
+}
+
+func notifyError(msg string) {
+	if cfg.NtfyURL == "" {
+		return
+	}
+	go func() {
+		if err := sendNtfy("controllarr error", msg); err != nil {
+			log.Printf(colorRed+"ntfy: ERROR sending error notification: %v"+colorReset, err)
+		}
+	}()
 }
 
 func logRadarr(format string, args ...interface{}) {
@@ -190,6 +215,8 @@ type Config struct {
 	PlexStopMsg   string
 
 	NtfyURL string
+
+	Debug bool
 }
 
 type RadarrWebhookPayload struct {
@@ -200,11 +227,17 @@ type RadarrWebhookPayload struct {
 		Year  int    `json:"year"`
 	} `json:"movie"`
 	MovieFile struct {
-		Quality   string `json:"quality"`
-		Languages []struct {
-			Name string `json:"name"`
-		} `json:"languages"`
+		Quality   string           `json:"quality"`
+		Languages []RadarrLanguage `json:"languages"`
 	} `json:"movieFile"`
+	DeletedFiles []struct {
+		Quality   string           `json:"quality"`
+		Languages []RadarrLanguage `json:"languages"`
+	} `json:"deletedFiles"`
+}
+
+type RadarrLanguage struct {
+	Name string `json:"name"`
 }
 
 type timeOfDay struct {
@@ -274,6 +307,7 @@ func loadConfig() Config {
 		DefaultIndexerNames: defaultNames,
 		EnableDuration:      time.Duration(secs) * time.Second,
 		PlexStopMsg:         "Session stopped by an automatic task. Resume playback if you're not asleep.",
+		Debug:               os.Getenv("DEBUG") == "true",
 	}
 
 	c.PlexURL = strings.TrimRight(os.Getenv("PLEX_URL"), "/")
@@ -639,6 +673,19 @@ func sendNtfy(title, message string) error {
 	return nil
 }
 
+func describeMovieFile(quality string, languages []RadarrLanguage) string {
+	var langs []string
+	for _, l := range languages {
+		if l.Name != "" {
+			langs = append(langs, l.Name)
+		}
+	}
+	if len(langs) == 0 {
+		return quality
+	}
+	return fmt.Sprintf("%s [%s]", quality, strings.Join(langs, ", "))
+}
+
 func handleRadarrWebhook(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -654,15 +701,11 @@ func handleRadarrWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var langs []string
-	for _, l := range payload.MovieFile.Languages {
-		if l.Name != "" {
-			langs = append(langs, l.Name)
-		}
-	}
-	msg := fmt.Sprintf("%s (%d) → %s", payload.Movie.Title, payload.Movie.Year, payload.MovieFile.Quality)
-	if len(langs) > 0 {
-		msg += fmt.Sprintf(" [%s]", strings.Join(langs, ", "))
+	newDesc := describeMovieFile(payload.MovieFile.Quality, payload.MovieFile.Languages)
+	msg := fmt.Sprintf("%s (%d): %s", payload.Movie.Title, payload.Movie.Year, newDesc)
+	if len(payload.DeletedFiles) > 0 {
+		oldDesc := describeMovieFile(payload.DeletedFiles[0].Quality, payload.DeletedFiles[0].Languages)
+		msg = fmt.Sprintf("%s (%d): %s → %s", payload.Movie.Title, payload.Movie.Year, oldDesc, newDesc)
 	}
 
 	logRadarr("Radarr: upgrade detected — %s", msg)
@@ -780,7 +823,7 @@ func stopPlexSessions() {
 func startPlexScheduler() {
 	for {
 		next := nextStopTime()
-		logPlex("Plex: next session stop at %s (in %s)", next.Format("15:04"), time.Until(next).Round(time.Second))
+		logPlexDebug("Plex: next session stop at %s (in %s)", next.Format("15:04"), time.Until(next).Round(time.Second))
 		time.Sleep(time.Until(next))
 		logPlex("Plex: stop time reached — stopping sessions for: %s", strings.Join(cfg.PlexStopUsers, ", "))
 		stopPlexSessions()
@@ -946,7 +989,7 @@ func isUnregistered(msgs []string) bool {
 }
 
 func runQbitCleanupOnce() error {
-	logQbit("qBit: starting maintenance")
+	logQbitDebug("qBit: starting maintenance")
 
 	body, err := qbitRequest("/api/v2/torrents/info")
 	if err != nil {
@@ -997,7 +1040,7 @@ func runQbitCleanupOnce() error {
 	}
 
 	if tagged == 0 && len(removed) == 0 && len(errored) == 0 {
-		logQbit("qBit: nothing to tag or remove")
+		logQbitDebug("qBit: nothing to tag or remove")
 		return nil
 	}
 	summary := fmt.Sprintf("qBit: done — tagged: %d | removed: %d", tagged, len(removed))
@@ -1014,7 +1057,7 @@ func startQbitScheduler() {
 			return runQbitCleanupOnce()
 		})
 		next := time.Now().Add(cfg.QbitInterval)
-		logQbit("qBit: next run at %s (in %s)", next.Format("15:04"), formatDuration(cfg.QbitInterval))
+		logQbitDebug("qBit: next run at %s (in %s)", next.Format("15:04"), formatDuration(cfg.QbitInterval))
 		time.Sleep(cfg.QbitInterval)
 	}
 }
