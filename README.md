@@ -65,6 +65,11 @@ services:
 
 ## Environment variables
 
+### General (optional)
+| Variable | Default | Description |
+|---|---|---|
+| `DEBUG` | `false` | Set to `true` to log routine heartbeat lines (qBit maintenance runs, Plex next-stop times) that are otherwise suppressed |
+
 ### Prowlarr (required)
 | Variable | Default | Description |
 |---|---|---|
@@ -93,7 +98,7 @@ services:
 ### Radarr (optional)
 | Variable | Description |
 |---|---|
-| `NTFY_URL` | Full ntfy topic URL, e.g. `https://ntfy.example.com/my-topic` |
+| `NTFY_URL` | Full ntfy topic URL, e.g. `https://ntfy.example.com/my-topic`. Used for Radarr upgrade notifications and, if set, also pushes any logged error from Prowlarr/Plex/qBit/Radarr |
 
 **Radarr setup:** Settings → Connect → Add → Webhook
 - URL: `http://controllarr:5678/radarr-webhook` (use the Docker service name if in the same stack)
