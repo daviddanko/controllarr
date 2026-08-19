@@ -805,7 +805,8 @@ func stopPlexSessions() {
 			})
 		if stopErr != nil {
 			errored = append(errored, s.User.Title)
-			logError("Plex: ERROR stopping session for %s: %v", s.User.Title, stopErr)
+			logError("Plex: ERROR stopping session for %s (sessionKey=%s sessionId=%q player=%s): %v",
+				s.User.Title, s.SessionKey, s.Session.ID, s.Player.MachineIdentifier, stopErr)
 		} else {
 			stopped = append(stopped, s.User.Title)
 		}
