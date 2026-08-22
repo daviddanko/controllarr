@@ -26,8 +26,7 @@ const (
 	colorGold   = "\033[93m"       // Plex
 	colorRed    = "\033[38;5;196m" // errors
 	colorGreen  = "\033[38;5;42m"  // qBittorrent
-	colorPurple = "\033[38;5;135m" // Radarr
-	colorCyan   = "\033[38;5;51m"  // Sonarr
+	colorCyan   = "\033[38;5;51m"  // Radarr / Sonarr
 )
 
 func logInfo(format string, args ...interface{}) {
@@ -76,7 +75,7 @@ func notifyError(msg string) {
 }
 
 func logRadarr(format string, args ...interface{}) {
-	log.Printf(colorPurple+format+colorReset, args...)
+	log.Printf(colorCyan+format+colorReset, args...)
 }
 
 func logSonarr(format string, args ...interface{}) {
