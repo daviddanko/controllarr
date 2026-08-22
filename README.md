@@ -9,8 +9,8 @@ Personal home-lab service that ties together Prowlarr, Radarr, Plex, and qBittor
 ### Prowlarr — on-demand indexer enable
 Listens on port **5678**. A GET to `/enable-prowlarr` enables all Prowlarr indexers for a configurable window (default 5 min), then restores only the default indexers. Hitting the endpoint while the window is active resets the timer.
 
-### Radarr — upgrade notifications via ntfy
-Receives Radarr webhook events at `POST /radarr-webhook`. Radarr requires both "On File Import" and "On File Upgrade" to be checked, so filtering is done server-side: only upgrades (`isUpgrade: true`) trigger an ntfy push. Fresh downloads are silently ignored.
+### Radarr / Sonarr — upgrade notifications via ntfy
+Receives Radarr webhook events at `POST /radarr-webhook` and Sonarr webhook events at `POST /sonarr-webhook`. Both apps require "On File Import" and "On File Upgrade" to be checked, so filtering is done server-side: only upgrades (`isUpgrade: true`) trigger an ntfy push. Fresh downloads are silently ignored.
 
 ### Plex — scheduled session kills
 At configured times (e.g. midnight, 1am), kills active Plex sessions for specific users. Sends a message before terminating so they know it wasn't a crash.
@@ -43,7 +43,7 @@ services:
       - PROWLARR_DEFAULT_INDEXERS=indexer1,indexer2
       - PROWLARR_ENABLE_DURATION_SECONDS=300
 
-      # Radarr — upgrade notifications via ntfy (optional)
+      # Radarr / Sonarr — upgrade notifications via ntfy (optional)
       - NTFY_URL=https://ntfy.example.com/your-topic
 
       # Plex — scheduled session kills (optional, all or nothing)
@@ -96,15 +96,20 @@ services:
 | `QBIT_MAX_SEED_DAYS` | `30` | Remove torrents seeded longer than this |
 | `QBIT_MAX_RATIO` | `1.5` | Remove torrents that hit this ratio |
 
-### Radarr (optional)
+### Radarr / Sonarr (optional)
 | Variable | Description |
 |---|---|
-| `NTFY_URL` | Full ntfy topic URL, e.g. `https://ntfy.example.com/my-topic`. Used for Radarr upgrade notifications and, if set, also pushes any logged error from Prowlarr/Plex/qBit/Radarr |
+| `NTFY_URL` | Full ntfy topic URL, e.g. `https://ntfy.example.com/my-topic`. Used for Radarr/Sonarr upgrade notifications and, if set, also pushes any logged error from Prowlarr/Plex/qBit/Radarr/Sonarr |
 
 **Radarr setup:** Settings → Connect → Add → Webhook
 - URL: `http://controllarr:5678/radarr-webhook` (use the Docker service name if in the same stack)
 - Method: POST
 - Triggers: check **On File Import** and **On File Upgrade** (both required by Radarr)
+
+**Sonarr setup:** Settings → Connect → Add → Webhook
+- URL: `http://controllarr:5678/sonarr-webhook` (use the Docker service name if in the same stack)
+- Method: POST
+- Triggers: check **On File Import** and **On File Upgrade** (both required by Sonarr)
 
 Upgrades are filtered server-side — only `isUpgrade: true` events send an ntfy push.
 

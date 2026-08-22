@@ -27,6 +27,7 @@ const (
 	colorRed    = "\033[38;5;196m" // errors
 	colorGreen  = "\033[38;5;42m"  // qBittorrent
 	colorPurple = "\033[38;5;135m" // Radarr
+	colorCyan   = "\033[38;5;51m"  // Sonarr
 )
 
 func logInfo(format string, args ...interface{}) {
@@ -76,6 +77,10 @@ func notifyError(msg string) {
 
 func logRadarr(format string, args ...interface{}) {
 	log.Printf(colorPurple+format+colorReset, args...)
+}
+
+func logSonarr(format string, args ...interface{}) {
+	log.Printf(colorCyan+format+colorReset, args...)
 }
 
 // ── File logging ──────────────────────────────────────────────────────────────
@@ -238,6 +243,26 @@ type RadarrWebhookPayload struct {
 
 type RadarrLanguage struct {
 	Name string `json:"name"`
+}
+
+type SonarrWebhookPayload struct {
+	EventType string `json:"eventType"`
+	IsUpgrade bool   `json:"isUpgrade"`
+	Series    struct {
+		Title string `json:"title"`
+	} `json:"series"`
+	Episodes []struct {
+		SeasonNumber  int `json:"seasonNumber"`
+		EpisodeNumber int `json:"episodeNumber"`
+	} `json:"episodes"`
+	EpisodeFile struct {
+		Quality   string           `json:"quality"`
+		Languages []RadarrLanguage `json:"languages"`
+	} `json:"episodeFile"`
+	DeletedFiles []struct {
+		Quality   string           `json:"quality"`
+		Languages []RadarrLanguage `json:"languages"`
+	} `json:"deletedFiles"`
 }
 
 type timeOfDay struct {
@@ -576,7 +601,7 @@ func restoreDefaultIndexersOnce() error {
 			keptOn = append(keptOn, r.name)
 		case "error":
 			errored = append(errored, r.name)
-		// "skip": already disabled and not a default — nothing to do
+			// "skip": already disabled and not a default — nothing to do
 		}
 	}
 
@@ -716,6 +741,55 @@ func handleRadarrWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := sendNtfy("Movie upgraded", msg); err != nil {
 		logError("Radarr: ERROR sending ntfy notification: %v", err)
+		http.Error(w, "notification failed", http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func describeEpisodes(payload SonarrWebhookPayload) string {
+	if len(payload.Episodes) == 0 {
+		return ""
+	}
+	season := payload.Episodes[0].SeasonNumber
+	first := payload.Episodes[0].EpisodeNumber
+	last := payload.Episodes[len(payload.Episodes)-1].EpisodeNumber
+	if first == last {
+		return fmt.Sprintf("S%02dE%02d", season, first)
+	}
+	return fmt.Sprintf("S%02dE%02d-E%02d", season, first, last)
+}
+
+func handleSonarrWebhook(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	var payload SonarrWebhookPayload
+	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	if !payload.IsUpgrade {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+
+	newDesc := describeMovieFile(payload.EpisodeFile.Quality, payload.EpisodeFile.Languages)
+	msg := fmt.Sprintf("%s %s: %s", payload.Series.Title, describeEpisodes(payload), newDesc)
+	if len(payload.DeletedFiles) > 0 {
+		oldDesc := describeMovieFile(payload.DeletedFiles[0].Quality, payload.DeletedFiles[0].Languages)
+		msg = fmt.Sprintf("%s %s: %s → %s", payload.Series.Title, describeEpisodes(payload), oldDesc, newDesc)
+	}
+
+	logSonarr("Sonarr: upgrade detected — %s", msg)
+	if cfg.NtfyURL == "" {
+		logError("Sonarr: NTFY_URL not set — skipping notification")
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if err := sendNtfy("Episode upgraded", msg); err != nil {
+		logError("Sonarr: ERROR sending ntfy notification: %v", err)
 		http.Error(w, "notification failed", http.StatusInternalServerError)
 		return
 	}
@@ -1206,13 +1280,16 @@ func main() {
 
 	if cfg.NtfyURL != "" {
 		logRadarr("Radarr: ntfy notifications enabled → %s", cfg.NtfyURL)
+		logSonarr("Sonarr: ntfy notifications enabled → %s", cfg.NtfyURL)
 	} else {
 		logRadarr("Radarr: NTFY_URL not set — upgrade notifications disabled")
+		logSonarr("Sonarr: NTFY_URL not set — upgrade notifications disabled")
 	}
 
 	http.HandleFunc("/health", handleHealth)
 	http.HandleFunc("/enable-prowlarr", handleEnableProwlarr)
 	http.HandleFunc("/radarr-webhook", handleRadarrWebhook)
+	http.HandleFunc("/sonarr-webhook", handleSonarrWebhook)
 
 	logInfo("Listening on port %s", triggerPort)
 	if err := http.ListenAndServe(":"+triggerPort, nil); err != nil {
