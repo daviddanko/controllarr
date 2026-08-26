@@ -18,6 +18,7 @@ const (
 	colorRed    = "\033[38;5;196m" // errors
 	colorGreen  = "\033[38;5;42m"  // qBittorrent
 	colorCyan   = "\033[38;5;51m"  // Radarr / Sonarr
+	colorViolet = "\033[38;5;141m" // calendar
 )
 
 func logInfo(format string, args ...interface{}) {
@@ -60,6 +61,10 @@ func logRadarr(format string, args ...interface{}) {
 
 func logSonarr(format string, args ...interface{}) {
 	log.Printf(colorCyan+format+colorReset, args...)
+}
+
+func logCalendar(format string, args ...interface{}) {
+	log.Printf(colorViolet+format+colorReset, args...)
 }
 
 // ── File logging ──────────────────────────────────────────────────────────────
