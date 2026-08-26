@@ -1,9 +1,20 @@
-<h1>
-  <img src="assets/icon.png" alt="" height="34" valign="middle">
-  controllarr
-</h1>
+<p align="center">
+  <img src="assets/icon.png" width="140" alt="Controllarr Logo" />
+</p>
 
-Personal home-lab service that ties together Prowlarr, Sonarr, Radarr, Plex, and qBittorrent into one container.
+<h1 align="center">Controllarr<br><br></h1>
+
+<p align="center">
+  <strong>One container that runs the chores across your homelab media stack.</strong>
+</p>
+
+<p align="center">
+  Controllarr ties Prowlarr, Sonarr, Radarr, Plex, and qBittorrent together and handles the recurring jobs between them — on-demand indexer windows, upgrade notifications, scheduled Plex session kills, torrent maintenance, and an upcoming-releases calendar.
+</p>
+
+<p align="center">
+  <sub>Fully vibecoded</sub>
+</p>
 
 ---
 
