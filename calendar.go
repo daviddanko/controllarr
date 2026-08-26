@@ -3,8 +3,10 @@ package main
 import (
 	"fmt"
 	"html/template"
+	"io"
 	"net/http"
 	"sort"
+	"strconv"
 	"sync"
 	"time"
 )
@@ -42,22 +44,39 @@ func parseArrDate(s string) (time.Time, bool) {
 	return time.Time{}, false
 }
 
+func dateOnly(t time.Time, loc *time.Location) time.Time {
+	t = t.In(loc)
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, loc)
+}
+
+// weekStart returns midnight on the Monday of t's week.
+func weekStart(t time.Time, loc *time.Location) time.Time {
+	d := dateOnly(t, loc)
+	wd := int(d.Weekday()) // Sunday = 0
+	if wd == 0 {
+		wd = 7
+	}
+	return d.AddDate(0, 0, -(wd - 1))
+}
+
 // ── Building the merged calendar ──────────────────────────────────────────────
 
 type calEntry struct {
-	When     time.Time
-	DateOnly bool
-	Source   string // "tv" | "movie"
-	Title    string
-	Sub      string
-	HasFile  bool
+	When      time.Time
+	DateOnly  bool
+	Source    string // "tv" | "movie"
+	Title     string // series or movie name
+	Code      string // "2x01" (tv only)
+	EpTitle   string // episode title (tv only)
+	Badge     string // "Season premiere", "Series finale", "Digital release"
+	BadgeKind string // "premiere" | "finale" | "digital"
+	HasFile   bool
+	PosterID  int    // Sonarr series id / Radarr movie id, for the poster proxy
+	Link      string // browser-facing Sonarr/Radarr URL for this title
 }
 
-func buildCalendar() ([]calEntry, []string) {
+func buildCalendar(start, end time.Time) ([]calEntry, []string) {
 	loc := time.Local
-	now := time.Now().In(loc)
-	start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc)
-	end := start.AddDate(0, 0, cfg.CalendarDays)
 
 	var entries []calEntry
 	var warnings []string
@@ -72,17 +91,22 @@ func buildCalendar() ([]calEntry, []string) {
 				if !ok {
 					continue
 				}
-				code := fmt.Sprintf("S%02dE%02d", e.SeasonNumber, e.EpisodeNumber)
-				sub := code
-				if e.Title != "" {
-					sub = code + " · " + e.Title
+				badge, kind := sonarrBadge(e)
+				link := ""
+				if cfg.SonarrPublicURL != "" && e.Series.TitleSlug != "" {
+					link = cfg.SonarrPublicURL + "/series/" + e.Series.TitleSlug
 				}
 				entries = append(entries, calEntry{
-					When:    t.In(loc),
-					Source:  "tv",
-					Title:   e.Series.Title,
-					Sub:     sub,
-					HasFile: e.HasFile,
+					When:      t.In(loc),
+					Source:    "tv",
+					Title:     e.Series.Title,
+					Code:      fmt.Sprintf("%dx%02d", e.SeasonNumber, e.EpisodeNumber),
+					EpTitle:   e.Title,
+					Badge:     badge,
+					BadgeKind: kind,
+					HasFile:   e.HasFile,
+					PosterID:  e.Series.ID,
+					Link:      link,
 				})
 			}
 		}
@@ -105,13 +129,20 @@ func buildCalendar() ([]calEntry, []string) {
 				if m.Year > 0 {
 					title = fmt.Sprintf("%s (%d)", m.Title, m.Year)
 				}
+				link := ""
+				if cfg.RadarrPublicURL != "" && m.TitleSlug != "" {
+					link = cfg.RadarrPublicURL + "/movie/" + m.TitleSlug
+				}
 				entries = append(entries, calEntry{
-					When:     d,
-					DateOnly: true,
-					Source:   "movie",
-					Title:    title,
-					Sub:      "Digital release",
-					HasFile:  m.HasFile,
+					When:      d,
+					DateOnly:  true,
+					Source:    "movie",
+					Title:     title,
+					Badge:     "Digital release",
+					BadgeKind: "digital",
+					HasFile:   m.HasFile,
+					PosterID:  m.ID,
+					Link:      link,
 				})
 			}
 		}
@@ -125,57 +156,225 @@ func buildCalendar() ([]calEntry, []string) {
 
 const calTTL = 5 * time.Minute
 
+type calCacheEntry struct {
+	entries  []calEntry
+	warnings []string
+	at       time.Time
+}
+
 var (
-	calMu       sync.Mutex
-	calEntries  []calEntry
-	calWarnings []string
-	calAt       time.Time
+	calMu    sync.Mutex
+	calCache = map[string]calCacheEntry{} // keyed by grid start date; one entry per visible month
 )
 
-func getCalendar(noCache bool) ([]calEntry, []string, time.Time) {
+// getCalendar returns the merged calendar for [start, end), cached per range for
+// calTTL. The cache holds one small entry per navigable month; stale entries are
+// swept on write so it can't grow without bound as real time advances.
+func getCalendar(start, end time.Time, noCache bool) ([]calEntry, []string, time.Time) {
+	key := start.Format("2006-01-02")
 	calMu.Lock()
 	defer calMu.Unlock()
-	if !noCache && !calAt.IsZero() && time.Since(calAt) < calTTL {
-		return calEntries, calWarnings, calAt
+	if e, ok := calCache[key]; ok && !noCache && time.Since(e.at) < calTTL {
+		return e.entries, e.warnings, e.at
 	}
-	calEntries, calWarnings = buildCalendar()
-	calAt = time.Now()
-	return calEntries, calWarnings, calAt
+	for k, e := range calCache {
+		if time.Since(e.at) > calTTL {
+			delete(calCache, k)
+		}
+	}
+	entries, warnings := buildCalendar(start, end)
+	e := calCacheEntry{entries: entries, warnings: warnings, at: time.Now()}
+	calCache[key] = e
+	go prewarmPosters(entries)
+	return e.entries, e.warnings, e.at
+}
+
+// ── Poster proxy ──────────────────────────────────────────────────────────────
+//
+// Sonarr/Radarr artwork needs the API key, so the browser can't fetch it
+// directly. This proxies /api/v3/mediacover/{id}/poster.jpg with the key
+// attached and caches the bytes in memory (posters rarely change).
+
+const posterTTL = 24 * time.Hour
+
+// Neutral card shown when a poster can't be fetched, so the grid stays tidy.
+const posterPlaceholder = `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="180">` +
+	`<rect width="120" height="180" fill="#22272e"/>` +
+	`<path d="M60 72a15 15 0 100 30 15 15 0 000-30zM30 138c0-16 13-26 30-26s30 10 30 26z" fill="#3a414b"/></svg>`
+
+type posterEntry struct {
+	body []byte
+	ct   string
+	at   time.Time
+}
+
+var (
+	posterMu    sync.Mutex
+	posterCache = map[string]posterEntry{}
+)
+
+func isAllDigits(s string) bool {
+	if s == "" || len(s) > 9 {
+		return false
+	}
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func fetchPoster(src, id string) (posterEntry, bool) {
+	var baseURL, apiKey string
+	switch src {
+	case "tv":
+		baseURL, apiKey = cfg.SonarrURL, cfg.SonarrAPIKey
+	case "movie":
+		baseURL, apiKey = cfg.RadarrURL, cfg.RadarrAPIKey
+	}
+	if baseURL == "" {
+		return posterEntry{}, false
+	}
+	resp, err := arrRequest(baseURL, apiKey, "/api/v3/mediacover/"+id+"/poster.jpg")
+	if err != nil {
+		return posterEntry{}, false
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return posterEntry{}, false
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 5<<20))
+	if err != nil {
+		return posterEntry{}, false
+	}
+	ct := resp.Header.Get("Content-Type")
+	if ct == "" {
+		ct = "image/jpeg"
+	}
+	return posterEntry{body: body, ct: ct, at: time.Now()}, true
+}
+
+func cachedPoster(src, id string) (posterEntry, bool) {
+	key := src + "/" + id
+	posterMu.Lock()
+	e, ok := posterCache[key]
+	posterMu.Unlock()
+	if ok && time.Since(e.at) < posterTTL {
+		return e, true
+	}
+	e, ok = fetchPoster(src, id)
+	if !ok {
+		return posterEntry{}, false
+	}
+	posterMu.Lock()
+	posterCache[key] = e
+	posterMu.Unlock()
+	return e, true
+}
+
+func prewarmPosters(entries []calEntry) {
+	for _, e := range entries {
+		if e.PosterID > 0 {
+			cachedPoster(e.Source, strconv.Itoa(e.PosterID))
+		}
+	}
+}
+
+func handleCalendarPoster(w http.ResponseWriter, r *http.Request) {
+	src := r.URL.Query().Get("src")
+	id := r.URL.Query().Get("id")
+	if (src != "tv" && src != "movie") || !isAllDigits(id) {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	if e, ok := cachedPoster(src, id); ok {
+		w.Header().Set("Content-Type", e.ct)
+		w.Header().Set("Cache-Control", "public, max-age=86400")
+		w.Write(e.body)
+		return
+	}
+	w.Header().Set("Content-Type", "image/svg+xml")
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	w.Write([]byte(posterPlaceholder))
 }
 
 // ── HTTP handler ──────────────────────────────────────────────────────────────
 
 type calItemView struct {
-	Source  string
-	Title   string
-	Sub     string
-	Time    string
-	HasFile bool
+	Source       string
+	Title        string
+	Code         string
+	CodeKind     string // badge kind of the range's first episode (colours the code)
+	CodeLast     string // range end when several same-series episodes on one day are merged
+	CodeLastKind string // badge kind of the range's last episode
+	Count        int    // merged episode count (0 or 1 = single episode)
+	EpTitle      string
+	Badge        string
+	BadgeKind    string
+	PosterURL    string
+	Link         string
+	HasFile      bool
 }
 
-type calDayView struct {
-	Label string
-	Items []calItemView
+// collapseItems merges same-series TV episodes that land on one day into a single
+// tile with an episode range. The two ends of the range keep their own colour, so
+// a season that starts and ends the same day still reads as green opener → red
+// finale from one poster.
+func collapseItems(items []calItemView) []calItemView {
+	out := make([]calItemView, 0, len(items))
+	for _, it := range items {
+		it.CodeKind = it.BadgeKind
+		n := len(out)
+		if n > 0 && it.Source == "tv" && out[n-1].Source == "tv" && out[n-1].Title == it.Title {
+			p := &out[n-1]
+			if p.Count == 0 {
+				p.Count = 1
+			}
+			p.Count++
+			p.CodeLast = it.Code
+			p.CodeLastKind = it.BadgeKind
+			p.HasFile = p.HasFile && it.HasFile
+			if it.BadgeKind == "finale" || p.BadgeKind == "" {
+				p.Badge, p.BadgeKind = it.Badge, it.BadgeKind
+			}
+			p.EpTitle = fmt.Sprintf("%d episodes", p.Count)
+			continue
+		}
+		out = append(out, it)
+	}
+	return out
+}
+
+type calCell struct {
+	DayNum     int
+	Weekday    string
+	MonStart   bool // first day of a calendar month — cell shows the month name
+	Month      string
+	Today      bool
+	Past       bool
+	OtherMonth bool // leading/trailing day from an adjacent month
+	Items      []calItemView
 }
 
 type calView struct {
-	Window   int
-	Updated  string
-	Warnings []string
-	Nothing  bool
-	Days     []calDayView
+	MonthLabel string
+	PrevOffset int
+	NextOffset int
+	HasPrev    bool
+	HasNext    bool
+	Weekdays   []string
+	Weeks      [][]calCell
+	Warnings   []string
+	Nothing    bool
+	Empty      bool
 }
 
-func dayLabel(d, today time.Time) string {
-	switch {
-	case d.Equal(today):
-		return "Today"
-	case d.Equal(today.AddDate(0, 0, 1)):
-		return "Tomorrow"
-	default:
-		return d.Format("Mon 2 Jan")
-	}
-}
+const (
+	calDefaultWeeks = 4 // the default view: current week + this many weeks forward
+	calMonthsBack   = 2 // how far the header arrows may step back from the current month
+	calMonthsFwd    = 4 // …and forward
+)
 
 func handleCalendar(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != "/" && r.URL.Path != "/calendar" {
@@ -183,7 +382,45 @@ func handleCalendar(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	view := calView{Window: cfg.CalendarDays, Updated: time.Now().Format("Mon 2 Jan 15:04")}
+	// offset == 0 (no ?m=) is the default rolling view anchored to the current
+	// week; a non-zero offset browses that many whole calendar months away.
+	offset := 0
+	if v, err := strconv.Atoi(r.URL.Query().Get("m")); err == nil {
+		offset = v
+	}
+	if offset < -calMonthsBack {
+		offset = -calMonthsBack
+	}
+	if offset > calMonthsFwd {
+		offset = calMonthsFwd
+	}
+
+	loc := time.Local
+	now := time.Now().In(loc)
+
+	var gridStart, gridEnd, viewMonth time.Time
+	var monthLabel string
+	if offset == 0 {
+		gridStart = weekStart(now, loc)
+		gridEnd = gridStart.AddDate(0, 0, calDefaultWeeks*7)
+	} else {
+		viewMonth = time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, loc).AddDate(0, offset, 0)
+		gridStart = weekStart(viewMonth, loc)
+		monthEnd := viewMonth.AddDate(0, 1, 0) // first day of the following month
+		gridEnd = weekStart(monthEnd.AddDate(0, 0, -1), loc).AddDate(0, 0, 7)
+		monthLabel = viewMonth.Format("January 2006")
+	}
+	nWeeks := int(gridEnd.Sub(gridStart).Hours()) / 24 / 7
+
+	view := calView{
+		MonthLabel: monthLabel,
+		PrevOffset: offset - 1,
+		NextOffset: offset + 1,
+		HasPrev:    offset > -calMonthsBack,
+		HasNext:    offset < calMonthsFwd,
+		Weekdays:   []string{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"},
+		Empty:      true,
+	}
 
 	if cfg.SonarrURL == "" && cfg.RadarrURL == "" {
 		view.Nothing = true
@@ -191,34 +428,51 @@ func handleCalendar(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	entries, warnings, at := getCalendar(r.URL.Query().Get("nocache") != "")
+	entries, warnings, _ := getCalendar(gridStart, gridEnd, r.URL.Query().Get("nocache") != "")
 	view.Warnings = warnings
-	view.Updated = at.Format("Mon 2 Jan 15:04")
 
-	loc := time.Local
-	now := time.Now().In(loc)
-	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc)
+	today := dateOnly(now, loc)
 
-	var curKey string
+	byDay := map[string][]calItemView{}
 	for _, e := range entries {
-		day := time.Date(e.When.Year(), e.When.Month(), e.When.Day(), 0, 0, 0, 0, loc)
-		key := day.Format("2006-01-02")
-		if key != curKey {
-			view.Days = append(view.Days, calDayView{Label: dayLabel(day, today)})
-			curKey = key
+		key := dateOnly(e.When, loc).Format("2006-01-02")
+		poster := ""
+		if e.PosterID > 0 {
+			poster = fmt.Sprintf("/calendar/poster?src=%s&id=%d", e.Source, e.PosterID)
 		}
-		tl := ""
-		if !e.DateOnly {
-			tl = e.When.Format("15:04")
-		}
-		d := &view.Days[len(view.Days)-1]
-		d.Items = append(d.Items, calItemView{
-			Source:  e.Source,
-			Title:   e.Title,
-			Sub:     e.Sub,
-			Time:    tl,
-			HasFile: e.HasFile,
+		byDay[key] = append(byDay[key], calItemView{
+			Source:    e.Source,
+			Title:     e.Title,
+			Code:      e.Code,
+			EpTitle:   e.EpTitle,
+			Badge:     e.Badge,
+			BadgeKind: e.BadgeKind,
+			PosterURL: poster,
+			Link:      e.Link,
+			HasFile:   e.HasFile,
 		})
+	}
+
+	for wk := 0; wk < nWeeks; wk++ {
+		week := make([]calCell, 0, 7)
+		for d := 0; d < 7; d++ {
+			day := gridStart.AddDate(0, 0, wk*7+d)
+			items := collapseItems(byDay[day.Format("2006-01-02")])
+			if len(items) > 0 {
+				view.Empty = false
+			}
+			week = append(week, calCell{
+				DayNum:     day.Day(),
+				Weekday:    day.Format("Mon"),
+				MonStart:   wk == 0 && d == 0 || day.Day() == 1,
+				Month:      day.Format("Jan"),
+				Today:      day.Equal(today),
+				Past:       day.Before(today),
+				OtherMonth: offset != 0 && day.Month() != viewMonth.Month(),
+				Items:      items,
+			})
+		}
+		view.Weeks = append(view.Weeks, week)
 	}
 
 	renderCalendar(w, view)
@@ -270,70 +524,238 @@ var calTmpl = template.Must(template.New("cal").Parse(`<!doctype html>
 <meta http-equiv="refresh" content="1800">
 <title>controllarr · calendar</title>
 <style>
-:root { color-scheme: dark; }
+:root {
+  color-scheme: dark;
+  --bg:        #14161c;
+  --bg-2:      #181b22;
+  --surface:   #1c1f27;
+  --surface-2: #262a35;
+  --line:      #333742;
+  --line-soft: #262a35;
+  --text:      #e8eaef;
+  --text-dim:  #9aa1af;
+  --text-faint:#6b7280;
+  --tv:        #35d0e0;
+  --movie:     #f5b73d;
+  --done:      #43d492;
+  --today:     #1ea7e0;
+  --today-rgb: 30, 167, 224;
+  --ep-mid:    #6ea8ff;
+  --ep-pre:    #5fd39a;
+  --ep-fin:    #f08a8a;
+  --radius:    16px;
+  --shadow:    0 1px 2px rgba(0,0,0,.3), 0 8px 24px -12px rgba(0,0,0,.55);
+}
 * { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
 body {
-  margin: 0; padding: 2rem 1rem 4rem;
-  background: #14171c; color: #d7dbe0;
-  font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  margin: 0; padding: 0 1.25rem 4rem;
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.55 ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
-main { max-width: 640px; margin: 0 auto; }
-h1 { font-size: 1.1rem; font-weight: 600; margin: 0 0 .25rem; color: #f0f2f4; }
-.meta { color: #6b7280; font-size: .8rem; margin-bottom: 1.75rem; }
+main { max-width: 1200px; margin: 0 auto; }
+
+.topbar {
+  margin: 0 -1.25rem 1.25rem; padding: 1.1rem 0 .9rem;
+  background: rgba(20, 22, 28, .6);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  border-bottom: 1px solid var(--line-soft);
+}
+.bar {
+  display: flex; align-items: center; gap: .85rem;
+  max-width: 1200px; margin: 0 auto; padding: 0 1.25rem;
+}
+h1 {
+  margin: 0; margin-right: auto; font-size: 1.05rem; font-weight: 650; letter-spacing: -.01em;
+  color: var(--text);
+}
+h1 a { color: inherit; text-decoration: none; }
+h1 a:hover { color: var(--text-dim); }
+h1 .mlabel { color: var(--text-dim); font-weight: 550; margin-left: .5rem; }
+
+.nav { display: flex; gap: .3rem; flex-shrink: 0; }
+.nav a, .nav span {
+  display: flex; align-items: center; justify-content: center;
+  width: 30px; height: 30px; border-radius: 9px;
+  border: 1px solid var(--line-soft); background: var(--surface);
+  color: var(--text-dim); font-size: 1rem; line-height: 1; text-decoration: none;
+  transition: background .12s ease, color .12s ease, border-color .12s ease;
+}
+.nav a:hover { color: var(--today); border-color: rgba(var(--today-rgb), .5); background: var(--surface-2); }
+.nav span { opacity: .32; cursor: default; }
+
 .warn {
-  background: #3a2e12; border: 1px solid #5c4718; color: #e8c874;
-  padding: .6rem .8rem; border-radius: 6px; font-size: .85rem; margin-bottom: 1.5rem;
+  background: linear-gradient(180deg, rgba(245,183,61,.12), rgba(245,183,61,.06));
+  border: 1px solid rgba(245,183,61,.28); color: #f3cd82;
+  padding: .7rem .9rem; border-radius: 12px; font-size: .85rem; margin-bottom: 1.5rem;
 }
-.warn div + div { margin-top: .25rem; }
-.day { margin-bottom: 1.5rem; }
-.day-label {
-  font-size: .75rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em;
-  color: #8b93a0; margin-bottom: .5rem; padding-bottom: .3rem; border-bottom: 1px solid #262b32;
+.warn div + div { margin-top: .3rem; }
+.empty {
+  color: var(--text-faint); padding: 3.5rem 1rem; text-align: center;
+  border: 1px dashed var(--line); border-radius: var(--radius); font-size: .9rem;
 }
-.item { display: flex; align-items: baseline; gap: .7rem; padding: .4rem 0; }
-.item.done { opacity: .45; }
-.dot { flex: none; width: 8px; height: 8px; border-radius: 50%; transform: translateY(-1px); }
-.dot.tv { background: #3ad1e0; }
-.dot.movie { background: #f0b429; }
-.itembody { flex: 1; min-width: 0; }
-.title { color: #eef0f2; }
-.sub { color: #7c8492; font-size: .82rem; }
-.time { flex: none; color: #6b7280; font-size: .8rem; font-variant-numeric: tabular-nums; }
-.tick { flex: none; color: #4ea36b; }
-.empty { color: #6b7280; padding: 2rem 0; text-align: center; }
-footer { margin-top: 2.5rem; color: #4b5563; font-size: .75rem; }
-footer .dot { display: inline-block; margin: 0 .35rem 0 1.2rem; }
-footer .dot:first-child { margin-left: 0; }
+
+.cal-head {
+  display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px;
+  margin-bottom: 8px; padding: 0 4px;
+}
+.cal-head span {
+  font-size: .66rem; font-weight: 700; text-transform: uppercase; letter-spacing: .09em;
+  color: var(--text-faint);
+}
+.cal-grid { display: flex; flex-direction: column; gap: 8px; }
+.week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; align-items: stretch; }
+
+.cell {
+  position: relative; display: flex; flex-direction: column;
+  background: var(--surface); border: 1px solid var(--line-soft);
+  border-radius: 12px; min-height: 140px; padding: .5rem .45rem .6rem;
+}
+.cell.past { background: var(--bg-2); }
+.cell.past .poster { opacity: .7; }
+.cell.other-month .daynum { opacity: .45; }
+.cell.other-month .poster { opacity: .82; }
+.cell.today {
+  border-color: rgba(var(--today-rgb), .55);
+  background: linear-gradient(180deg, rgba(var(--today-rgb), .10), transparent 60%), var(--surface);
+  box-shadow: 0 0 0 1px rgba(var(--today-rgb), .28), 0 8px 24px -12px rgba(var(--today-rgb), .4);
+}
+
+.daynum {
+  display: flex; align-items: baseline; gap: .35rem;
+  font-size: .74rem; font-weight: 700; color: var(--text-faint);
+  font-variant-numeric: tabular-nums; margin-bottom: .5rem;
+}
+.daynum .mon {
+  font-size: .63rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
+  color: var(--text-dim);
+}
+.cell.today .daynum { color: var(--today); }
+.cell.today .daynum .n {
+  color: #04222e; background: var(--today); border-radius: 999px;
+  padding: .04rem .42rem; font-weight: 800;
+}
+
+.items { display: flex; flex-wrap: wrap; gap: .6rem .45rem; }
+.item {
+  position: relative; display: block; width: 96px;
+  text-decoration: none; color: inherit;
+}
+a.item { cursor: pointer; }
+.pw {
+  position: relative; display: block; width: 96px; height: 144px;
+  border-radius: 8px; overflow: hidden; background: var(--surface-2);
+  box-shadow: 0 2px 10px rgba(0,0,0,.5), inset 0 0 0 1px rgba(255,255,255,.05);
+  transition: transform .15s ease;
+}
+.poster { display: block; width: 100%; height: 100%; object-fit: cover; }
+.check {
+  position: absolute; right: 4px; bottom: 4px;
+  width: 4px; height: 4px; border-radius: 50%;
+  background: var(--done); box-shadow: 0 0 0 1.5px rgba(0,0,0,.3);
+}
+.item.done .poster { opacity: .5; }
+.cell.today .item.done .poster { opacity: .82; }
+.cap { display: block; width: 96px; margin-top: .4rem; line-height: 1.25; }
+.cap-t {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  font-size: .72rem; font-weight: 600; color: var(--text);
+}
+.cap-c {
+  display: block; margin-top: .12rem;
+  font-size: .66rem; font-weight: 700; color: var(--ep-mid);
+  font-variant-numeric: tabular-nums; letter-spacing: .02em;
+}
+.cap-c .premiere { color: var(--ep-pre); }
+.cap-c .finale { color: var(--ep-fin); }
+.cap-c .rdash { color: var(--text-faint); margin: 0 .1em; }
+.cap-c .epn {
+  display: block; margin-top: .12rem;
+  color: var(--text-faint); font-weight: 600;
+}
+.cap-s, .cap-b { display: none; }
+a.item:hover { z-index: 40; }
+a.item:hover .pw { transform: translateY(-3px) scale(1.04); }
+a.item:hover .cap-t { color: #fff; }
+
+@media (max-width: 760px) {
+  body { padding: 0 .9rem 4rem; }
+  .topbar { margin: 0 -.9rem 1.25rem; padding: 1rem 0 .85rem; }
+  .bar { padding: 0 .9rem; gap: .6rem; }
+  .cal-head { display: none; }
+  .cal-grid { gap: 0; }
+  .week { display: block; }
+  .cell { display: none; }
+  .cell.has-items {
+    display: block; background: none; border: none; border-radius: 0;
+    min-height: 0; padding: 1rem 0; border-bottom: 1px solid var(--line-soft);
+  }
+  .cell.today { box-shadow: none; }
+  .cell.today.has-items {
+    background: linear-gradient(180deg, rgba(var(--today-rgb), .09), transparent 45%);
+    border: 1px solid rgba(var(--today-rgb), .3); border-radius: 12px; padding: 1rem .85rem;
+  }
+  .cell.past .poster { opacity: 1; }
+  .daynum { font-size: .82rem; color: var(--text-dim); margin-bottom: .7rem; }
+  .cell.today .daynum { color: var(--today); }
+  .items { flex-direction: column; gap: .9rem; }
+  .item { display: flex; align-items: center; gap: 1rem; width: 100%; line-height: 1.45; }
+  .pw {
+    width: 68px; height: 102px; flex-shrink: 0; border-radius: 7px;
+  }
+  a.item:hover .pw { transform: none; }
+  .cap { width: auto; margin-top: 0; flex: 1; min-width: 0; }
+  .cap-t { font-size: .92rem; }
+  .cap-c { font-size: .8rem; margin-top: .15rem; }
+  .cap-c .epn { display: none; }
+  .cap-s { display: block; font-size: .8rem; color: var(--text-dim); margin-top: .1rem; }
+  .cap-b { display: inline-block; margin-top: .3rem;
+    font-size: .6rem; font-weight: 800; text-transform: uppercase; letter-spacing: .04em;
+    padding: .1rem .4rem; border-radius: 5px; }
+  .cap-b.premiere { color: var(--ep-pre); background: rgba(95,211,154,.15); }
+  .cap-b.finale   { color: var(--ep-fin); background: rgba(240,138,138,.16); }
+  .cap-b.digital  { color: #f3cd82; background: rgba(245,183,61,.15); }
+  .item.done .cap-t { color: var(--text-dim); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}
 </style>
 </head>
 <body>
+<div class="topbar"><div class="bar">
+<h1><a href="/calendar">Calendar</a>{{if .MonthLabel}}<span class="mlabel">{{.MonthLabel}}</span>{{end}}</h1>
+<span class="nav">
+{{if .HasPrev}}<a href="/calendar?m={{.PrevOffset}}" aria-label="Previous month" rel="nofollow">‹</a>{{else}}<span aria-hidden="true">‹</span>{{end}}
+{{if .HasNext}}<a href="/calendar?m={{.NextOffset}}" aria-label="Next month" rel="nofollow">›</a>{{else}}<span aria-hidden="true">›</span>{{end}}
+</span>
+</div></div>
 <main>
-<h1>Upcoming</h1>
-<div class="meta">Next {{.Window}} days · updated {{.Updated}}</div>
 {{if .Warnings}}<div class="warn">{{range .Warnings}}<div>⚠ {{.}}</div>{{end}}</div>{{end}}
 {{if .Nothing}}
 <div class="empty">No Sonarr or Radarr configured.</div>
-{{else if not .Days}}
-<div class="empty">Nothing scheduled in the next {{.Window}} days.</div>
+{{else if .Empty}}
+<div class="empty">Nothing scheduled {{if .MonthLabel}}in {{.MonthLabel}}{{else}}in the coming weeks{{end}}.</div>
 {{else}}
-{{range .Days}}
-<div class="day">
-<div class="day-label">{{.Label}}</div>
-{{range .Items}}
-<div class="item{{if .HasFile}} done{{end}}">
-<span class="dot {{.Source}}"></span>
-<span class="itembody"><span class="title">{{.Title}}</span> <span class="sub">{{.Sub}}</span></span>
-{{if .Time}}<span class="time">{{.Time}}</span>{{end}}
-{{if .HasFile}}<span class="tick">✓</span>{{end}}
+<div class="cal-head">{{range .Weekdays}}<span>{{.}}</span>{{end}}</div>
+<div class="cal-grid">
+{{range .Weeks}}<div class="week">
+{{range .}}<div class="cell{{if .Items}} has-items{{else}} empty{{end}}{{if .Today}} today{{end}}{{if .Past}} past{{end}}{{if .OtherMonth}} other-month{{end}}">
+<span class="daynum">{{if .MonStart}}<span class="mon">{{.Month}}</span>{{end}}<span class="n">{{.DayNum}}</span></span>
+{{if .Items}}<div class="items">
+{{range .Items}}<a class="item {{.Source}}{{if .HasFile}} done{{end}}" title="{{.Title}}{{if .Code}} {{.Code}}{{if .CodeLast}}–{{.CodeLast}}{{end}}{{end}}{{if .EpTitle}} · {{.EpTitle}}{{end}}{{if .Badge}} · {{.Badge}}{{end}}"{{if .Link}} href="{{.Link}}" target="_blank" rel="noopener noreferrer"{{end}}>
+<span class="pw">{{if .PosterURL}}<img class="poster" src="{{.PosterURL}}" alt="{{.Title}}" loading="lazy">{{else}}<span class="poster"></span>{{end}}{{if .HasFile}}<span class="check"></span>{{end}}</span>
+<span class="cap"><span class="cap-t">{{.Title}}</span>{{if .Code}}<span class="cap-c"><span class="{{.CodeKind}}">{{.Code}}</span>{{if .CodeLast}}<span class="rdash">–</span><span class="{{.CodeLastKind}}">{{.CodeLast}}</span>{{end}}{{if gt .Count 1}}<span class="epn">{{.Count}} episodes</span>{{end}}</span>{{end}}{{if .EpTitle}}<span class="cap-s">{{.EpTitle}}</span>{{end}}{{if .Badge}}<span class="cap-b {{.BadgeKind}}">{{.Badge}}</span>{{end}}</span>
+</a>{{end}}
+</div>{{end}}
+</div>{{end}}
+</div>{{end}}
 </div>
 {{end}}
-</div>
-{{end}}
-{{end}}
-<footer>
-<span class="dot tv"></span>TV episode
-<span class="dot movie"></span>Movie digital release
-</footer>
 </main>
 </body>
 </html>`))

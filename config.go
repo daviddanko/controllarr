@@ -30,11 +30,12 @@ type Config struct {
 	NtfyURL string
 
 	// Sonarr / Radarr — calendar page
-	SonarrURL    string
-	SonarrAPIKey string
-	RadarrURL    string
-	RadarrAPIKey string
-	CalendarDays int
+	SonarrURL       string
+	SonarrAPIKey    string
+	SonarrPublicURL string // browser-facing URL for calendar click-through (defaults to SonarrURL)
+	RadarrURL       string
+	RadarrAPIKey    string
+	RadarrPublicURL string // browser-facing URL for calendar click-through (defaults to RadarrURL)
 
 	Debug bool
 }
@@ -144,17 +145,19 @@ func loadConfig() Config {
 	if c.SonarrURL != "" && c.SonarrAPIKey == "" {
 		log.Fatal("SONARR_URL is set but SONARR_API_KEY is missing")
 	}
+	c.SonarrPublicURL = strings.TrimRight(os.Getenv("SONARR_PUBLIC_URL"), "/")
+	if c.SonarrPublicURL == "" {
+		c.SonarrPublicURL = c.SonarrURL
+	}
 
 	c.RadarrURL = strings.TrimRight(os.Getenv("RADARR_URL"), "/")
 	c.RadarrAPIKey = os.Getenv("RADARR_API_KEY")
 	if c.RadarrURL != "" && c.RadarrAPIKey == "" {
 		log.Fatal("RADARR_URL is set but RADARR_API_KEY is missing")
 	}
-
-	calDays := getEnvOrDefault("CALENDAR_DAYS", "60")
-	c.CalendarDays, err = strconv.Atoi(calDays)
-	if err != nil || c.CalendarDays <= 0 {
-		log.Fatalf("Invalid CALENDAR_DAYS: %v", calDays)
+	c.RadarrPublicURL = strings.TrimRight(os.Getenv("RADARR_PUBLIC_URL"), "/")
+	if c.RadarrPublicURL == "" {
+		c.RadarrPublicURL = c.RadarrURL
 	}
 
 	return c

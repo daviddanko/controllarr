@@ -13,12 +13,16 @@ Listens on port **5678**. A GET to `/enable-prowlarr` enables all Prowlarr index
 Receives Radarr webhook events at `POST /radarr-webhook` and Sonarr webhook events at `POST /sonarr-webhook`. Both apps require "On File Import" and "On File Upgrade" to be checked, so filtering is done server-side: only upgrades (`isUpgrade: true`) trigger an ntfy push. Fresh downloads are silently ignored.
 
 ### Sonarr / Radarr — upcoming calendar
-Serves a plain HTML page at **`/calendar`** (also at `/`) listing the next `CALENDAR_DAYS` days of
-upcoming Sonarr episodes and Radarr **digital** releases, grouped by day. Monitored items only;
-items already downloaded are shown dimmed with a tick. Data is pulled live from each app's `/api/v3`
-and cached for 5 minutes (`?nocache=1` to force). Each half is optional — configure only Sonarr, only
-Radarr, or both. The page has no auth of its own; put it behind the same reverse proxy / access
-control as your other arr services.
+Serves a plain HTML page at **`/calendar`** (also at `/`): a month-style wall-calendar grid
+(Mon–Sun) of upcoming Sonarr episodes and Radarr
+**digital** releases. Each item shows its poster, tinted cyan for TV and amber for movies; monitored
+items only; ones already downloaded are dimmed with a tick. On narrow screens the grid collapses to a
+per-day list. Posters are proxied through `/calendar/poster` (the arr API key never reaches the
+browser) and cached in memory. Calendar data is pulled live from each app's `/api/v3` and cached for
+5 minutes (`?nocache=1` to force). Header arrows step between months — up to 2 back and 4 forward.
+Each half is optional — configure only Sonarr, only Radarr, or
+both. The page has no auth of its own; put it behind the same reverse proxy / access control as your
+other arr services.
 
 ### Plex — scheduled session kills
 At configured times (e.g. midnight, 1am), kills active Plex sessions for specific users. Sends a message before terminating so they know it wasn't a crash.
@@ -59,7 +63,9 @@ services:
       - SONARR_API_KEY=your-sonarr-api-key
       - RADARR_URL=http://radarr:7878
       - RADARR_API_KEY=your-radarr-api-key
-      - CALENDAR_DAYS=60
+      # browser-facing URLs for calendar click-through, if different from the above
+      # - SONARR_PUBLIC_URL=https://sonarr.example.com
+      # - RADARR_PUBLIC_URL=https://radarr.example.com
 
       # Plex — scheduled session kills (optional, all or nothing)
       - PLEX_URL=http://plex:32400
@@ -133,9 +139,10 @@ Upgrades are filtered server-side — only `isUpgrade: true` events send an ntfy
 |---|---|---|
 | `SONARR_URL` | — | e.g. `http://192.168.1.10:8989`. Enables the Sonarr half of `/calendar` |
 | `SONARR_API_KEY` | — | Settings → General. Required when `SONARR_URL` is set |
+| `SONARR_PUBLIC_URL` | `SONARR_URL` | Browser-facing URL for calendar title click-through, when it differs from the internal `SONARR_URL` |
 | `RADARR_URL` | — | e.g. `http://192.168.1.10:7878`. Enables the Radarr half of `/calendar` |
 | `RADARR_API_KEY` | — | Settings → General. Required when `RADARR_URL` is set |
-| `CALENDAR_DAYS` | `60` | How many days ahead the calendar page shows |
+| `RADARR_PUBLIC_URL` | `RADARR_URL` | Browser-facing URL for calendar title click-through, when it differs from the internal `RADARR_URL` |
 
 ### Other
 | Variable | Description |

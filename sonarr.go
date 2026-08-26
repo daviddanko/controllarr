@@ -85,9 +85,32 @@ type sonarrCalEpisode struct {
 	EpisodeNumber int    `json:"episodeNumber"`
 	AirDateUtc    string `json:"airDateUtc"`
 	HasFile       bool   `json:"hasFile"`
+	FinaleType    string `json:"finaleType"` // "series" | "season" | "midseason" (empty if not a finale)
 	Series        struct {
-		Title string `json:"title"`
+		ID        int    `json:"id"`
+		Title     string `json:"title"`
+		TitleSlug string `json:"titleSlug"`
 	} `json:"series"`
+}
+
+// sonarrBadge returns a short label for notable episodes (premieres / finales)
+// and a kind used for styling: "premiere", "finale", or "".
+func sonarrBadge(e sonarrCalEpisode) (label, kind string) {
+	switch e.FinaleType {
+	case "series":
+		return "Series finale", "finale"
+	case "season":
+		return "Season finale", "finale"
+	case "midseason":
+		return "Midseason finale", "finale"
+	}
+	if e.EpisodeNumber == 1 && e.SeasonNumber >= 1 {
+		if e.SeasonNumber == 1 {
+			return "Series premiere", "premiere"
+		}
+		return "Season premiere", "premiere"
+	}
+	return "", ""
 }
 
 func fetchSonarrCalendar(start, end time.Time) ([]sonarrCalEpisode, error) {

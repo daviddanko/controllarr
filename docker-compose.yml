@@ -23,7 +23,9 @@ services:
       - SONARR_API_KEY=your-sonarr-api-key
       - RADARR_URL=http://radarr:7878
       - RADARR_API_KEY=your-radarr-api-key
-      - CALENDAR_DAYS=60
+      # browser-facing URLs for calendar click-through, if different from the above
+      # - SONARR_PUBLIC_URL=https://sonarr.example.com
+      # - RADARR_PUBLIC_URL=https://radarr.example.com
 
       # Plex — scheduled session kills (optional, all or nothing)
       - PLEX_URL=http://plex:32400

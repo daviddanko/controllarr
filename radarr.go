@@ -82,10 +82,12 @@ func handleRadarrWebhook(w http.ResponseWriter, r *http.Request) {
 // ── Calendar ──────────────────────────────────────────────────────────────────
 
 type radarrCalMovie struct {
+	ID             int    `json:"id"`
 	Title          string `json:"title"`
 	Year           int    `json:"year"`
 	DigitalRelease string `json:"digitalRelease"`
 	HasFile        bool   `json:"hasFile"`
+	TitleSlug      string `json:"titleSlug"`
 }
 
 func fetchRadarrCalendar(start, end time.Time) ([]radarrCalMovie, error) {
