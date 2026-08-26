@@ -1,6 +1,7 @@
 package main
 
 import (
+	_ "embed"
 	"fmt"
 	"html/template"
 	"io"
@@ -10,6 +11,15 @@ import (
 	"sync"
 	"time"
 )
+
+//go:embed assets/icon.png
+var iconPNG []byte
+
+func handleIcon(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	w.Write(iconPNG)
+}
 
 // ── Arr API helper ────────────────────────────────────────────────────────────
 
@@ -523,6 +533,7 @@ var calTmpl = template.Must(template.New("cal").Parse(`<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="refresh" content="1800">
 <title>controllarr · calendar</title>
+<link rel="icon" type="image/png" href="/icon.png">
 <style>
 :root {
   color-scheme: dark;

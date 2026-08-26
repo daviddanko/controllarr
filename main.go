@@ -93,6 +93,7 @@ func main() {
 	http.HandleFunc("/enable-prowlarr", handleEnableProwlarr)
 	http.HandleFunc("/radarr-webhook", handleRadarrWebhook)
 	http.HandleFunc("/sonarr-webhook", handleSonarrWebhook)
+	http.HandleFunc("/icon.png", handleIcon)
 	http.HandleFunc("/calendar/poster", handleCalendarPoster)
 	http.HandleFunc("/calendar", handleCalendar)
 	http.HandleFunc("/", handleCalendar)

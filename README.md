@@ -1,4 +1,7 @@
-# controllarr
+<h1>
+  <img src="assets/icon.png" alt="" height="34" valign="middle">
+  controllarr
+</h1>
 
 Personal home-lab service that ties together Prowlarr, Sonarr, Radarr, Plex, and qBittorrent into one container.
 

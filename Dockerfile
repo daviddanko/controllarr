@@ -5,6 +5,7 @@ ARG VERSION=dev
 WORKDIR /src
 COPY go.mod ./
 COPY *.go ./
+COPY assets/ ./assets/
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
     go build -ldflags="-s -w -X main.version=${VERSION}" -o /controllarr .
 
