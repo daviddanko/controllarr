@@ -1,0 +1,137 @@
+package main
+
+import (
+	"fmt"
+	"io"
+	"log"
+	"os"
+	"strings"
+	"time"
+)
+
+// ANSI colors
+const (
+	colorReset  = "\033[0m"
+	colorBlue   = "\033[38;5;39m"  // general
+	colorOrange = "\033[38;5;208m" // Prowlarr
+	colorGold   = "\033[93m"       // Plex
+	colorRed    = "\033[38;5;196m" // errors
+	colorGreen  = "\033[38;5;42m"  // qBittorrent
+	colorCyan   = "\033[38;5;51m"  // Radarr / Sonarr
+)
+
+func logInfo(format string, args ...interface{}) {
+	log.Printf(colorBlue+format+colorReset, args...)
+}
+
+func logProwlarr(format string, args ...interface{}) {
+	log.Printf(colorOrange+format+colorReset, args...)
+}
+
+func logPlex(format string, args ...interface{}) {
+	log.Printf(colorGold+format+colorReset, args...)
+}
+
+func logQbit(format string, args ...interface{}) {
+	log.Printf(colorGreen+format+colorReset, args...)
+}
+
+func logQbitDebug(format string, args ...interface{}) {
+	if cfg.Debug {
+		log.Printf(colorGreen+format+colorReset, args...)
+	}
+}
+
+func logPlexDebug(format string, args ...interface{}) {
+	if cfg.Debug {
+		log.Printf(colorGold+format+colorReset, args...)
+	}
+}
+
+func logError(format string, args ...interface{}) {
+	msg := fmt.Sprintf(format, args...)
+	log.Print(colorRed + msg + colorReset)
+	notifyError(msg)
+}
+
+func logRadarr(format string, args ...interface{}) {
+	log.Printf(colorCyan+format+colorReset, args...)
+}
+
+func logSonarr(format string, args ...interface{}) {
+	log.Printf(colorCyan+format+colorReset, args...)
+}
+
+// ── File logging ──────────────────────────────────────────────────────────────
+
+type plainWriter struct{ w io.Writer }
+
+func (pw plainWriter) Write(p []byte) (int, error) {
+	out := make([]byte, 0, len(p))
+	i := 0
+	for i < len(p) {
+		if p[i] == '\033' && i+1 < len(p) && p[i+1] == '[' {
+			i += 2
+			for i < len(p) && p[i] != 'm' {
+				i++
+			}
+			i++ // skip 'm'
+		} else {
+			out = append(out, p[i])
+			i++
+		}
+	}
+	pw.w.Write(out)
+	return len(p), nil
+}
+
+func setupFileLogging(dir string) {
+	if _, err := os.Stat(dir); err != nil {
+		return
+	}
+	path := dir + "/controllarr.log"
+	trimOldLogLines(path, 30)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
+	if err != nil {
+		log.Printf("WARNING: could not open log file: %v", err)
+		return
+	}
+	log.SetOutput(io.MultiWriter(os.Stdout, plainWriter{f}))
+	go func() {
+		for {
+			now := time.Now()
+			next := time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 1, 0, now.Location())
+			time.Sleep(time.Until(next))
+			f.Close()
+			trimOldLogLines(path, 30)
+			if newF, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644); err == nil {
+				f = newF
+				log.SetOutput(io.MultiWriter(os.Stdout, plainWriter{f}))
+			}
+		}
+	}()
+}
+
+func trimOldLogLines(path string, days int) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	cutoff := time.Now().AddDate(0, 0, -days)
+	lines := strings.Split(strings.TrimRight(string(data), "\n"), "\n")
+	kept := lines[:0]
+	for _, line := range lines {
+		if len(line) < 10 {
+			kept = append(kept, line)
+			continue
+		}
+		t, err := time.Parse("2006/01/02", line[:10])
+		if err != nil || !t.Before(cutoff) {
+			kept = append(kept, line)
+		}
+	}
+	if len(kept) == len(lines) {
+		return
+	}
+	os.WriteFile(path, []byte(strings.Join(kept, "\n")+"\n"), 0644)
+}

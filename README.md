@@ -1,6 +1,6 @@
 # controllarr
 
-Personal home-lab service that ties together Prowlarr, Radarr, Plex, and qBittorrent into one container.
+Personal home-lab service that ties together Prowlarr, Sonarr, Radarr, Plex, and qBittorrent into one container.
 
 ---
 
@@ -11,6 +11,14 @@ Listens on port **5678**. A GET to `/enable-prowlarr` enables all Prowlarr index
 
 ### Radarr / Sonarr — upgrade notifications via ntfy
 Receives Radarr webhook events at `POST /radarr-webhook` and Sonarr webhook events at `POST /sonarr-webhook`. Both apps require "On File Import" and "On File Upgrade" to be checked, so filtering is done server-side: only upgrades (`isUpgrade: true`) trigger an ntfy push. Fresh downloads are silently ignored.
+
+### Sonarr / Radarr — upcoming calendar
+Serves a plain HTML page at **`/calendar`** (also at `/`) listing the next `CALENDAR_DAYS` days of
+upcoming Sonarr episodes and Radarr **digital** releases, grouped by day. Monitored items only;
+items already downloaded are shown dimmed with a tick. Data is pulled live from each app's `/api/v3`
+and cached for 5 minutes (`?nocache=1` to force). Each half is optional — configure only Sonarr, only
+Radarr, or both. The page has no auth of its own; put it behind the same reverse proxy / access
+control as your other arr services.
 
 ### Plex — scheduled session kills
 At configured times (e.g. midnight, 1am), kills active Plex sessions for specific users. Sends a message before terminating so they know it wasn't a crash.
@@ -45,6 +53,13 @@ services:
 
       # Radarr / Sonarr — upgrade notifications via ntfy (optional)
       - NTFY_URL=https://ntfy.example.com/your-topic
+
+      # Sonarr / Radarr — /calendar page (optional, each half independent)
+      - SONARR_URL=http://sonarr:8989
+      - SONARR_API_KEY=your-sonarr-api-key
+      - RADARR_URL=http://radarr:7878
+      - RADARR_API_KEY=your-radarr-api-key
+      - CALENDAR_DAYS=60
 
       # Plex — scheduled session kills (optional, all or nothing)
       - PLEX_URL=http://plex:32400
@@ -113,7 +128,16 @@ services:
 
 Upgrades are filtered server-side — only `isUpgrade: true` events send an ntfy push.
 
+### Sonarr / Radarr — calendar page (optional)
+| Variable | Default | Description |
+|---|---|---|
+| `SONARR_URL` | — | e.g. `http://192.168.1.10:8989`. Enables the Sonarr half of `/calendar` |
+| `SONARR_API_KEY` | — | Settings → General. Required when `SONARR_URL` is set |
+| `RADARR_URL` | — | e.g. `http://192.168.1.10:7878`. Enables the Radarr half of `/calendar` |
+| `RADARR_API_KEY` | — | Settings → General. Required when `RADARR_URL` is set |
+| `CALENDAR_DAYS` | `60` | How many days ahead the calendar page shows |
+
 ### Other
 | Variable | Description |
 |---|---|
-| `TZ` | Timezone for Plex stop times (e.g. `Europe/London`) |
+| `TZ` | Timezone for Plex stop times and calendar day/airtime grouping (e.g. `Europe/London`) |

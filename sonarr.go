@@ -1,0 +1,113 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/url"
+	"time"
+)
+
+type SonarrWebhookPayload struct {
+	EventType string `json:"eventType"`
+	IsUpgrade bool   `json:"isUpgrade"`
+	Series    struct {
+		Title string `json:"title"`
+	} `json:"series"`
+	Episodes []struct {
+		SeasonNumber  int `json:"seasonNumber"`
+		EpisodeNumber int `json:"episodeNumber"`
+	} `json:"episodes"`
+	EpisodeFile struct {
+		Quality   string           `json:"quality"`
+		Languages []RadarrLanguage `json:"languages"`
+	} `json:"episodeFile"`
+	DeletedFiles []struct {
+		Quality   string           `json:"quality"`
+		Languages []RadarrLanguage `json:"languages"`
+	} `json:"deletedFiles"`
+}
+
+func describeEpisodes(payload SonarrWebhookPayload) string {
+	if len(payload.Episodes) == 0 {
+		return ""
+	}
+	season := payload.Episodes[0].SeasonNumber
+	first := payload.Episodes[0].EpisodeNumber
+	last := payload.Episodes[len(payload.Episodes)-1].EpisodeNumber
+	if first == last {
+		return fmt.Sprintf("S%02dE%02d", season, first)
+	}
+	return fmt.Sprintf("S%02dE%02d-E%02d", season, first, last)
+}
+
+func handleSonarrWebhook(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	var payload SonarrWebhookPayload
+	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	if !payload.IsUpgrade {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+
+	newDesc := describeMovieFile(payload.EpisodeFile.Quality, payload.EpisodeFile.Languages)
+	msg := fmt.Sprintf("%s %s: %s", payload.Series.Title, describeEpisodes(payload), newDesc)
+	if len(payload.DeletedFiles) > 0 {
+		oldDesc := describeMovieFile(payload.DeletedFiles[0].Quality, payload.DeletedFiles[0].Languages)
+		msg = fmt.Sprintf("%s %s: %s → %s", payload.Series.Title, describeEpisodes(payload), oldDesc, newDesc)
+	}
+
+	logSonarr("Sonarr: upgrade detected — %s", msg)
+	if cfg.NtfyURL == "" {
+		logError("Sonarr: NTFY_URL not set — skipping notification")
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if err := sendNtfy("Episode upgraded", msg); err != nil {
+		logError("Sonarr: ERROR sending ntfy notification: %v", err)
+		http.Error(w, "notification failed", http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// ── Calendar ──────────────────────────────────────────────────────────────────
+
+type sonarrCalEpisode struct {
+	Title         string `json:"title"`
+	SeasonNumber  int    `json:"seasonNumber"`
+	EpisodeNumber int    `json:"episodeNumber"`
+	AirDateUtc    string `json:"airDateUtc"`
+	HasFile       bool   `json:"hasFile"`
+	Series        struct {
+		Title string `json:"title"`
+	} `json:"series"`
+}
+
+func fetchSonarrCalendar(start, end time.Time) ([]sonarrCalEpisode, error) {
+	q := url.Values{}
+	q.Set("start", start.UTC().Format(time.RFC3339))
+	q.Set("end", end.UTC().Format(time.RFC3339))
+	q.Set("unmonitored", "false")
+	q.Set("includeSeries", "true")
+
+	resp, err := arrRequest(cfg.SonarrURL, cfg.SonarrAPIKey, "/api/v3/calendar?"+q.Encode())
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("Sonarr returned status %d", resp.StatusCode)
+	}
+	var episodes []sonarrCalEpisode
+	if err := json.NewDecoder(resp.Body).Decode(&episodes); err != nil {
+		return nil, fmt.Errorf("decode calendar: %w", err)
+	}
+	return episodes, nil
+}

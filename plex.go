@@ -1,0 +1,178 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+)
+
+type PlexSessions struct {
+	MediaContainer struct {
+		Metadata []PlexSession `json:"Metadata"`
+		Size     int           `json:"size"`
+	} `json:"MediaContainer"`
+}
+
+type PlexSession struct {
+	SessionKey string `json:"sessionKey"`
+	User       struct {
+		Title string `json:"title"`
+	} `json:"User"`
+	Player struct {
+		MachineIdentifier string `json:"machineIdentifier"`
+	} `json:"Player"`
+	Session struct {
+		ID string `json:"id"`
+	} `json:"Session"`
+}
+
+func plexRequest(method, path string) (*http.Response, error) {
+	req, err := http.NewRequest(method, cfg.PlexURL+path, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("X-Plex-Token", cfg.PlexToken)
+	req.Header.Set("X-Plex-Client-Identifier", "controllarr")
+	req.Header.Set("X-Plex-Product", "controllarr")
+	req.Header.Set("Accept", "application/json")
+	return http.DefaultClient.Do(req)
+}
+
+func getPlexSessions() ([]PlexSession, error) {
+	resp, err := plexRequest("GET", "/status/sessions")
+	if err != nil {
+		return nil, fmt.Errorf("fetch sessions: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("Plex returned status %d", resp.StatusCode)
+	}
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("read sessions response: %w", err)
+	}
+	var sessions PlexSessions
+	if err := json.Unmarshal(body, &sessions); err != nil {
+		logError("Plex: ERROR decoding sessions: %v", err)
+		return nil, fmt.Errorf("decode sessions: %w", err)
+	}
+	return sessions.MediaContainer.Metadata, nil
+}
+
+func stopPlexSession(sessionKey, reason string) error {
+	path := fmt.Sprintf("/status/sessions/terminate?sessionId=%s&reason=%s&X-Plex-Token=%s",
+		url.QueryEscape(sessionKey), url.QueryEscape(reason), url.QueryEscape(cfg.PlexToken))
+	resp, err := plexRequest("GET", path)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("terminate failed: status=%d body=%s", resp.StatusCode, strings.TrimSpace(string(body)))
+	}
+	return nil
+}
+
+func shouldStopUser(username string) bool {
+	for _, u := range cfg.PlexStopUsers {
+		if strings.EqualFold(u, username) {
+			return true
+		}
+	}
+	return false
+}
+
+func stopPlexSessions() {
+	sessions, err := getPlexSessions()
+	if err != nil {
+		logError("Plex: ERROR fetching sessions: %v", err)
+		return
+	}
+	if len(sessions) == 0 {
+		return
+	}
+	var stopped, skipped, errored []string
+	for _, s := range sessions {
+		if !shouldStopUser(s.User.Title) {
+			skipped = append(skipped, s.User.Title)
+			continue
+		}
+		var stopErr error
+		withRetryBackoff(fmt.Sprintf("Plex: stop session for %s", s.User.Title), logPlex,
+			[]time.Duration{5 * time.Second, 15 * time.Second, 30 * time.Second},
+			func() error {
+				stopErr = stopPlexSession(s.Session.ID, cfg.PlexStopMsg)
+				return stopErr
+			})
+		if stopErr != nil {
+			errored = append(errored, s.User.Title)
+			logError("Plex: ERROR stopping session for %s (sessionKey=%s sessionId=%q player=%s): %v",
+				s.User.Title, s.SessionKey, s.Session.ID, s.Player.MachineIdentifier, stopErr)
+		} else {
+			stopped = append(stopped, s.User.Title)
+		}
+	}
+	summary := fmt.Sprintf("Plex: stopped: %s", joinOrNone(stopped))
+	if len(skipped) > 0 {
+		summary += fmt.Sprintf(" | skipped: %s", strings.Join(skipped, ", "))
+	}
+	if len(errored) > 0 {
+		summary += fmt.Sprintf(" | FAILED: %s", strings.Join(errored, ", "))
+	}
+	logPlex(summary)
+}
+
+func startPlexScheduler() {
+	for {
+		next := nextStopTime()
+		logPlexDebug("Plex: next session stop at %s (in %s)", next.Format("15:04"), time.Until(next).Round(time.Second))
+		time.Sleep(time.Until(next))
+		logPlex("Plex: stop time reached — stopping sessions for: %s", strings.Join(cfg.PlexStopUsers, ", "))
+		stopPlexSessions()
+		time.Sleep(61 * time.Second)
+	}
+}
+
+func nextStopTime() time.Time {
+	now := time.Now()
+	var earliest time.Time
+	for _, t := range cfg.PlexStopTimes {
+		candidate := time.Date(now.Year(), now.Month(), now.Day(), t.hour, t.min, 0, 0, now.Location())
+		if !candidate.After(now) {
+			candidate = candidate.Add(24 * time.Hour)
+		}
+		if earliest.IsZero() || candidate.Before(earliest) {
+			earliest = candidate
+		}
+	}
+	return earliest
+}
+
+func startPlexReconnect() {
+	for attempt := 0; ; attempt++ {
+		wait := reconnectDelay(attempt)
+		logPlex("Plex: retrying in %s...", formatDuration(wait))
+		time.Sleep(wait)
+		if sessions, err := getPlexSessions(); err != nil {
+			logPlex("Plex: retry failed — %v", err)
+		} else {
+			logPlex("Plex: connected — %d active session(s) | users: %s | schedule: %s",
+				len(sessions),
+				strings.Join(cfg.PlexStopUsers, ", "),
+				func() string {
+					var ts []string
+					for _, t := range cfg.PlexStopTimes {
+						ts = append(ts, fmt.Sprintf("%02d:%02d", t.hour, t.min))
+					}
+					return strings.Join(ts, ", ")
+				}())
+			go startPlexScheduler()
+			return
+		}
+	}
+}

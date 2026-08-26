@@ -1,0 +1,176 @@
+package main
+
+import (
+	"log"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+)
+
+type Config struct {
+	ProwlarrURL         string
+	ProwlarrAPIKey      string
+	DefaultIndexerNames []string
+	EnableDuration      time.Duration
+
+	// qBittorrent
+	QbitURL         string
+	QbitAPIKey      string
+	QbitInterval    time.Duration
+	QbitMaxSeedDays float64
+	QbitMaxRatio    float64
+
+	PlexURL       string
+	PlexToken     string
+	PlexStopTimes []timeOfDay
+	PlexStopUsers []string
+	PlexStopMsg   string
+
+	NtfyURL string
+
+	// Sonarr / Radarr — calendar page
+	SonarrURL    string
+	SonarrAPIKey string
+	RadarrURL    string
+	RadarrAPIKey string
+	CalendarDays int
+
+	Debug bool
+}
+
+type timeOfDay struct {
+	hour, min int
+}
+
+var cfg Config
+
+func loadConfig() Config {
+	prowlarrURL := mustEnv("PROWLARR_URL")
+	prowlarrURL = strings.TrimRight(prowlarrURL, "/")
+	apiKey := mustEnv("PROWLARR_API_KEY")
+
+	defaultNamesRaw := mustEnv("PROWLARR_DEFAULT_INDEXERS")
+	var defaultNames []string
+	for _, part := range strings.Split(defaultNamesRaw, ",") {
+		part = strings.TrimSpace(part)
+		if part != "" {
+			defaultNames = append(defaultNames, part)
+		}
+	}
+	if len(defaultNames) == 0 {
+		log.Fatal("PROWLARR_DEFAULT_INDEXERS must contain at least one name")
+	}
+
+	durationSecs := getEnvOrDefault("PROWLARR_ENABLE_DURATION_SECONDS", "300")
+	secs, err := strconv.Atoi(durationSecs)
+	if err != nil || secs <= 0 {
+		log.Fatalf("Invalid PROWLARR_ENABLE_DURATION_SECONDS: %v", durationSecs)
+	}
+
+	c := Config{
+		ProwlarrURL:         prowlarrURL,
+		ProwlarrAPIKey:      apiKey,
+		DefaultIndexerNames: defaultNames,
+		EnableDuration:      time.Duration(secs) * time.Second,
+		PlexStopMsg:         "Session stopped by an automatic task. Resume playback if you're not asleep.",
+		Debug:               os.Getenv("DEBUG") == "true",
+	}
+
+	c.PlexURL = strings.TrimRight(os.Getenv("PLEX_URL"), "/")
+	c.PlexToken = os.Getenv("PLEX_TOKEN")
+
+	if c.PlexURL != "" && c.PlexToken != "" {
+		timesRaw := os.Getenv("PLEX_STOP_TIMES")
+		if timesRaw == "" {
+			log.Fatal("PLEX_URL and PLEX_TOKEN are set but PLEX_STOP_TIMES is missing (e.g. '23:00')")
+		}
+		for _, t := range strings.Split(timesRaw, ",") {
+			t = strings.TrimSpace(t)
+			parts := strings.SplitN(t, ":", 2)
+			if len(parts) != 2 {
+				log.Fatalf("Invalid time in PLEX_STOP_TIMES: %q (expected HH:MM)", t)
+			}
+			h, err1 := strconv.Atoi(parts[0])
+			m, err2 := strconv.Atoi(parts[1])
+			if err1 != nil || err2 != nil || h < 0 || h > 23 || m < 0 || m > 59 {
+				log.Fatalf("Invalid time in PLEX_STOP_TIMES: %q", t)
+			}
+			c.PlexStopTimes = append(c.PlexStopTimes, timeOfDay{h, m})
+		}
+
+		usersRaw := os.Getenv("PLEX_STOP_USERS")
+		if usersRaw == "" {
+			log.Fatal("PLEX_URL and PLEX_TOKEN are set but PLEX_STOP_USERS is missing (comma-separated usernames)")
+		}
+		for _, u := range strings.Split(usersRaw, ",") {
+			u = strings.TrimSpace(u)
+			if u != "" {
+				c.PlexStopUsers = append(c.PlexStopUsers, u)
+			}
+		}
+	}
+
+	c.NtfyURL = strings.TrimRight(os.Getenv("NTFY_URL"), "/")
+
+	// qBittorrent config — optional
+	c.QbitURL = strings.TrimRight(os.Getenv("QBIT_URL"), "/")
+	c.QbitAPIKey = os.Getenv("QBIT_API_KEY")
+
+	if c.QbitURL != "" {
+		intervalHours := getEnvOrDefault("QBIT_INTERVAL_HOURS", "4")
+		h, err := strconv.ParseFloat(intervalHours, 64)
+		if err != nil || h <= 0 {
+			log.Fatalf("Invalid QBIT_INTERVAL_HOURS: %v", intervalHours)
+		}
+		c.QbitInterval = time.Duration(h * float64(time.Hour))
+
+		maxDays := getEnvOrDefault("QBIT_MAX_SEED_DAYS", "30")
+		c.QbitMaxSeedDays, err = strconv.ParseFloat(maxDays, 64)
+		if err != nil || c.QbitMaxSeedDays <= 0 {
+			log.Fatalf("Invalid QBIT_MAX_SEED_DAYS: %v", maxDays)
+		}
+
+		maxRatio := getEnvOrDefault("QBIT_MAX_RATIO", "1.5")
+		c.QbitMaxRatio, err = strconv.ParseFloat(maxRatio, 64)
+		if err != nil || c.QbitMaxRatio <= 0 {
+			log.Fatalf("Invalid QBIT_MAX_RATIO: %v", maxRatio)
+		}
+	}
+
+	// Sonarr / Radarr — calendar page (optional)
+	c.SonarrURL = strings.TrimRight(os.Getenv("SONARR_URL"), "/")
+	c.SonarrAPIKey = os.Getenv("SONARR_API_KEY")
+	if c.SonarrURL != "" && c.SonarrAPIKey == "" {
+		log.Fatal("SONARR_URL is set but SONARR_API_KEY is missing")
+	}
+
+	c.RadarrURL = strings.TrimRight(os.Getenv("RADARR_URL"), "/")
+	c.RadarrAPIKey = os.Getenv("RADARR_API_KEY")
+	if c.RadarrURL != "" && c.RadarrAPIKey == "" {
+		log.Fatal("RADARR_URL is set but RADARR_API_KEY is missing")
+	}
+
+	calDays := getEnvOrDefault("CALENDAR_DAYS", "60")
+	c.CalendarDays, err = strconv.Atoi(calDays)
+	if err != nil || c.CalendarDays <= 0 {
+		log.Fatalf("Invalid CALENDAR_DAYS: %v", calDays)
+	}
+
+	return c
+}
+
+func mustEnv(key string) string {
+	val := os.Getenv(key)
+	if val == "" {
+		log.Fatalf("Required environment variable %s is not set", key)
+	}
+	return val
+}
+
+func getEnvOrDefault(key, def string) string {
+	if val := os.Getenv(key); val != "" {
+		return val
+	}
+	return def
+}
