@@ -136,9 +136,6 @@ func buildCalendar(start, end time.Time) ([]calEntry, []string) {
 					continue
 				}
 				title := m.Title
-				if m.Year > 0 {
-					title = fmt.Sprintf("%s (%d)", m.Title, m.Year)
-				}
 				link := ""
 				if cfg.RadarrPublicURL != "" && m.TitleSlug != "" {
 					link = cfg.RadarrPublicURL + "/movie/" + m.TitleSlug
