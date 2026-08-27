@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -93,6 +94,7 @@ func buildCalendar(start, end time.Time) ([]calEntry, []string) {
 
 	if cfg.SonarrURL != "" {
 		eps, err := fetchSonarrCalendar(start, end)
+		calReport("Sonarr", err)
 		if err != nil {
 			warnings = append(warnings, "Sonarr: "+err.Error())
 		} else {
@@ -124,6 +126,7 @@ func buildCalendar(start, end time.Time) ([]calEntry, []string) {
 
 	if cfg.RadarrURL != "" {
 		movies, err := fetchRadarrCalendar(start, end)
+		calReport("Radarr", err)
 		if err != nil {
 			warnings = append(warnings, "Radarr: "+err.Error())
 		} else {
@@ -497,27 +500,95 @@ func renderCalendar(w http.ResponseWriter, view calView) {
 	}
 }
 
-// logCalendarStartup logs the calendar config and does a one-shot probe of each
-// configured service. Pull-on-demand, so there is no reconnect loop.
+// ── Calendar service health ───────────────────────────────────────────────────
+//
+// The calendar pulls Sonarr/Radarr on demand, so there is no persistent
+// connection — but a fetch that keeps failing still needs to be surfaced. Each
+// live fetch (and the startup probe) reports its result through calReport, which
+// alerts once on the OK→FAIL transition (logError → ntfy), kicks a retry loop,
+// and logs recovery on the way back.
+
+var (
+	calStateMu      sync.Mutex
+	calServiceOK    = map[string]bool{"Sonarr": true, "Radarr": true}
+	calReconnecting = map[string]bool{}
+)
+
+func calReport(service string, err error) {
+	calStateMu.Lock()
+	defer calStateMu.Unlock()
+	if err != nil {
+		if calServiceOK[service] {
+			calServiceOK[service] = false
+			logError("calendar: %s FAILED — %v", service, err)
+		}
+		if !calReconnecting[service] {
+			calReconnecting[service] = true
+			go startCalendarReconnect(service)
+		}
+		return
+	}
+	if !calServiceOK[service] {
+		calServiceOK[service] = true
+		logCalendar("calendar: %s connection restored", service)
+	}
+}
+
+func probeCalendarService(service string) error {
+	now := time.Now()
+	switch service {
+	case "Sonarr":
+		_, err := fetchSonarrCalendar(now, now.Add(24*time.Hour))
+		return err
+	case "Radarr":
+		_, err := fetchRadarrCalendar(now, now.Add(24*time.Hour))
+		return err
+	}
+	return nil
+}
+
+func startCalendarReconnect(service string) {
+	for attempt := 0; ; attempt++ {
+		wait := reconnectDelay(attempt)
+		logCalendar("calendar: %s retrying in %s...", service, formatDuration(wait))
+		time.Sleep(wait)
+		if err := probeCalendarService(service); err != nil {
+			logCalendar("calendar: %s retry failed — %v", service, err)
+			continue
+		}
+		calStateMu.Lock()
+		calServiceOK[service] = true
+		calReconnecting[service] = false
+		calStateMu.Unlock()
+		logCalendar("calendar: %s connection restored", service)
+		return
+	}
+}
+
+// logCalendarStartup probes each configured service once at boot; failures are
+// routed through calReport, which alerts and starts the retry loop.
 func logCalendarStartup() {
 	if cfg.SonarrURL == "" && cfg.RadarrURL == "" {
 		return
 	}
 	go func() {
-		now := time.Now()
+		var ok []string
 		if cfg.SonarrURL != "" {
-			if _, err := fetchSonarrCalendar(now, now.Add(24*time.Hour)); err != nil {
-				logCalendar("calendar: Sonarr %s — probe FAILED: %v", cfg.SonarrURL, err)
+			if err := probeCalendarService("Sonarr"); err != nil {
+				calReport("Sonarr", err)
 			} else {
-				logCalendar("calendar: Sonarr OK → %s", cfg.SonarrURL)
+				ok = append(ok, "Sonarr → "+cfg.SonarrURL)
 			}
 		}
 		if cfg.RadarrURL != "" {
-			if _, err := fetchRadarrCalendar(now, now.Add(24*time.Hour)); err != nil {
-				logCalendar("calendar: Radarr %s — probe FAILED: %v", cfg.RadarrURL, err)
+			if err := probeCalendarService("Radarr"); err != nil {
+				calReport("Radarr", err)
 			} else {
-				logCalendar("calendar: Radarr OK → %s", cfg.RadarrURL)
+				ok = append(ok, "Radarr → "+cfg.RadarrURL)
 			}
+		}
+		if len(ok) > 0 {
+			logCalendar("calendar: OK — %s", strings.Join(ok, ", "))
 		}
 	}()
 }

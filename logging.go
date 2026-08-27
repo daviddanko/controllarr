@@ -25,10 +25,11 @@ func logInfo(format string, args ...interface{}) {
 	log.Printf(colorBlue+format+colorReset, args...)
 }
 
-// logSeparator writes a plain horizontal rule (no timestamp prefix) to mark a
-// new run in the log.
+// logSeparator writes a horizontal rule to mark a new run in the log. It goes
+// through the standard logger so it carries a date prefix and is subject to the
+// same retention trimming as every other line.
 func logSeparator() {
-	fmt.Fprintln(log.Writer(), strings.Repeat("─", 60))
+	log.Print(strings.Repeat("─", 50))
 }
 
 func logProwlarr(format string, args ...interface{}) {
