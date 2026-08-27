@@ -78,8 +78,8 @@ type calEntry struct {
 	Title     string // series or movie name
 	Code      string // "2x01" (tv only)
 	EpTitle   string // episode title (tv only)
-	Badge     string // "Season premiere", "Series finale", "Digital release"
-	BadgeKind string // "premiere" | "finale" | "digital"
+	Badge     string // "Season premiere", "Series finale"
+	BadgeKind string // "premiere" | "finale"
 	HasFile   bool
 	PosterID  int    // Sonarr series id / Radarr movie id, for the poster proxy
 	Link      string // browser-facing Sonarr/Radarr URL for this title
@@ -141,15 +141,13 @@ func buildCalendar(start, end time.Time) ([]calEntry, []string) {
 					link = cfg.RadarrPublicURL + "/movie/" + m.TitleSlug
 				}
 				entries = append(entries, calEntry{
-					When:      d,
-					DateOnly:  true,
-					Source:    "movie",
-					Title:     title,
-					Badge:     "Digital release",
-					BadgeKind: "digital",
-					HasFile:   m.HasFile,
-					PosterID:  m.ID,
-					Link:      link,
+					When:     d,
+					DateOnly: true,
+					Source:   "movie",
+					Title:    title,
+					HasFile:  m.HasFile,
+					PosterID: m.ID,
+					Link:     link,
 				})
 			}
 		}
@@ -319,6 +317,8 @@ type calItemView struct {
 	EpTitle      string
 	Badge        string
 	BadgeKind    string
+	Badge2       string // second badge when a merged range both opens and closes a season
+	BadgeKind2   string
 	PosterURL    string
 	Link         string
 	HasFile      bool
@@ -342,8 +342,11 @@ func collapseItems(items []calItemView) []calItemView {
 			p.CodeLast = it.Code
 			p.CodeLastKind = it.BadgeKind
 			p.HasFile = p.HasFile && it.HasFile
-			if it.BadgeKind == "finale" || p.BadgeKind == "" {
+			switch {
+			case p.BadgeKind == "":
 				p.Badge, p.BadgeKind = it.Badge, it.BadgeKind
+			case it.BadgeKind == "finale" && p.BadgeKind != "finale":
+				p.Badge2, p.BadgeKind2 = it.Badge, it.BadgeKind
 			}
 			p.EpTitle = fmt.Sprintf("%d episodes", p.Count)
 			continue
@@ -356,8 +359,8 @@ func collapseItems(items []calItemView) []calItemView {
 type calCell struct {
 	DayNum     int
 	Weekday    string
-	MonStart   bool // first day of a calendar month — cell shows the month name
 	Month      string
+	MonStart   bool // first day of a calendar month — desktop grid shows the month name here
 	Today      bool
 	Past       bool
 	OtherMonth bool // leading/trailing day from an adjacent month
@@ -375,6 +378,7 @@ type calView struct {
 	Warnings   []string
 	Nothing    bool
 	Empty      bool
+	Rolling    bool // default view anchored to the current week — mobile hides earlier days
 }
 
 const (
@@ -427,6 +431,7 @@ func handleCalendar(w http.ResponseWriter, r *http.Request) {
 		HasNext:    offset < calMonthsFwd,
 		Weekdays:   []string{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"},
 		Empty:      true,
+		Rolling:    offset == 0,
 	}
 
 	if cfg.SonarrURL == "" && cfg.RadarrURL == "" {
@@ -471,8 +476,8 @@ func handleCalendar(w http.ResponseWriter, r *http.Request) {
 			week = append(week, calCell{
 				DayNum:     day.Day(),
 				Weekday:    day.Format("Mon"),
-				MonStart:   wk == 0 && d == 0 || day.Day() == 1,
 				Month:      day.Format("Jan"),
+				MonStart:   wk == 0 && d == 0 || day.Day() == 1,
 				Today:      day.Equal(today),
 				Past:       day.Before(today),
 				OtherMonth: offset != 0 && day.Month() != viewMonth.Month(),
@@ -576,24 +581,29 @@ main { max-width: 1200px; margin: 0 auto; }
   display: flex; align-items: center; gap: .85rem;
   max-width: 1200px; margin: 0 auto; padding: 0 1.25rem;
 }
+.titles { display: flex; flex-direction: column; gap: .12rem; margin-right: auto; }
 h1 {
-  margin: 0; margin-right: auto; font-size: 1.05rem; font-weight: 650; letter-spacing: -.01em;
+  margin: 0; font-size: 1.05rem; font-weight: 650; letter-spacing: -.01em;
   color: var(--text);
 }
 h1 a { color: inherit; text-decoration: none; }
 h1 a:hover { color: var(--text-dim); }
 h1 .mlabel { color: var(--text-dim); font-weight: 550; margin-left: .5rem; }
-
-.nav { display: flex; gap: .3rem; flex-shrink: 0; }
-.nav a, .nav span {
-  display: flex; align-items: center; justify-content: center;
-  width: 30px; height: 30px; border-radius: 9px;
-  border: 1px solid var(--line-soft); background: var(--surface);
-  color: var(--text-dim); font-size: 1rem; line-height: 1; text-decoration: none;
-  transition: background .12s ease, color .12s ease, border-color .12s ease;
+.sub {
+  font-size: .72rem; font-weight: 600; letter-spacing: .02em;
+  color: var(--text-faint); text-decoration: none; width: max-content;
+  transition: color .12s ease;
 }
-.nav a:hover { color: var(--today); border-color: rgba(var(--today-rgb), .5); background: var(--surface-2); }
-.nav span { opacity: .32; cursor: default; }
+.sub:hover { color: var(--today); }
+
+.nav { display: flex; gap: .55rem; flex-shrink: 0; align-items: center; }
+.nav .arrow {
+  display: flex; align-items: center; justify-content: center;
+  font-size: 1.4rem; line-height: 1; text-decoration: none; padding: 0 .1rem;
+  color: var(--text-faint); transition: color .12s ease;
+}
+.nav a.arrow:hover { color: var(--today); }
+.nav span.arrow { opacity: .28; cursor: default; }
 
 .warn {
   background: linear-gradient(180deg, rgba(245,183,61,.12), rgba(245,183,61,.06));
@@ -639,8 +649,9 @@ h1 .mlabel { color: var(--text-dim); font-weight: 550; margin-left: .5rem; }
 }
 .daynum .mon {
   font-size: .63rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
-  color: var(--text-dim);
+  color: var(--text-dim); display: none;
 }
+.daynum .mon.at-start { display: inline; }
 .cell.today .daynum { color: var(--today); }
 .cell.today .daynum .n {
   color: #04222e; background: var(--today); border-radius: 999px;
@@ -707,7 +718,9 @@ a.item:hover .cap-t { color: #fff; }
     border: 1px solid rgba(var(--today-rgb), .3); border-radius: 12px; padding: 1rem .85rem;
   }
   .cell.past .poster { opacity: 1; }
+  .cal-grid.rolling .cell.past.has-items { display: none; }
   .daynum { font-size: .82rem; color: var(--text-dim); margin-bottom: .7rem; }
+  .daynum .mon { display: inline; font-size: .78rem; }
   .cell.today .daynum { color: var(--today); }
   .items { flex-direction: column; gap: .9rem; }
   .item { display: flex; align-items: center; gap: 1rem; width: 100%; line-height: 1.45; }
@@ -725,7 +738,6 @@ a.item:hover .cap-t { color: #fff; }
     padding: .1rem .4rem; border-radius: 5px; }
   .cap-b.premiere { color: var(--ep-pre); background: rgba(95,211,154,.15); }
   .cap-b.finale   { color: var(--ep-fin); background: rgba(240,138,138,.16); }
-  .cap-b.digital  { color: #f3cd82; background: rgba(245,183,61,.15); }
   .item.done .cap-t { color: var(--text-dim); }
 }
 
@@ -736,10 +748,13 @@ a.item:hover .cap-t { color: #fff; }
 </head>
 <body>
 <div class="topbar"><div class="bar">
+<div class="titles">
 <h1><a href="/calendar">Calendar</a>{{if .MonthLabel}}<span class="mlabel">{{.MonthLabel}}</span>{{end}}</h1>
+<a class="sub" href="/logs">Logs</a>
+</div>
 <span class="nav">
-{{if .HasPrev}}<a href="/calendar?m={{.PrevOffset}}" aria-label="Previous month" rel="nofollow">‹</a>{{else}}<span aria-hidden="true">‹</span>{{end}}
-{{if .HasNext}}<a href="/calendar?m={{.NextOffset}}" aria-label="Next month" rel="nofollow">›</a>{{else}}<span aria-hidden="true">›</span>{{end}}
+{{if .HasPrev}}<a class="arrow" href="/calendar?m={{.PrevOffset}}" aria-label="Previous month" rel="nofollow">‹</a>{{else}}<span class="arrow" aria-hidden="true">‹</span>{{end}}
+{{if .HasNext}}<a class="arrow" href="/calendar?m={{.NextOffset}}" aria-label="Next month" rel="nofollow">›</a>{{else}}<span class="arrow" aria-hidden="true">›</span>{{end}}
 </span>
 </div></div>
 <main>
@@ -750,14 +765,14 @@ a.item:hover .cap-t { color: #fff; }
 <div class="empty">Nothing scheduled {{if .MonthLabel}}in {{.MonthLabel}}{{else}}in the coming weeks{{end}}.</div>
 {{else}}
 <div class="cal-head">{{range .Weekdays}}<span>{{.}}</span>{{end}}</div>
-<div class="cal-grid">
+<div class="cal-grid{{if .Rolling}} rolling{{end}}">
 {{range .Weeks}}<div class="week">
 {{range .}}<div class="cell{{if .Items}} has-items{{else}} empty{{end}}{{if .Today}} today{{end}}{{if .Past}} past{{end}}{{if .OtherMonth}} other-month{{end}}">
-<span class="daynum">{{if .MonStart}}<span class="mon">{{.Month}}</span>{{end}}<span class="n">{{.DayNum}}</span></span>
+<span class="daynum"><span class="n">{{.DayNum}}</span><span class="mon{{if .MonStart}} at-start{{end}}">{{.Month}}</span></span>
 {{if .Items}}<div class="items">
-{{range .Items}}<a class="item {{.Source}}{{if .HasFile}} done{{end}}" title="{{.Title}}{{if .Code}} {{.Code}}{{if .CodeLast}}–{{.CodeLast}}{{end}}{{end}}{{if .EpTitle}} · {{.EpTitle}}{{end}}{{if .Badge}} · {{.Badge}}{{end}}"{{if .Link}} href="{{.Link}}" target="_blank" rel="noopener noreferrer"{{end}}>
+{{range .Items}}<a class="item {{.Source}}{{if .HasFile}} done{{end}}" title="{{.Title}}{{if .Code}} {{.Code}}{{if .CodeLast}}–{{.CodeLast}}{{end}}{{end}}{{if .EpTitle}} · {{.EpTitle}}{{end}}{{if .Badge}} · {{.Badge}}{{end}}{{if .Badge2}} · {{.Badge2}}{{end}}"{{if .Link}} href="{{.Link}}" target="_blank" rel="noopener noreferrer"{{end}}>
 <span class="pw">{{if .PosterURL}}<img class="poster" src="{{.PosterURL}}" alt="{{.Title}}" loading="lazy">{{else}}<span class="poster"></span>{{end}}{{if .HasFile}}<span class="check"></span>{{end}}</span>
-<span class="cap"><span class="cap-t">{{.Title}}</span>{{if .Code}}<span class="cap-c"><span class="{{.CodeKind}}">{{.Code}}</span>{{if .CodeLast}}<span class="rdash">–</span><span class="{{.CodeLastKind}}">{{.CodeLast}}</span>{{end}}{{if gt .Count 1}}<span class="epn">{{.Count}} episodes</span>{{end}}</span>{{end}}{{if .EpTitle}}<span class="cap-s">{{.EpTitle}}</span>{{end}}{{if .Badge}}<span class="cap-b {{.BadgeKind}}">{{.Badge}}</span>{{end}}</span>
+<span class="cap"><span class="cap-t">{{.Title}}</span>{{if .Code}}<span class="cap-c"><span class="{{.CodeKind}}">{{.Code}}</span>{{if .CodeLast}}<span class="rdash">–</span><span class="{{.CodeLastKind}}">{{.CodeLast}}</span>{{end}}{{if gt .Count 1}}<span class="epn">{{.Count}} episodes</span>{{end}}</span>{{end}}{{if .EpTitle}}<span class="cap-s">{{.EpTitle}}</span>{{end}}{{if .Badge}}<span class="cap-b {{.BadgeKind}}">{{.Badge}}</span>{{end}}{{if .Badge2}}<span class="cap-b {{.BadgeKind2}}">{{.Badge2}}</span>{{end}}</span>
 </a>{{end}}
 </div>{{end}}
 </div>{{end}}
