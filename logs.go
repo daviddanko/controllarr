@@ -24,6 +24,8 @@ type logLine struct {
 // classifyLogLine mirrors the colour each log* helper applies in logging.go.
 func classifyLogLine(msg string) string {
 	switch {
+	case strings.Trim(msg, "─ ") == "":
+		return "sep"
 	case strings.Contains(msg, "ERROR"), strings.Contains(msg, "WARNING"),
 		strings.Contains(msg, "FAILED"), strings.Contains(msg, "failed"),
 		strings.Contains(msg, "gave up"):
@@ -200,7 +202,7 @@ button {
 }
 button:hover { color: var(--arr); border-color: var(--arr); }
 
-.meta { color: var(--text-faint); font-size: .8rem; margin-bottom: .8rem; }
+.meta { color: var(--text-faint); font-size: .8rem; margin: .8rem 0 0; text-align: right; }
 .log {
   background: var(--surface); border: 1px solid var(--line-soft); border-radius: 12px;
   padding: .9rem 1rem; overflow-x: auto;
@@ -215,6 +217,7 @@ button:hover { color: var(--arr); border-color: var(--arr); }
 .ln.arr      { color: var(--arr); }
 .ln.calendar { color: var(--calendar); }
 .ln.info     { color: var(--info); }
+.ln.sep      { color: var(--text-faint); opacity: .6; }
 .empty {
   color: var(--text-faint); padding: 3rem 1rem; text-align: center;
   border: 1px dashed var(--line-soft); border-radius: 12px; font-size: .9rem;
@@ -239,14 +242,14 @@ button:hover { color: var(--arr); border-color: var(--arr); }
 {{else if not .Lines}}
 <div class="empty">No log lines{{if .Query}} matching “{{.Query}}”{{end}}.</div>
 {{else}}
+<div class="log" id="log">
+{{range .Lines}}<div class="ln {{.Lvl}}">{{if .TS}}<span class="ts">{{.TS}}</span>{{end}}{{.Msg}}</div>
+{{end}}</div>
 <div class="meta">
   {{.Count}} line{{if ne .Count 1}}s{{end}}{{if .Query}} matching “{{.Query}}”{{end}}
   {{if .Truncated}}· showing last {{.Tail}} (<a class="link" href="/logs?n=100000{{if .Query}}&amp;q={{.Query}}{{end}}">show more</a>){{end}}
   · auto-refreshes every 20s
 </div>
-<div class="log" id="log">
-{{range .Lines}}<div class="ln {{.Lvl}}">{{if .TS}}<span class="ts">{{.TS}}</span>{{end}}{{.Msg}}</div>
-{{end}}</div>
 {{end}}
 </main>
 </body>

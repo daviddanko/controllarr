@@ -500,12 +500,6 @@ func renderCalendar(w http.ResponseWriter, view calView) {
 // logCalendarStartup logs the calendar config and does a one-shot probe of each
 // configured service. Pull-on-demand, so there is no reconnect loop.
 func logCalendarStartup() {
-	if cfg.SonarrURL != "" {
-		logCalendar("calendar: Sonarr enabled → %s", cfg.SonarrURL)
-	}
-	if cfg.RadarrURL != "" {
-		logCalendar("calendar: Radarr enabled → %s", cfg.RadarrURL)
-	}
 	if cfg.SonarrURL == "" && cfg.RadarrURL == "" {
 		return
 	}
@@ -513,16 +507,16 @@ func logCalendarStartup() {
 		now := time.Now()
 		if cfg.SonarrURL != "" {
 			if _, err := fetchSonarrCalendar(now, now.Add(24*time.Hour)); err != nil {
-				logCalendar("calendar: Sonarr probe failed — %v", err)
+				logCalendar("calendar: Sonarr %s — probe FAILED: %v", cfg.SonarrURL, err)
 			} else {
-				logCalendar("calendar: Sonarr OK")
+				logCalendar("calendar: Sonarr OK → %s", cfg.SonarrURL)
 			}
 		}
 		if cfg.RadarrURL != "" {
 			if _, err := fetchRadarrCalendar(now, now.Add(24*time.Hour)); err != nil {
-				logCalendar("calendar: Radarr probe failed — %v", err)
+				logCalendar("calendar: Radarr %s — probe FAILED: %v", cfg.RadarrURL, err)
 			} else {
-				logCalendar("calendar: Radarr OK")
+				logCalendar("calendar: Radarr OK → %s", cfg.RadarrURL)
 			}
 		}
 	}()

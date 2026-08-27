@@ -30,14 +30,14 @@ func main() {
 		setupFileLogging("logs") // local dev fallback
 	}
 	http.DefaultClient.Timeout = 30 * time.Second
+	logSeparator()
 	logInfo("Starting controllarr %s...", version)
 
 	cfg = loadConfig()
 
 	// ── Prowlarr connection check ─────────────────────────────────────────────
-	logProwlarr("Prowlarr: connecting to %s...", cfg.ProwlarrURL)
 	if indexers, err := getIndexers(); err != nil {
-		logProwlarr("Prowlarr: connection FAILED — %v", err)
+		logProwlarr("Prowlarr: connection to %s FAILED — %v", cfg.ProwlarrURL, err)
 		go startProwlarrReconnect()
 	} else {
 		prowlarrOK = true
@@ -47,10 +47,9 @@ func main() {
 
 	// ── Plex connection check ─────────────────────────────────────────────────
 	if cfg.PlexURL != "" && cfg.PlexToken != "" {
-		logPlex("Plex: connecting to %s...", cfg.PlexURL)
 		sessions, err := getPlexSessions()
 		if err != nil {
-			logPlex("Plex: connection FAILED — %v", err)
+			logPlex("Plex: connection to %s FAILED — %v", cfg.PlexURL, err)
 			go startPlexReconnect()
 		} else {
 			logPlex("Plex: OK — %d active session(s) | users: %s | schedule: %s",
@@ -69,9 +68,8 @@ func main() {
 
 	// ── qBittorrent connection check ──────────────────────────────────────────
 	if cfg.QbitURL != "" {
-		logQbit("qBit: connecting to %s...", cfg.QbitURL)
 		if body, err := qbitRequest("/api/v2/torrents/info"); err != nil {
-			logQbit("qBit: connection FAILED — %v", err)
+			logQbit("qBit: connection to %s FAILED — %v", cfg.QbitURL, err)
 			go startQbitReconnect()
 		} else {
 			var torrents []QbitTorrent
@@ -83,11 +81,9 @@ func main() {
 	}
 
 	if cfg.NtfyURL != "" {
-		logRadarr("Radarr: ntfy notifications enabled → %s", cfg.NtfyURL)
-		logSonarr("Sonarr: ntfy notifications enabled → %s", cfg.NtfyURL)
+		logInfo("ntfy: Radarr/Sonarr upgrade notifications enabled → %s", cfg.NtfyURL)
 	} else {
-		logRadarr("Radarr: NTFY_URL not set — upgrade notifications disabled")
-		logSonarr("Sonarr: NTFY_URL not set — upgrade notifications disabled")
+		logInfo("ntfy: NTFY_URL not set — Radarr/Sonarr upgrade notifications disabled")
 	}
 
 	logCalendarStartup()
