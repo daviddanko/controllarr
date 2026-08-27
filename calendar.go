@@ -649,12 +649,12 @@ h1 .mlabel { color: var(--text-dim); font-weight: 550; margin-left: .5rem; }
 
 .items { display: flex; flex-wrap: wrap; gap: .6rem .45rem; }
 .item {
-  position: relative; display: block; width: 96px;
+  position: relative; display: block; width: 110px;
   text-decoration: none; color: inherit;
 }
 a.item { cursor: pointer; }
 .pw {
-  position: relative; display: block; width: 96px; height: 144px;
+  position: relative; display: block; width: 110px; height: 166px;
   border-radius: 8px; overflow: hidden; background: var(--surface-2);
   box-shadow: 0 2px 10px rgba(0,0,0,.5), inset 0 0 0 1px rgba(255,255,255,.05);
   transition: transform .15s ease;
@@ -667,7 +667,7 @@ a.item { cursor: pointer; }
 }
 .item.done .poster { opacity: .5; }
 .cell.today .item.done .poster { opacity: .82; }
-.cap { display: block; width: 96px; margin-top: .4rem; line-height: 1.25; }
+.cap { display: block; width: 110px; margin-top: .4rem; line-height: 1.25; }
 .cap-t {
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
   font-size: .72rem; font-weight: 600; color: var(--text);
@@ -712,7 +712,7 @@ a.item:hover .cap-t { color: #fff; }
   .items { flex-direction: column; gap: .9rem; }
   .item { display: flex; align-items: center; gap: 1rem; width: 100%; line-height: 1.45; }
   .pw {
-    width: 68px; height: 102px; flex-shrink: 0; border-radius: 7px;
+    width: 78px; height: 117px; flex-shrink: 0; border-radius: 7px;
   }
   a.item:hover .pw { transform: none; }
   .cap { width: auto; margin-top: 0; flex: 1; min-width: 0; }
