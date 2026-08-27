@@ -90,11 +90,16 @@ func (pw plainWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// logFilePath is the file the /logs page reads back. Empty when file logging
+// is disabled (no writable log directory).
+var logFilePath string
+
 func setupFileLogging(dir string) {
 	if _, err := os.Stat(dir); err != nil {
 		return
 	}
 	path := dir + "/controllarr.log"
+	logFilePath = path
 	trimOldLogLines(path, 30)
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
 	if err != nil {

@@ -26,6 +26,9 @@ func main() {
 	}
 	log.SetFlags(log.Ldate | log.Ltime)
 	setupFileLogging("/logs")
+	if logFilePath == "" {
+		setupFileLogging("logs") // local dev fallback
+	}
 	http.DefaultClient.Timeout = 30 * time.Second
 	logInfo("Starting controllarr %s...", version)
 
@@ -89,6 +92,10 @@ func main() {
 
 	logCalendarStartup()
 
+	if logFilePath != "" {
+		logInfo("Log file: %s — viewable at /logs", logFilePath)
+	}
+
 	http.HandleFunc("/health", handleHealth)
 	http.HandleFunc("/enable-prowlarr", handleEnableProwlarr)
 	http.HandleFunc("/radarr-webhook", handleRadarrWebhook)
@@ -96,6 +103,7 @@ func main() {
 	http.HandleFunc("/icon.png", handleIcon)
 	http.HandleFunc("/calendar/poster", handleCalendarPoster)
 	http.HandleFunc("/calendar", handleCalendar)
+	http.HandleFunc("/logs", handleLogs)
 	http.HandleFunc("/", handleCalendar)
 
 	logInfo("Listening on port %s", triggerPort)

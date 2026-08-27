@@ -1,0 +1,253 @@
+package main
+
+import (
+	"html/template"
+	"net/http"
+	"os"
+	"strconv"
+	"strings"
+)
+
+// ── /logs — browser view of controllarr.log ───────────────────────────────────
+//
+// The on-disk log is plain text (ANSI stripped by plainWriter), so colour is
+// reconstructed here from the same subsystem tokens the log* helpers use.
+
+const logsDefaultTail = 2000
+
+type logLine struct {
+	TS  string // "2026/08/27 17:35:44"
+	Msg string
+	Lvl string // css class: err | prowlarr | plex | qbit | arr | calendar | info
+}
+
+// classifyLogLine mirrors the colour each log* helper applies in logging.go.
+func classifyLogLine(msg string) string {
+	switch {
+	case strings.Contains(msg, "ERROR"), strings.Contains(msg, "WARNING"),
+		strings.Contains(msg, "FAILED"), strings.Contains(msg, "failed"),
+		strings.Contains(msg, "gave up"):
+		return "err"
+	case strings.Contains(msg, "calendar:"):
+		return "calendar"
+	case strings.Contains(msg, "Prowlarr"):
+		return "prowlarr"
+	case strings.Contains(msg, "Plex"):
+		return "plex"
+	case strings.Contains(msg, "qBit"):
+		return "qbit"
+	case strings.Contains(msg, "Radarr"), strings.Contains(msg, "Sonarr"):
+		return "arr"
+	default:
+		return "info"
+	}
+}
+
+func parseLogLine(raw string) logLine {
+	// log.Ldate|log.Ltime prefix is "2006/01/02 15:04:05 " (20 chars incl. space).
+	if len(raw) >= 20 && raw[4] == '/' && raw[7] == '/' && raw[10] == ' ' && raw[13] == ':' {
+		msg := raw[20:]
+		return logLine{TS: raw[:19], Msg: msg, Lvl: classifyLogLine(msg)}
+	}
+	return logLine{Msg: raw, Lvl: classifyLogLine(raw)}
+}
+
+func handleLogs(w http.ResponseWriter, r *http.Request) {
+	if logFilePath == "" {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		logsTmpl.Execute(w, logsView{Unavailable: true})
+		return
+	}
+
+	data, err := os.ReadFile(logFilePath)
+	if err != nil {
+		logError("logs: ERROR reading %s: %v", logFilePath, err)
+		http.Error(w, "could not read log file", http.StatusInternalServerError)
+		return
+	}
+
+	if r.URL.Query().Get("raw") == "1" {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Write(data)
+		return
+	}
+
+	rawLines := strings.Split(strings.TrimRight(string(data), "\n"), "\n")
+
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	qLower := strings.ToLower(q)
+	if qLower != "" {
+		filtered := rawLines[:0:0]
+		for _, l := range rawLines {
+			if strings.Contains(strings.ToLower(l), qLower) {
+				filtered = append(filtered, l)
+			}
+		}
+		rawLines = filtered
+	}
+
+	tail := logsDefaultTail
+	if v, err := strconv.Atoi(r.URL.Query().Get("n")); err == nil && v > 0 {
+		tail = v
+	}
+	truncated := false
+	if len(rawLines) > tail {
+		rawLines = rawLines[len(rawLines)-tail:]
+		truncated = true
+	}
+
+	lines := make([]logLine, 0, len(rawLines))
+	for _, l := range rawLines {
+		if l == "" {
+			continue
+		}
+		lines = append(lines, parseLogLine(l))
+	}
+
+	// Newest first.
+	for i, j := 0, len(lines)-1; i < j; i, j = i+1, j-1 {
+		lines[i], lines[j] = lines[j], lines[i]
+	}
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := logsTmpl.Execute(w, logsView{
+		Lines:     lines,
+		Query:     q,
+		Count:     len(lines),
+		Truncated: truncated,
+		Tail:      tail,
+	}); err != nil {
+		logError("logs: ERROR rendering page: %v", err)
+	}
+}
+
+type logsView struct {
+	Lines       []logLine
+	Query       string
+	Count       int
+	Truncated   bool
+	Tail        int
+	Unavailable bool
+}
+
+var logsTmpl = template.Must(template.New("logs").Parse(`<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="refresh" content="20">
+<title>Logs — Controllarr</title>
+<link rel="icon" type="image/png" href="/icon.png">
+<style>
+:root {
+  color-scheme: dark;
+  --bg:        #14161c;
+  --surface:   #1c1f27;
+  --surface-2: #262a35;
+  --line-soft: #262a35;
+  --text:      #e8eaef;
+  --text-dim:  #9aa1af;
+  --text-faint:#6b7280;
+  --err:       #ff6b6b;
+  --prowlarr:  #ff9e3d;
+  --plex:      #ffd166;
+  --qbit:      #43d492;
+  --arr:       #35d0e0;
+  --calendar:  #b98aff;
+  --info:      #6ea8ff;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; padding: 0 1.25rem 4rem;
+  background: var(--bg); color: var(--text);
+  font: 15px/1.55 ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+main { max-width: 1200px; margin: 0 auto; }
+
+.topbar {
+  margin: 0 -1.25rem 1.25rem; padding: 1.1rem 0 .9rem;
+  background: rgba(20, 22, 28, .6);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  border-bottom: 1px solid var(--line-soft);
+}
+.bar {
+  display: flex; align-items: center; gap: .85rem; flex-wrap: wrap;
+  max-width: 1200px; margin: 0 auto; padding: 0 1.25rem;
+}
+.titles { display: flex; flex-direction: column; gap: .12rem; margin-right: auto; }
+h1 { margin: 0; font-size: 1.05rem; font-weight: 650; letter-spacing: -.01em; }
+h1 a { color: inherit; text-decoration: none; }
+h1 a:hover { color: var(--text-dim); }
+.sub {
+  font-size: .72rem; font-weight: 600; letter-spacing: .02em;
+  color: var(--text-faint); text-decoration: none; width: max-content;
+  transition: color .12s ease;
+}
+.sub:hover { color: var(--arr); }
+.bar a.link { color: var(--text-dim); text-decoration: none; font-size: .85rem; }
+.bar a.link:hover { color: var(--arr); }
+form { display: flex; gap: .4rem; }
+input[type=search] {
+  background: var(--surface); border: 1px solid var(--line-soft); border-radius: 9px;
+  color: var(--text); padding: .35rem .6rem; font-size: .85rem; min-width: 12rem;
+}
+input[type=search]:focus { outline: none; border-color: var(--arr); }
+button {
+  background: var(--surface); border: 1px solid var(--line-soft); border-radius: 9px;
+  color: var(--text-dim); padding: .35rem .7rem; font-size: .85rem; cursor: pointer;
+}
+button:hover { color: var(--arr); border-color: var(--arr); }
+
+.meta { color: var(--text-faint); font-size: .8rem; margin-bottom: .8rem; }
+.log {
+  background: var(--surface); border: 1px solid var(--line-soft); border-radius: 12px;
+  padding: .9rem 1rem; overflow-x: auto;
+  font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+.ln { white-space: pre-wrap; word-break: break-word; }
+.ln .ts { color: var(--text-faint); margin-right: .7rem; }
+.ln.err      { color: var(--err); }
+.ln.prowlarr { color: var(--prowlarr); }
+.ln.plex     { color: var(--plex); }
+.ln.qbit     { color: var(--qbit); }
+.ln.arr      { color: var(--arr); }
+.ln.calendar { color: var(--calendar); }
+.ln.info     { color: var(--info); }
+.empty {
+  color: var(--text-faint); padding: 3rem 1rem; text-align: center;
+  border: 1px dashed var(--line-soft); border-radius: 12px; font-size: .9rem;
+}
+</style>
+</head>
+<body>
+<div class="topbar"><div class="bar">
+<div class="titles">
+<h1><a href="/logs">Logs</a></h1>
+<a class="sub" href="/calendar">Calendar</a>
+</div>
+<form method="get" action="/logs">
+<input type="search" name="q" value="{{.Query}}" placeholder="filter…" autocomplete="off">
+<button type="submit">Filter</button>
+</form>
+<a class="link" href="/logs?raw=1">raw</a>
+</div></div>
+<main>
+{{if .Unavailable}}
+<div class="empty">File logging is disabled — no log directory is mounted.</div>
+{{else if not .Lines}}
+<div class="empty">No log lines{{if .Query}} matching “{{.Query}}”{{end}}.</div>
+{{else}}
+<div class="meta">
+  {{.Count}} line{{if ne .Count 1}}s{{end}}{{if .Query}} matching “{{.Query}}”{{end}}
+  {{if .Truncated}}· showing last {{.Tail}} (<a class="link" href="/logs?n=100000{{if .Query}}&amp;q={{.Query}}{{end}}">show more</a>){{end}}
+  · auto-refreshes every 20s
+</div>
+<div class="log" id="log">
+{{range .Lines}}<div class="ln {{.Lvl}}">{{if .TS}}<span class="ts">{{.TS}}</span>{{end}}{{.Msg}}</div>
+{{end}}</div>
+{{end}}
+</main>
+</body>
+</html>`))
