@@ -137,7 +137,6 @@ var logsTmpl = template.Must(template.New("logs").Parse(`<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="refresh" content="20">
 <title>Logs — Controllarr</title>
 <link rel="icon" type="image/png" href="/icon.png">
 <style>
@@ -252,5 +251,24 @@ button:hover { color: var(--arr); border-color: var(--arr); }
 </div>
 {{end}}
 </main>
+<script>
+// Refresh the log body in place so the browser tab never flashes/reloads.
+(function () {
+  var EVERY = 20000;
+  async function tick() {
+    try {
+      var res = await fetch(window.location.href, { headers: { "X-Requested-With": "fetch" } });
+      if (!res.ok) return;
+      var doc = new DOMParser().parseFromString(await res.text(), "text/html");
+      ["log", "meta"].forEach(function (sel) {
+        var next = doc.querySelector("#" + sel) || doc.querySelector("." + sel);
+        var cur = document.querySelector("#" + sel) || document.querySelector("." + sel);
+        if (next && cur) cur.replaceWith(next);
+      });
+    } catch (e) { /* keep trying */ }
+  }
+  setInterval(tick, EVERY);
+})();
+</script>
 </body>
 </html>`))
