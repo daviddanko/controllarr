@@ -114,7 +114,9 @@ func qbitApplyLimits(torrents []QbitTorrent) (int, error) {
 		}
 	}
 
-	logQbit("qBit: tagged %d torrent(s): %s", len(taggedNames), strings.Join(taggedNames, ", "))
+	for _, name := range taggedNames {
+		logQbit("qBit: tagged %q", name)
+	}
 	return len(taggedNames), nil
 }
 
@@ -205,11 +207,9 @@ func runQbitCleanupOnce() error {
 		logQbitDebug("qBit: nothing to tag or remove")
 		return nil
 	}
-	summary := fmt.Sprintf("qBit: done — tagged: %d | removed: %d", tagged, len(removed))
 	if len(errored) > 0 {
-		summary += fmt.Sprintf(" | FAILED: %s", strings.Join(errored, ", "))
+		logQbit("qBit: FAILED to remove: %s", strings.Join(errored, ", "))
 	}
-	logQbit(summary)
 	return nil
 }
 
