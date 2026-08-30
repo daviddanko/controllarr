@@ -702,6 +702,7 @@ h1 .mlabel { color: var(--text-dim); font-weight: 550; margin-left: .5rem; }
   font-size: .74rem; font-weight: 700; color: var(--text-faint);
   font-variant-numeric: tabular-nums; margin-bottom: .5rem;
 }
+.daynum .dnum { display: flex; align-items: baseline; gap: .3rem; border-radius: 999px; }
 .daynum .mon {
   font-size: .63rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
   color: var(--text-dim); display: none;
@@ -713,11 +714,11 @@ h1 .mlabel { color: var(--text-dim); font-weight: 550; margin-left: .5rem; }
 }
 .cell.today .daynum { color: var(--today); }
 .cell.today .daynum .mon { color: var(--today); }
-.cell.today .daynum .n,
-.cell.today .daynum .wd {
-  color: #04222e; background: var(--today); border-radius: 999px;
-  padding: .04rem .42rem; font-weight: 800;
+.cell.today .daynum .dnum {
+  color: #04222e; background: var(--today);
+  padding: .04rem .5rem; font-weight: 800;
 }
+.cell.today .daynum .dnum .wd { color: inherit; }
 
 .items { display: flex; flex-wrap: wrap; gap: .6rem .45rem; }
 .item {
@@ -828,7 +829,7 @@ a.item:hover .cap-t { color: #fff; }
 <div class="cal-grid{{if .Rolling}} rolling{{end}}">
 {{range .Weeks}}<div class="week">
 {{range .}}<div class="cell{{if .Items}} has-items{{else}} empty{{end}}{{if .Today}} today{{end}}{{if .Past}} past{{end}}{{if .OtherMonth}} other-month{{end}}">
-<span class="daynum"><span class="wd">{{.Weekday}}</span><span class="n">{{.DayNum}}</span><span class="mon{{if .MonStart}} at-start{{end}}">{{.Month}}</span></span>
+<span class="daynum"><span class="dnum"><span class="wd">{{.Weekday}}</span><span class="n">{{.DayNum}}</span></span><span class="mon{{if .MonStart}} at-start{{end}}">{{.Month}}</span></span>
 {{if .Items}}<div class="items">
 {{range .Items}}<a class="item {{.Source}}{{if .HasFile}} done{{end}}" title="{{.Title}}{{if .Code}} {{.Code}}{{if .CodeLast}}–{{.CodeLast}}{{end}}{{end}}{{if .EpTitle}} · {{.EpTitle}}{{end}}{{if .Badge}} · {{.Badge}}{{end}}{{if .Badge2}} · {{.Badge2}}{{end}}"{{if .Link}} href="{{.Link}}" target="_blank" rel="noopener noreferrer"{{end}}>
 <span class="pw">{{if .PosterURL}}<img class="poster" src="{{.PosterURL}}" alt="{{.Title}}" loading="lazy">{{else}}<span class="poster"></span>{{end}}{{if .HasFile}}<span class="check"></span>{{end}}</span>
