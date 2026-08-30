@@ -477,7 +477,7 @@ func handleCalendar(w http.ResponseWriter, r *http.Request) {
 			week = append(week, calCell{
 				DayNum:     day.Day(),
 				Weekday:    day.Format("Mon"),
-				Month:      day.Format("Jan"),
+				Month:      day.Format("January"),
 				MonStart:   wk == 0 && d == 0 || day.Day() == 1,
 				Today:      day.Equal(today),
 				Past:       day.Before(today),
