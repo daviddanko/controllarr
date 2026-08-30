@@ -376,7 +376,6 @@ type calView struct {
 	NextOffset int
 	HasPrev    bool
 	HasNext    bool
-	Weekdays   []string
 	Weeks      [][]calCell
 	Warnings   []string
 	Nothing    bool
@@ -432,7 +431,6 @@ func handleCalendar(w http.ResponseWriter, r *http.Request) {
 		NextOffset: offset + 1,
 		HasPrev:    offset > -calMonthsBack,
 		HasNext:    offset < calMonthsFwd,
-		Weekdays:   []string{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"},
 		Empty:      true,
 		Rolling:    offset == 0,
 	}
@@ -681,14 +679,6 @@ h1 .mlabel { color: var(--text-dim); font-weight: 550; margin-left: .5rem; }
   border: 1px dashed var(--line); border-radius: var(--radius); font-size: .9rem;
 }
 
-.cal-head {
-  display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px;
-  margin-bottom: 8px; padding: 0 4px;
-}
-.cal-head span {
-  font-size: .66rem; font-weight: 700; text-transform: uppercase; letter-spacing: .09em;
-  color: var(--text-faint);
-}
 .cal-grid { display: flex; flex-direction: column; gap: 8px; }
 .week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; align-items: stretch; }
 
@@ -719,12 +709,12 @@ h1 .mlabel { color: var(--text-dim); font-weight: 550; margin-left: .5rem; }
 .daynum .mon.at-start { display: inline; }
 .daynum .wd {
   font-size: .63rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
-  color: var(--text-dim); display: none;
+  color: var(--text-dim);
 }
 .cell.today .daynum { color: var(--today); }
-.cell.today .daynum .mon,
-.cell.today .daynum .wd { color: var(--today); }
-.cell.today .daynum .n {
+.cell.today .daynum .mon { color: var(--today); }
+.cell.today .daynum .n,
+.cell.today .daynum .wd {
   color: #04222e; background: var(--today); border-radius: 999px;
   padding: .04rem .42rem; font-weight: 800;
 }
@@ -775,7 +765,6 @@ a.item:hover .cap-t { color: #fff; }
   body { padding: 0 .9rem 4rem; }
   .topbar { margin: 0 -.9rem 1.25rem; padding: 1rem 0 .85rem; }
   .bar { padding: 0 .9rem; gap: .6rem; }
-  .cal-head { display: none; }
   .cal-grid { gap: 0; }
   .week { display: block; }
   .cell { display: none; }
@@ -792,7 +781,7 @@ a.item:hover .cap-t { color: #fff; }
   .cal-grid.rolling .cell.past.has-items { display: none; }
   .daynum { font-size: .82rem; color: var(--text-dim); margin-bottom: .7rem; }
   .daynum .mon { display: inline; font-size: .78rem; }
-  .daynum .wd { display: inline; font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
+  .daynum .wd { font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
   .cell.today .daynum { color: var(--today); }
   .items { flex-direction: column; gap: .9rem; }
   .item { display: flex; align-items: center; gap: 1rem; width: 100%; line-height: 1.45; }
@@ -836,7 +825,6 @@ a.item:hover .cap-t { color: #fff; }
 {{else if .Empty}}
 <div class="empty">Nothing scheduled {{if .MonthLabel}}in {{.MonthLabel}}{{else}}in the coming weeks{{end}}.</div>
 {{else}}
-<div class="cal-head">{{range .Weekdays}}<span>{{.}}</span>{{end}}</div>
 <div class="cal-grid{{if .Rolling}} rolling{{end}}">
 {{range .Weeks}}<div class="week">
 {{range .}}<div class="cell{{if .Items}} has-items{{else}} empty{{end}}{{if .Today}} today{{end}}{{if .Past}} past{{end}}{{if .OtherMonth}} other-month{{end}}">
