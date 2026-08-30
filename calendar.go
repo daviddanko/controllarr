@@ -719,9 +719,11 @@ h1 .mlabel { color: var(--text-dim); font-weight: 550; margin-left: .5rem; }
 .daynum .mon.at-start { display: inline; }
 .daynum .wd {
   font-size: .63rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
-  color: var(--text-dim);
+  color: var(--text-dim); display: none;
 }
 .cell.today .daynum { color: var(--today); }
+.cell.today .daynum .mon,
+.cell.today .daynum .wd { color: var(--today); }
 .cell.today .daynum .n {
   color: #04222e; background: var(--today); border-radius: 999px;
   padding: .04rem .42rem; font-weight: 800;
