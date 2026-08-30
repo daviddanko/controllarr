@@ -367,17 +367,7 @@ type calCell struct {
 	Today      bool
 	Past       bool
 	OtherMonth bool // leading/trailing day from an adjacent month
-	Blank      bool // pad cell outside the current month block — rendered with no rectangle
 	Items      []calItemView
-}
-
-// calMonthBlock is one calendar month's worth of week rows in the rolling
-// view. Each block starts a new "<Month Year>" heading; the first and last
-// week rows are padded with Blank cells so day 1 lands in its real weekday
-// column and the block never bleeds into an adjacent month's row.
-type calMonthBlock struct {
-	Label string
-	Weeks [][]calCell
 }
 
 type calView struct {
@@ -387,8 +377,7 @@ type calView struct {
 	HasPrev    bool
 	HasNext    bool
 	Weekdays   []string
-	Weeks      [][]calCell     // month-picker view (single month, offset != 0)
-	Blocks     []calMonthBlock // rolling view (offset == 0), split per calendar month
+	Weeks      [][]calCell
 	Warnings   []string
 	Nothing    bool
 	Empty      bool
@@ -400,45 +389,6 @@ const (
 	calMonthsBack   = 2 // how far the header arrows may step back from the current month
 	calMonthsFwd    = 4 // …and forward
 )
-
-// buildRollingBlocks lays out [gridStart, gridEnd) as a sequence of
-// per-month blocks. A week row never spans two months: the row containing a
-// month boundary is padded with Blank cells on the side that belongs to the
-// other month, and the new month starts its own week row (padded from
-// Monday up to day 1 if day 1 isn't a Monday).
-func buildRollingBlocks(gridStart, gridEnd time.Time, loc *time.Location, today time.Time, byDay map[string][]calItemView) []calMonthBlock {
-	var blocks []calMonthBlock
-	cur := gridStart
-	for cur.Before(gridEnd) {
-		monthStart := time.Date(cur.Year(), cur.Month(), 1, 0, 0, 0, 0, loc)
-		monthEnd := monthStart.AddDate(0, 1, 0)
-		block := calMonthBlock{Label: monthStart.Format("January 2006")}
-		for cur.Before(monthEnd) && cur.Before(gridEnd) {
-			wkStart := weekStart(cur, loc)
-			week := make([]calCell, 0, 7)
-			for d := 0; d < 7; d++ {
-				day := wkStart.AddDate(0, 0, d)
-				if day.Before(monthStart) || !day.Before(monthEnd) {
-					week = append(week, calCell{Blank: true})
-					continue
-				}
-				week = append(week, calCell{
-					DayNum:   day.Day(),
-					Weekday:  day.Format("Mon"),
-					Month:    day.Format("Jan"),
-					MonStart: day.Day() == 1,
-					Today:    day.Equal(today),
-					Past:     day.Before(today),
-					Items:    collapseItems(byDay[day.Format("2006-01-02")]),
-				})
-			}
-			block.Weeks = append(block.Weeks, week)
-			cur = wkStart.AddDate(0, 0, 7)
-		}
-		blocks = append(blocks, block)
-	}
-	return blocks
-}
 
 func handleCalendar(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != "/" && r.URL.Path != "/calendar" {
@@ -518,39 +468,26 @@ func handleCalendar(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
-	if offset == 0 {
-		view.Blocks = buildRollingBlocks(gridStart, gridEnd, loc, today, byDay)
-		for _, b := range view.Blocks {
-			for _, wk := range b.Weeks {
-				for _, c := range wk {
-					if len(c.Items) > 0 {
-						view.Empty = false
-					}
-				}
+	for wk := 0; wk < nWeeks; wk++ {
+		week := make([]calCell, 0, 7)
+		for d := 0; d < 7; d++ {
+			day := gridStart.AddDate(0, 0, wk*7+d)
+			items := collapseItems(byDay[day.Format("2006-01-02")])
+			if len(items) > 0 {
+				view.Empty = false
 			}
+			week = append(week, calCell{
+				DayNum:     day.Day(),
+				Weekday:    day.Format("Mon"),
+				Month:      day.Format("Jan"),
+				MonStart:   wk == 0 && d == 0 || day.Day() == 1,
+				Today:      day.Equal(today),
+				Past:       day.Before(today),
+				OtherMonth: offset != 0 && day.Month() != viewMonth.Month(),
+				Items:      items,
+			})
 		}
-	} else {
-		for wk := 0; wk < nWeeks; wk++ {
-			week := make([]calCell, 0, 7)
-			for d := 0; d < 7; d++ {
-				day := gridStart.AddDate(0, 0, wk*7+d)
-				items := collapseItems(byDay[day.Format("2006-01-02")])
-				if len(items) > 0 {
-					view.Empty = false
-				}
-				week = append(week, calCell{
-					DayNum:     day.Day(),
-					Weekday:    day.Format("Mon"),
-					Month:      day.Format("Jan"),
-					MonStart:   wk == 0 && d == 0 || day.Day() == 1,
-					Today:      day.Equal(today),
-					Past:       day.Before(today),
-					OtherMonth: day.Month() != viewMonth.Month(),
-					Items:      items,
-				})
-			}
-			view.Weeks = append(view.Weeks, week)
-		}
+		view.Weeks = append(view.Weeks, week)
 	}
 
 	renderCalendar(w, view)
@@ -656,15 +593,7 @@ func logCalendarStartup() {
 	}()
 }
 
-var calTmpl = template.Must(template.New("cal").Parse(`{{define "calcell"}}{{if .Blank}}<div class="cell blank"></div>{{else}}<div class="cell{{if .Items}} has-items{{else}} empty{{end}}{{if .Today}} today{{end}}{{if .Past}} past{{end}}{{if .OtherMonth}} other-month{{end}}">
-<span class="daynum"><span class="n">{{.DayNum}}</span><span class="mon{{if .MonStart}} at-start{{end}}">{{.Month}}</span></span>
-{{if .Items}}<div class="items">
-{{range .Items}}<a class="item {{.Source}}{{if .HasFile}} done{{end}}" title="{{.Title}}{{if .Code}} {{.Code}}{{if .CodeLast}}–{{.CodeLast}}{{end}}{{end}}{{if .EpTitle}} · {{.EpTitle}}{{end}}{{if .Badge}} · {{.Badge}}{{end}}{{if .Badge2}} · {{.Badge2}}{{end}}"{{if .Link}} href="{{.Link}}" target="_blank" rel="noopener noreferrer"{{end}}>
-<span class="pw">{{if .PosterURL}}<img class="poster" src="{{.PosterURL}}" alt="{{.Title}}" loading="lazy">{{else}}<span class="poster"></span>{{end}}{{if .HasFile}}<span class="check"></span>{{end}}</span>
-<span class="cap"><span class="cap-t">{{.Title}}</span>{{if .Code}}<span class="cap-c"><span class="{{.CodeKind}}">{{.Code}}</span>{{if .CodeLast}}<span class="rdash">–</span><span class="{{.CodeLastKind}}">{{.CodeLast}}</span>{{end}}{{if gt .Count 1}}<span class="epn">{{.Count}} episodes</span>{{end}}</span>{{end}}{{if .EpTitle}}<span class="cap-s">{{.EpTitle}}</span>{{end}}{{if .Badge}}<span class="cap-b {{.BadgeKind}}">{{.Badge}}</span>{{end}}{{if .Badge2}}<span class="cap-b {{.BadgeKind2}}">{{.Badge2}}</span>{{end}}</span>
-</a>{{end}}
-</div>{{end}}
-</div>{{end}}{{end}}<!doctype html>
+var calTmpl = template.Must(template.New("cal").Parse(`<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -762,11 +691,6 @@ h1 .mlabel { color: var(--text-dim); font-weight: 550; margin-left: .5rem; }
 }
 .cal-grid { display: flex; flex-direction: column; gap: 8px; }
 .week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; align-items: stretch; }
-.month-break {
-  margin: 1.4rem 0 .6rem; font-size: .95rem; font-weight: 700; color: var(--text);
-}
-.cal-grid > .month-break:first-child { margin-top: 0; }
-.cell.blank { background: none; border: none; box-shadow: none; min-height: 0; }
 
 .cell {
   position: relative; display: flex; flex-direction: column;
@@ -907,17 +831,17 @@ a.item:hover .cap-t { color: #fff; }
 {{else}}
 <div class="cal-head">{{range .Weekdays}}<span>{{.}}</span>{{end}}</div>
 <div class="cal-grid{{if .Rolling}} rolling{{end}}">
-{{if .Rolling}}
-{{range .Blocks}}<h2 class="month-break">{{.Label}}</h2>
 {{range .Weeks}}<div class="week">
-{{range .}}{{template "calcell" .}}{{end}}
+{{range .}}<div class="cell{{if .Items}} has-items{{else}} empty{{end}}{{if .Today}} today{{end}}{{if .Past}} past{{end}}{{if .OtherMonth}} other-month{{end}}">
+<span class="daynum"><span class="n">{{.DayNum}}</span><span class="mon{{if .MonStart}} at-start{{end}}">{{.Month}}</span></span>
+{{if .Items}}<div class="items">
+{{range .Items}}<a class="item {{.Source}}{{if .HasFile}} done{{end}}" title="{{.Title}}{{if .Code}} {{.Code}}{{if .CodeLast}}–{{.CodeLast}}{{end}}{{end}}{{if .EpTitle}} · {{.EpTitle}}{{end}}{{if .Badge}} · {{.Badge}}{{end}}{{if .Badge2}} · {{.Badge2}}{{end}}"{{if .Link}} href="{{.Link}}" target="_blank" rel="noopener noreferrer"{{end}}>
+<span class="pw">{{if .PosterURL}}<img class="poster" src="{{.PosterURL}}" alt="{{.Title}}" loading="lazy">{{else}}<span class="poster"></span>{{end}}{{if .HasFile}}<span class="check"></span>{{end}}</span>
+<span class="cap"><span class="cap-t">{{.Title}}</span>{{if .Code}}<span class="cap-c"><span class="{{.CodeKind}}">{{.Code}}</span>{{if .CodeLast}}<span class="rdash">–</span><span class="{{.CodeLastKind}}">{{.CodeLast}}</span>{{end}}{{if gt .Count 1}}<span class="epn">{{.Count}} episodes</span>{{end}}</span>{{end}}{{if .EpTitle}}<span class="cap-s">{{.EpTitle}}</span>{{end}}{{if .Badge}}<span class="cap-b {{.BadgeKind}}">{{.Badge}}</span>{{end}}{{if .Badge2}}<span class="cap-b {{.BadgeKind2}}">{{.Badge2}}</span>{{end}}</span>
+</a>{{end}}
 </div>{{end}}
-{{end}}
-{{else}}
-{{range .Weeks}}<div class="week">
-{{range .}}{{template "calcell" .}}{{end}}
 </div>{{end}}
-{{end}}
+</div>{{end}}
 </div>
 {{end}}
 </main>
