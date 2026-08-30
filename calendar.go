@@ -717,6 +717,10 @@ h1 .mlabel { color: var(--text-dim); font-weight: 550; margin-left: .5rem; }
   color: var(--text-dim); display: none;
 }
 .daynum .mon.at-start { display: inline; }
+.daynum .wd {
+  font-size: .63rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
+  color: var(--text-dim);
+}
 .cell.today .daynum { color: var(--today); }
 .cell.today .daynum .n {
   color: #04222e; background: var(--today); border-radius: 999px;
@@ -786,6 +790,7 @@ a.item:hover .cap-t { color: #fff; }
   .cal-grid.rolling .cell.past.has-items { display: none; }
   .daynum { font-size: .82rem; color: var(--text-dim); margin-bottom: .7rem; }
   .daynum .mon { display: inline; font-size: .78rem; }
+  .daynum .wd { display: inline; font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
   .cell.today .daynum { color: var(--today); }
   .items { flex-direction: column; gap: .9rem; }
   .item { display: flex; align-items: center; gap: 1rem; width: 100%; line-height: 1.45; }
@@ -833,7 +838,7 @@ a.item:hover .cap-t { color: #fff; }
 <div class="cal-grid{{if .Rolling}} rolling{{end}}">
 {{range .Weeks}}<div class="week">
 {{range .}}<div class="cell{{if .Items}} has-items{{else}} empty{{end}}{{if .Today}} today{{end}}{{if .Past}} past{{end}}{{if .OtherMonth}} other-month{{end}}">
-<span class="daynum"><span class="n">{{.DayNum}}</span><span class="mon{{if .MonStart}} at-start{{end}}">{{.Month}}</span></span>
+<span class="daynum"><span class="wd">{{.Weekday}}</span><span class="n">{{.DayNum}}</span><span class="mon{{if .MonStart}} at-start{{end}}">{{.Month}}</span></span>
 {{if .Items}}<div class="items">
 {{range .Items}}<a class="item {{.Source}}{{if .HasFile}} done{{end}}" title="{{.Title}}{{if .Code}} {{.Code}}{{if .CodeLast}}–{{.CodeLast}}{{end}}{{end}}{{if .EpTitle}} · {{.EpTitle}}{{end}}{{if .Badge}} · {{.Badge}}{{end}}{{if .Badge2}} · {{.Badge2}}{{end}}"{{if .Link}} href="{{.Link}}" target="_blank" rel="noopener noreferrer"{{end}}>
 <span class="pw">{{if .PosterURL}}<img class="poster" src="{{.PosterURL}}" alt="{{.Title}}" loading="lazy">{{else}}<span class="poster"></span>{{end}}{{if .HasFile}}<span class="check"></span>{{end}}</span>
