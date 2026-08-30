@@ -599,7 +599,7 @@ var calTmpl = template.Must(template.New("cal").Parse(`<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="refresh" content="1800">
-<title>Calendar - Controllarr</title>
+<title>Calendar</title>
 <link rel="icon" type="image/png" href="/icon.png">
 <style>
 :root {
