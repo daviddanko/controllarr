@@ -19,6 +19,22 @@ type QbitTorrent struct {
 	MaxSeedingTime int64   `json:"max_seeding_time"` // minutes
 	State          string  `json:"state"`
 	Tracker        string  `json:"tracker"`
+	Tags           string  `json:"tags"` // comma-separated
+}
+
+// hasKeepTag reports whether the torrent carries the configured "keep" tag,
+// which exempts it from share-limit enforcement and from ratio/seed-time
+// removal (unregistered torrents are still cleaned up).
+func (t QbitTorrent) hasKeepTag() bool {
+	if cfg.QbitKeepTag == "" {
+		return false
+	}
+	for _, tag := range strings.Split(t.Tags, ",") {
+		if strings.EqualFold(strings.TrimSpace(tag), cfg.QbitKeepTag) {
+			return true
+		}
+	}
+	return false
 }
 
 type QbitTrackerEntry struct {
@@ -72,6 +88,9 @@ func qbitApplyLimits(torrents []QbitTorrent) (int, error) {
 	var toTag []string
 	var taggedNames []string
 	for _, t := range torrents {
+		if t.hasKeepTag() {
+			continue
+		}
 		if t.MaxRatio != wantRatio || t.MaxSeedingTime != wantSeedMins {
 			toTag = append(toTag, t.Hash)
 			taggedNames = append(taggedNames, t.Name)
@@ -175,8 +194,9 @@ func runQbitCleanupOnce() error {
 
 	for _, t := range torrents {
 		seedDays := float64(t.SeedingTime) / 86400.0
-		ratioHit := t.Ratio >= cfg.QbitMaxRatio
-		seedTimeHit := seedDays >= cfg.QbitMaxSeedDays
+		keep := t.hasKeepTag()
+		ratioHit := !keep && t.Ratio >= cfg.QbitMaxRatio
+		seedTimeHit := !keep && seedDays >= cfg.QbitMaxSeedDays
 		unregistered := isUnregistered(qbitTrackerMessages(t.Hash))
 
 		if !unregistered && !ratioHit && !seedTimeHit {

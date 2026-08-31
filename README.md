@@ -65,7 +65,7 @@ services:
       - "5678:5678"
     environment:
       - TZ=Europe/London
-      - DEBUG=false
+      - LOG_LEVEL=info
 
       # Prowlarr (required)
       - PROWLARR_URL=http://prowlarr:9696
@@ -97,6 +97,7 @@ services:
       - QBIT_INTERVAL_HOURS=4
       - QBIT_MAX_SEED_DAYS=30
       - QBIT_MAX_RATIO=1.5
+      - QBIT_KEEP_TAG=controllarr-keep
     volumes:
       - ./logs:/logs
 ```
@@ -108,7 +109,7 @@ services:
 ### General (optional)
 | Variable | Default | Description |
 |---|---|---|
-| `DEBUG` | `false` | Set to `true` to log routine heartbeat lines (qBit maintenance runs, Plex next-stop times) that are otherwise suppressed |
+| `LOG_LEVEL` | `info` | Set to `debug` to log routine heartbeat lines (qBit maintenance runs, Plex next-stop times, skipped/untargeted sessions) that are otherwise suppressed |
 
 ### Prowlarr (required)
 | Variable | Default | Description |
@@ -134,6 +135,7 @@ services:
 | `QBIT_INTERVAL_HOURS` | `4` | How often to run maintenance |
 | `QBIT_MAX_SEED_DAYS` | `30` | Remove torrents seeded longer than this |
 | `QBIT_MAX_RATIO` | `1.5` | Remove torrents that hit this ratio |
+| `QBIT_KEEP_TAG` | `controllarr-keep` | Torrents with this qBittorrent tag are left alone — share limits aren't re-applied and they're never removed for ratio/seed time (set your own limits manually). Unregistered torrents are still cleaned up. |
 
 ### Radarr / Sonarr (optional)
 | Variable | Description |

@@ -20,6 +20,7 @@ type Config struct {
 	QbitInterval    time.Duration
 	QbitMaxSeedDays float64
 	QbitMaxRatio    float64
+	QbitKeepTag     string
 
 	PlexURL       string
 	PlexToken     string
@@ -75,7 +76,7 @@ func loadConfig() Config {
 		DefaultIndexerNames: defaultNames,
 		EnableDuration:      time.Duration(secs) * time.Second,
 		PlexStopMsg:         "Session stopped by an automatic task. Resume playback if you're not asleep.",
-		Debug:               os.Getenv("DEBUG") == "true",
+		Debug:               strings.EqualFold(os.Getenv("LOG_LEVEL"), "debug"),
 	}
 
 	c.PlexURL = strings.TrimRight(os.Getenv("PLEX_URL"), "/")
@@ -137,6 +138,8 @@ func loadConfig() Config {
 		if err != nil || c.QbitMaxRatio <= 0 {
 			log.Fatalf("Invalid QBIT_MAX_RATIO: %v", maxRatio)
 		}
+
+		c.QbitKeepTag = strings.TrimSpace(getEnvOrDefault("QBIT_KEEP_TAG", "controllarr-keep"))
 	}
 
 	// Sonarr / Radarr — calendar page (optional)

@@ -117,14 +117,19 @@ func stopPlexSessions() {
 			stopped = append(stopped, s.User.Title)
 		}
 	}
-	summary := fmt.Sprintf("Plex: stopped: %s", joinOrNone(stopped))
 	if len(skipped) > 0 {
-		summary += fmt.Sprintf(" | skipped: %s", strings.Join(skipped, ", "))
+		logPlexDebug("Plex: skipped %d untargeted session(s): %s", len(skipped), strings.Join(skipped, ", "))
 	}
-	if len(errored) > 0 {
-		summary += fmt.Sprintf(" | FAILED: %s", strings.Join(errored, ", "))
+	switch len(stopped) {
+	case 0:
+		if len(errored) == 0 {
+			logPlexDebug("Plex: nothing to stop")
+		}
+	case 1:
+		logPlex("Plex: stopped %s's stream", stopped[0])
+	default:
+		logPlex("Plex: stopped %d streams — %s", len(stopped), strings.Join(stopped, ", "))
 	}
-	logPlex(summary)
 }
 
 func startPlexScheduler() {
@@ -132,7 +137,7 @@ func startPlexScheduler() {
 		next := nextStopTime()
 		logPlexDebug("Plex: next session stop at %s (in %s)", next.Format("15:04"), time.Until(next).Round(time.Second))
 		time.Sleep(time.Until(next))
-		logPlex("Plex: stop time reached — stopping sessions for: %s", strings.Join(cfg.PlexStopUsers, ", "))
+		logPlexDebug("Plex: stop time reached — checking sessions for: %s", strings.Join(cfg.PlexStopUsers, ", "))
 		stopPlexSessions()
 		time.Sleep(61 * time.Second)
 	}

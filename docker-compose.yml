@@ -7,7 +7,7 @@ services:
       - "5678:5678"
     environment:
       - TZ=Europe/London
-      - DEBUG=false
+      - LOG_LEVEL=info
 
       # Prowlarr (required)
       - PROWLARR_URL=http://prowlarr:9696
@@ -39,5 +39,6 @@ services:
       - QBIT_INTERVAL_HOURS=4
       - QBIT_MAX_SEED_DAYS=30
       - QBIT_MAX_RATIO=1.5
+      - QBIT_KEEP_TAG=controllarr-keep
     volumes:
       - ./logs:/logs
