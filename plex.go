@@ -159,12 +159,19 @@ func nextStopTime() time.Time {
 }
 
 func startPlexReconnect() {
+	failCount := 1 // the failure that triggered this loop
+	alerted := false
 	for attempt := 0; ; attempt++ {
 		wait := reconnectDelay(attempt)
 		logPlex("Plex: retrying in %s...", formatDuration(wait))
 		time.Sleep(wait)
 		if sessions, err := getPlexSessions(); err != nil {
+			failCount++
 			logPlex("Plex: retry failed — %v", err)
+			if !alerted && failCount >= alertAfterFailures {
+				alerted = true
+				notifyError(fmt.Sprintf("Plex: connection to %s FAILED — %v", cfg.PlexURL, err))
+			}
 		} else {
 			logPlex("Plex: connected — %d active session(s) | users: %s | schedule: %s",
 				len(sessions),
@@ -176,6 +183,9 @@ func startPlexReconnect() {
 					}
 					return strings.Join(ts, ", ")
 				}())
+			if alerted {
+				notifyRecovered(fmt.Sprintf("Plex: connection to %s restored", cfg.PlexURL))
+			}
 			go startPlexScheduler()
 			return
 		}

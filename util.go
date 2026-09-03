@@ -72,3 +72,9 @@ func reconnectDelay(attempt int) time.Duration {
 	}
 	return reconnectBackoff[len(reconnectBackoff)-1]
 }
+
+// alertAfterFailures is how many consecutive failures (the initial detection
+// plus retries) are required before an ntfy alert fires. A single blip that
+// clears on the first retry stays silent; only a failure that survives one
+// retry (~30s later, per reconnectBackoff) gets paged.
+const alertAfterFailures = 2

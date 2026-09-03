@@ -502,14 +502,16 @@ func renderCalendar(w http.ResponseWriter, view calView) {
 //
 // The calendar pulls Sonarr/Radarr on demand, so there is no persistent
 // connection — but a fetch that keeps failing still needs to be surfaced. Each
-// live fetch (and the startup probe) reports its result through calReport, which
-// alerts once on the OK→FAIL transition (logError → ntfy), kicks a retry loop,
-// and logs recovery on the way back.
+// live fetch (and the startup probe) reports its result through calReport,
+// which logs the OK→FAIL transition, kicks a retry loop, and logs recovery on
+// the way back. The retry loop is what actually alerts (via ntfy), and only
+// once the failure survives a retry — see alertAfterFailures.
 
 var (
 	calStateMu      sync.Mutex
 	calServiceOK    = map[string]bool{"Sonarr": true, "Radarr": true}
 	calReconnecting = map[string]bool{}
+	calAlerted      = map[string]bool{}
 )
 
 func calReport(service string, err error) {
@@ -518,7 +520,7 @@ func calReport(service string, err error) {
 	if err != nil {
 		if calServiceOK[service] {
 			calServiceOK[service] = false
-			logError("calendar: %s FAILED — %v", service, err)
+			logCalendar("calendar: %s FAILED — %v", service, err)
 		}
 		if !calReconnecting[service] {
 			calReconnecting[service] = true
@@ -529,6 +531,10 @@ func calReport(service string, err error) {
 	if !calServiceOK[service] {
 		calServiceOK[service] = true
 		logCalendar("calendar: %s connection restored", service)
+		if calAlerted[service] {
+			calAlerted[service] = false
+			notifyRecovered(fmt.Sprintf("calendar: %s connection restored", service))
+		}
 	}
 }
 
@@ -546,19 +552,36 @@ func probeCalendarService(service string) error {
 }
 
 func startCalendarReconnect(service string) {
+	failCount := 1 // the failure that triggered this loop
 	for attempt := 0; ; attempt++ {
 		wait := reconnectDelay(attempt)
 		logCalendar("calendar: %s retrying in %s...", service, formatDuration(wait))
 		time.Sleep(wait)
 		if err := probeCalendarService(service); err != nil {
+			failCount++
 			logCalendar("calendar: %s retry failed — %v", service, err)
+			if failCount >= alertAfterFailures {
+				calStateMu.Lock()
+				alreadyAlerted := calAlerted[service]
+				calAlerted[service] = true
+				calStateMu.Unlock()
+				if !alreadyAlerted {
+					notifyError(fmt.Sprintf("calendar: %s FAILED — %v", service, err))
+				}
+			}
 			continue
 		}
 		calStateMu.Lock()
+		wasDown := !calServiceOK[service]
+		alerted := calAlerted[service]
 		calServiceOK[service] = true
+		calAlerted[service] = false
 		calReconnecting[service] = false
 		calStateMu.Unlock()
 		logCalendar("calendar: %s connection restored", service)
+		if wasDown && alerted {
+			notifyRecovered(fmt.Sprintf("calendar: %s connection restored", service))
+		}
 		return
 	}
 }

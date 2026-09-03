@@ -30,3 +30,16 @@ func notifyError(msg string) {
 		}
 	}()
 }
+
+// notifyRecovered sends the recovery counterpart to a prior notifyError, so
+// an alerted-on failure doesn't leave the user wondering if it's still down.
+func notifyRecovered(msg string) {
+	if cfg.NtfyURL == "" {
+		return
+	}
+	go func() {
+		if err := sendNtfy("controllarr recovered", msg); err != nil {
+			log.Printf(colorRed+"ntfy: ERROR sending recovery notification: %v"+colorReset, err)
+		}
+	}()
+}

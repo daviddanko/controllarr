@@ -245,17 +245,27 @@ func startQbitScheduler() {
 }
 
 func startQbitReconnect() {
+	failCount := 1 // the failure that triggered this loop
+	alerted := false
 	for attempt := 0; ; attempt++ {
 		wait := reconnectDelay(attempt)
 		logQbit("qBit: retrying in %s...", formatDuration(wait))
 		time.Sleep(wait)
 		if body, err := qbitRequest("/api/v2/torrents/info"); err != nil {
+			failCount++
 			logQbit("qBit: retry failed — %v", err)
+			if !alerted && failCount >= alertAfterFailures {
+				alerted = true
+				notifyError(fmt.Sprintf("qBit: connection to %s FAILED — %v", cfg.QbitURL, err))
+			}
 		} else {
 			var torrents []QbitTorrent
 			json.Unmarshal(body, &torrents)
 			logQbit("qBit: connected — %d torrent(s) | cleanup interval: %s | max seed time: %.0fd | max ratio: %.1f",
 				len(torrents), formatDuration(cfg.QbitInterval), cfg.QbitMaxSeedDays, cfg.QbitMaxRatio)
+			if alerted {
+				notifyRecovered(fmt.Sprintf("qBit: connection to %s restored", cfg.QbitURL))
+			}
 			go startQbitScheduler()
 			return
 		}

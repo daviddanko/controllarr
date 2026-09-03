@@ -281,16 +281,26 @@ func handleEnableProwlarr(w http.ResponseWriter, r *http.Request) {
 }
 
 func startProwlarrReconnect() {
+	failCount := 1 // the failure that triggered this loop
+	alerted := false
 	for attempt := 0; ; attempt++ {
 		wait := reconnectDelay(attempt)
 		logProwlarr("Prowlarr: retrying in %s...", formatDuration(wait))
 		time.Sleep(wait)
 		if indexers, err := getIndexers(); err != nil {
+			failCount++
 			logProwlarr("Prowlarr: retry failed — %v", err)
+			if !alerted && failCount >= alertAfterFailures {
+				alerted = true
+				notifyError(fmt.Sprintf("Prowlarr: connection to %s FAILED — %v", cfg.ProwlarrURL, err))
+			}
 		} else {
 			prowlarrOK = true
 			logProwlarr("Prowlarr: connected — found %d indexer(s) | default: %s | window: %s",
 				len(indexers), strings.Join(cfg.DefaultIndexerNames, ", "), formatDuration(cfg.EnableDuration))
+			if alerted {
+				notifyRecovered(fmt.Sprintf("Prowlarr: connection to %s restored", cfg.ProwlarrURL))
+			}
 			return
 		}
 	}
