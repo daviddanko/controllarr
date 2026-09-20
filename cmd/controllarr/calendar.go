@@ -809,26 +809,19 @@ a.item:hover .cap-t { color: #fff; }
   .nav .arrow { width: 44px; height: 44px; font-size: 1.9rem; }
   .nav a.arrow { color: var(--text-dim); }
   .nav a.arrow:active { color: var(--today); background: rgba(255,255,255,.06); border-radius: 50%; }
-  .cal-grid { gap: 0; }
-  .week { display: block; }
+  /* Flatten week/cell wrappers so every day header is a sibling inside .cal-grid:
+     a sticky header then stays pinned until the next day's header takes over. */
+  .cal-grid { display: block; }
+  .week { display: contents; }
   .cell { display: none; }
-  .cell.has-items, .cell.today {
-    display: block; background: none; border: none; border-radius: 0;
-    min-height: 0; padding: 0; margin-bottom: 1.1rem;
-  }
-  .cell.today { box-shadow: none; }
-  .cell.today.has-items {
-    background: linear-gradient(180deg, rgba(var(--today-rgb), .09), transparent 45%);
-    border: none; border-radius: 0; padding: 0; margin-bottom: 1.1rem;
-  }
+  .cell.has-items, .cell.today { display: contents; }
   .cell.past .poster { opacity: 1; }
   .cal-grid.rolling .cell.past.has-items { display: none; }
   .daynum {
     position: sticky; top: var(--bar-h, 4.2rem); z-index: 20;
     justify-content: flex-start; align-items: baseline; gap: .5rem;
     margin: 0 -.9rem .6rem; padding: .55rem .9rem .45rem;
-    background: rgba(20, 22, 28, .88);
-    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    background: var(--bg);
     font-size: 1rem; font-weight: 650; color: var(--text);
   }
   .daynum .dnum { gap: .4rem; align-items: baseline; }
@@ -838,7 +831,7 @@ a.item:hover .cap-t { color: #fff; }
   .daynum .wf { display: inline; }
   .daynum .wd { font-size: 1rem; font-weight: 650; color: var(--text); text-transform: none; letter-spacing: 0; }
   .cell.today.empty::after {
-    content: "Nothing scheduled today"; display: block; padding: .3rem 0;
+    content: "Nothing scheduled today"; display: block; padding: .3rem 0 1.1rem;
     font-size: .9rem; color: var(--text-faint);
   }
   .cell.today .daynum { color: var(--today); }
@@ -849,7 +842,9 @@ a.item:hover .cap-t { color: #fff; }
     font-size: .62rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase;
     color: #04222e; background: var(--today); padding: .12rem .5rem; border-radius: 999px;
   }
-  .cell { scroll-margin-top: calc(var(--bar-h, 4.2rem) + 3rem); }
+  .cell.other-month .daynum { opacity: 1; color: var(--text-dim); }
+  .items { margin-bottom: 1.1rem; }
+  .daynum { scroll-margin-top: var(--bar-h, 4.2rem); }
   .items { flex-direction: column; gap: .9rem; }
   .item {
     display: flex; align-items: center; gap: .9rem; width: 100%; line-height: 1.45;
@@ -930,11 +925,9 @@ a.item:hover .cap-t { color: #fff; }
   if (!window.matchMedia('(max-width: 760px)').matches) return;
   var grid = document.querySelector('.cal-grid');
   if (!grid || grid.classList.contains('rolling') || location.hash) return;
-  var t = grid.querySelector('.cell.today.has-items');
-  if (!t) { // today is empty: jump to the next day that has items
-    var cs = grid.querySelectorAll('.cell.has-items:not(.past)');
-    t = cs[0];
-  }
+  var c = grid.querySelector('.cell.today');
+  if (!c) c = grid.querySelector('.cell.has-items:not(.past)'); // today not in this view
+  var t = c && c.querySelector('.daynum');
   if (t) t.scrollIntoView({ block: 'start' });
 })();
 </script>
