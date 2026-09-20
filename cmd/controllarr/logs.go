@@ -143,7 +143,7 @@ var logsTmpl = template.Must(template.New("logs").Parse(`<!doctype html>
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="Logs">
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="apple-touch-icon" href="/icon.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <title>Logs</title>
 <link rel="icon" type="image/png" href="/icon.png">
 <style>

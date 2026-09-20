@@ -97,6 +97,7 @@ func main() {
 	http.HandleFunc("/radarr-webhook", handleRadarrWebhook)
 	http.HandleFunc("/sonarr-webhook", handleSonarrWebhook)
 	http.HandleFunc("/icon.png", handleIcon)
+	http.HandleFunc("/apple-touch-icon.png", handleIcon)
 	http.HandleFunc("/manifest.webmanifest", handleManifest)
 	http.HandleFunc("/calendar/poster", handleCalendarPoster)
 	http.HandleFunc("/calendar", handleCalendar)
