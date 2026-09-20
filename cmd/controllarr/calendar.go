@@ -829,16 +829,16 @@ a.item:hover .cap-t { color: #fff; }
     margin: 0 -.9rem .6rem; padding: .55rem .9rem .45rem;
     background: rgba(20, 22, 28, .88);
     backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-    font-size: 1.15rem; font-weight: 750; color: var(--text);
+    font-size: 1rem; font-weight: 650; color: var(--text);
   }
   .daynum .dnum { gap: .4rem; align-items: baseline; }
   .daynum .mon, .daynum .mon.at-start { display: none; }
   .daynum .mon.at-start { display: inline; font-size: .8rem; color: var(--text-faint); font-weight: 600; }
   .daynum .ws { display: none; }
   .daynum .wf { display: inline; }
-  .daynum .wd { font-size: 1.15rem; font-weight: 750; color: var(--text); }
-  .cell.today.empty::before {
-    content: "Nothing scheduled today"; display: block; padding: .9rem 0 .3rem;
+  .daynum .wd { font-size: 1rem; font-weight: 650; color: var(--text); text-transform: none; letter-spacing: 0; }
+  .cell.today.empty::after {
+    content: "Nothing scheduled today"; display: block; padding: .3rem 0;
     font-size: .9rem; color: var(--text-faint);
   }
   .cell.today .daynum { color: var(--today); }
