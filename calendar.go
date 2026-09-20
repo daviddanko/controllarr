@@ -22,6 +22,12 @@ func handleIcon(w http.ResponseWriter, r *http.Request) {
 	w.Write(iconPNG)
 }
 
+func handleManifest(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/manifest+json")
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	w.Write([]byte(`{"name":"Controllarr","short_name":"Controllarr","start_url":"/calendar","scope":"/","display":"standalone","background_color":"#14161c","theme_color":"#14161c","icons":[{"src":"/icon.png","sizes":"940x940","type":"image/png","purpose":"any"}]}`))
+}
+
 // ── Arr API helper ────────────────────────────────────────────────────────────
 
 func arrRequest(baseURL, apiKey, path string) (*http.Response, error) {
@@ -618,7 +624,14 @@ var calTmpl = template.Must(template.New("cal").Parse(`<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14161c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Calendar">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon.png">
 <meta http-equiv="refresh" content="1800">
 <title>Calendar</title>
 <link rel="icon" type="image/png" href="/icon.png">
@@ -648,7 +661,7 @@ var calTmpl = template.Must(template.New("cal").Parse(`<!doctype html>
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body {
-  margin: 0; padding: 0 1.25rem 4rem;
+  margin: 0; padding: 0 1.25rem calc(4rem + env(safe-area-inset-bottom));
   background: var(--bg);
   color: var(--text);
   font: 15px/1.55 ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -786,7 +799,7 @@ a.item:hover .pw { transform: translateY(-3px) scale(1.04); }
 a.item:hover .cap-t { color: #fff; }
 
 @media (max-width: 760px) {
-  body { padding: 0 .9rem 4rem; }
+  body { padding: 0 .9rem calc(4rem + env(safe-area-inset-bottom)); }
   .topbar { margin: 0 -.9rem 1.25rem; padding: 1rem 0 .85rem; }
   .bar { padding: 0 .9rem; gap: .6rem; }
   .cal-grid { gap: 0; }

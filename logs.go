@@ -136,7 +136,14 @@ var logsTmpl = template.Must(template.New("logs").Parse(`<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14161c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Logs">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon.png">
 <title>Logs</title>
 <link rel="icon" type="image/png" href="/icon.png">
 <style>
@@ -159,7 +166,7 @@ var logsTmpl = template.Must(template.New("logs").Parse(`<!doctype html>
 }
 * { box-sizing: border-box; }
 body {
-  margin: 0; padding: 0 1.25rem 4rem;
+  margin: 0; padding: 0 1.25rem calc(4rem + env(safe-area-inset-bottom));
   background: var(--bg); color: var(--text);
   font: 15px/1.55 ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
