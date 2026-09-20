@@ -814,12 +814,12 @@ a.item:hover .cap-t { color: #fff; }
   .cell { display: none; }
   .cell.has-items, .cell.today {
     display: block; background: none; border: none; border-radius: 0;
-    min-height: 0; padding: 0 0 1.1rem;
+    min-height: 0; padding: 0; margin-bottom: 1.1rem;
   }
   .cell.today { box-shadow: none; }
   .cell.today.has-items {
     background: linear-gradient(180deg, rgba(var(--today-rgb), .09), transparent 45%);
-    border: none; border-radius: 0; padding: 0 0 1.1rem;
+    border: none; border-radius: 0; padding: 0; margin-bottom: 1.1rem;
   }
   .cell.past .poster { opacity: 1; }
   .cal-grid.rolling .cell.past.has-items { display: none; }
