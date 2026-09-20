@@ -800,31 +800,60 @@ a.item:hover .cap-t { color: #fff; }
 
 @media (max-width: 760px) {
   body { padding: 0 .9rem calc(4rem + env(safe-area-inset-bottom)); }
-  .topbar { margin: 0 -.9rem 1.25rem; padding: 1rem 0 .85rem; }
+  .topbar { position: sticky; top: 0; z-index: 50; margin: 0 -.9rem .5rem; padding: calc(.7rem + env(safe-area-inset-top)) 0 .7rem; }
   .bar { padding: 0 .9rem; gap: .6rem; }
+  .nav { gap: .25rem; }
+  .nav .arrow { width: 44px; height: 44px; font-size: 1.9rem; }
+  .nav a.arrow { color: var(--text-dim); }
+  .nav a.arrow:active { color: var(--today); background: rgba(255,255,255,.06); border-radius: 50%; }
   .cal-grid { gap: 0; }
   .week { display: block; }
   .cell { display: none; }
   .cell.has-items {
     display: block; background: none; border: none; border-radius: 0;
-    min-height: 0; padding: 1rem 0; border-bottom: 1px solid var(--line-soft);
+    min-height: 0; padding: 0 0 1.1rem;
   }
   .cell.today { box-shadow: none; }
   .cell.today.has-items {
     background: linear-gradient(180deg, rgba(var(--today-rgb), .09), transparent 45%);
-    border: 1px solid rgba(var(--today-rgb), .3); border-radius: 12px; padding: 1rem .85rem;
+    border: none; border-radius: 0; padding: 0 0 1.1rem;
   }
   .cell.past .poster { opacity: 1; }
   .cal-grid.rolling .cell.past.has-items { display: none; }
-  .daynum { font-size: .82rem; color: var(--text-dim); margin-bottom: .7rem; }
-  .daynum .mon { display: inline; font-size: .78rem; }
-  .daynum .wd { font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
-  .cell.today .daynum { color: var(--today); }
-  .items { flex-direction: column; gap: .9rem; }
-  .item { display: flex; align-items: center; gap: 1rem; width: 100%; line-height: 1.45; }
-  .pw {
-    width: 78px; height: 117px; flex-shrink: 0; border-radius: 7px;
+  .daynum {
+    position: sticky; top: var(--bar-h, 4.2rem); z-index: 20;
+    flex-direction: row-reverse; justify-content: flex-end; align-items: baseline; gap: .5rem;
+    margin: 0 -.9rem .6rem; padding: .55rem .9rem .45rem;
+    background: rgba(20, 22, 28, .88);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    font-size: 1.15rem; font-weight: 750; color: var(--text);
   }
+  .daynum .dnum { flex-direction: row-reverse; gap: .4rem; align-items: baseline; }
+  .daynum .mon { display: inline; font-size: .8rem; }
+  .daynum .wd { font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--text-dim); }
+  .cell.today .daynum { color: var(--today); }
+  .cell.today .daynum .dnum { background: none; padding: 0; color: var(--today); }
+  .cell.today .daynum .wd { color: var(--today); }
+  .cell.today .daynum::after {
+    content: "Today"; order: 3; margin-left: auto; align-self: center;
+    font-size: .62rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase;
+    color: #04222e; background: var(--today); padding: .12rem .5rem; border-radius: 999px;
+  }
+  .cell { scroll-margin-top: calc(var(--bar-h, 4.2rem) + 3rem); }
+  .items { flex-direction: column; gap: .9rem; }
+  .item {
+    display: flex; align-items: center; gap: .9rem; width: 100%; line-height: 1.45;
+    background: var(--surface); border: 1px solid var(--line-soft); border-radius: 14px;
+    padding: .55rem .9rem .55rem .55rem; -webkit-tap-highlight-color: transparent;
+    transition: background .12s ease;
+  }
+  a.item:active { background: var(--surface-2); }
+  .pw {
+    width: 78px; height: 117px; flex-shrink: 0; border-radius: 8px;
+  }
+  .check { width: 18px; height: 18px; right: 5px; bottom: 5px; box-shadow: 0 0 0 2px rgba(0,0,0,.35); }
+  .check::after { content: "✓"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: 900; color: #06210f; line-height: 1; }
   a.item:hover .pw { transform: none; }
   .cap { width: auto; margin-top: 0; flex: 1; min-width: 0; }
   .cap-t { font-size: .92rem; }
@@ -832,11 +861,13 @@ a.item:hover .cap-t { color: #fff; }
   .cap-c .epn { display: none; }
   .cap-s { display: block; font-size: .8rem; color: var(--text-dim); margin-top: .1rem; }
   .cap-b { display: inline-block; margin-top: .3rem;
-    font-size: .6rem; font-weight: 800; text-transform: uppercase; letter-spacing: .04em;
-    padding: .1rem .4rem; border-radius: 5px; }
+    font-size: .68rem; font-weight: 800; text-transform: uppercase; letter-spacing: .04em;
+    padding: .12rem .5rem; border-radius: 5px; }
   .cap-b.premiere { color: var(--ep-pre); background: rgba(95,211,154,.15); }
   .cap-b.finale   { color: var(--ep-fin); background: rgba(240,138,138,.16); }
   .item.done .cap-t { color: var(--text-dim); }
+  .item.done .poster { opacity: .6; }
+  .cap-c { font-size: .88rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -881,5 +912,21 @@ a.item:hover .cap-t { color: #fff; }
 </div>
 {{end}}
 </main>
+<script>
+(function () {
+  var bar = document.querySelector('.topbar');
+  function setBar() { if (bar) document.documentElement.style.setProperty('--bar-h', bar.offsetHeight + 'px'); }
+  setBar(); window.addEventListener('resize', setBar);
+  if (!window.matchMedia('(max-width: 760px)').matches) return;
+  var grid = document.querySelector('.cal-grid');
+  if (!grid || grid.classList.contains('rolling') || location.hash) return;
+  var t = grid.querySelector('.cell.today.has-items');
+  if (!t) { // today is empty: jump to the next day that has items
+    var cs = grid.querySelectorAll('.cell.has-items:not(.past)');
+    t = cs[0];
+  }
+  if (t) t.scrollIntoView({ block: 'start' });
+})();
+</script>
 </body>
 </html>`))
