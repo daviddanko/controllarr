@@ -823,7 +823,7 @@ a.item:hover .cap-t { color: #fff; }
   .daynum {
     position: sticky; top: var(--bar-h, 4.2rem); z-index: 20;
     justify-content: flex-start; align-items: baseline; gap: .5rem;
-    margin: 0 -.9rem .6rem; padding: .55rem .9rem .45rem;
+    margin: 0 -.9rem; padding: .55rem .9rem .45rem;
     background: var(--bg);
     font-size: 1rem; font-weight: 650; color: var(--text);
   }
@@ -846,7 +846,7 @@ a.item:hover .cap-t { color: #fff; }
     color: #04222e; background: var(--today); padding: .12rem .5rem; border-radius: 999px;
   }
   .cell.other-month .daynum { opacity: 1; color: var(--text-dim); }
-  .items { padding-bottom: 1.1rem; }
+  .items { padding: .6rem 0 1.1rem; }
   .daynum { scroll-margin-top: var(--bar-h, 4.2rem); }
   .items { flex-direction: column; gap: .9rem; }
   .item {
