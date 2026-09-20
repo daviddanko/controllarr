@@ -366,14 +366,15 @@ func collapseItems(items []calItemView) []calItemView {
 }
 
 type calCell struct {
-	DayNum     int
-	Weekday    string
-	Month      string
-	MonStart   bool // first day of a calendar month — desktop grid shows the month name here
-	Today      bool
-	Past       bool
-	OtherMonth bool // leading/trailing day from an adjacent month
-	Items      []calItemView
+	DayNum      int
+	Weekday     string
+	WeekdayFull string
+	Month       string
+	MonStart    bool // first day of a calendar month — desktop grid shows the month name here
+	Today       bool
+	Past        bool
+	OtherMonth  bool // leading/trailing day from an adjacent month
+	Items       []calItemView
 }
 
 type calView struct {
@@ -481,14 +482,15 @@ func handleCalendar(w http.ResponseWriter, r *http.Request) {
 				view.Empty = false
 			}
 			week = append(week, calCell{
-				DayNum:     day.Day(),
-				Weekday:    day.Format("Mon"),
-				Month:      day.Format("January"),
-				MonStart:   wk == 0 && d == 0 || day.Day() == 1,
-				Today:      day.Equal(today),
-				Past:       day.Before(today),
-				OtherMonth: offset != 0 && day.Month() != viewMonth.Month(),
-				Items:      items,
+				DayNum:      day.Day(),
+				Weekday:     day.Format("Mon"),
+				WeekdayFull: day.Format("Monday"),
+				Month:       day.Format("January"),
+				MonStart:    wk == 0 && d == 0 || day.Day() == 1,
+				Today:       day.Equal(today),
+				Past:        day.Before(today),
+				OtherMonth:  offset != 0 && day.Month() != viewMonth.Month(),
+				Items:       items,
 			})
 		}
 		view.Weeks = append(view.Weeks, week)
@@ -744,6 +746,7 @@ h1 .mlabel { color: var(--text-dim); font-weight: 550; margin-left: .5rem; }
   color: var(--text-dim); display: none;
 }
 .daynum .mon.at-start { display: inline; }
+.daynum .wf { display: none; }
 .daynum .wd {
   font-size: .63rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
   color: var(--text-dim);
@@ -809,7 +812,7 @@ a.item:hover .cap-t { color: #fff; }
   .cal-grid { gap: 0; }
   .week { display: block; }
   .cell { display: none; }
-  .cell.has-items {
+  .cell.has-items, .cell.today {
     display: block; background: none; border: none; border-radius: 0;
     min-height: 0; padding: 0 0 1.1rem;
   }
@@ -822,15 +825,22 @@ a.item:hover .cap-t { color: #fff; }
   .cal-grid.rolling .cell.past.has-items { display: none; }
   .daynum {
     position: sticky; top: var(--bar-h, 4.2rem); z-index: 20;
-    flex-direction: row-reverse; justify-content: flex-end; align-items: baseline; gap: .5rem;
+    justify-content: flex-start; align-items: baseline; gap: .5rem;
     margin: 0 -.9rem .6rem; padding: .55rem .9rem .45rem;
     background: rgba(20, 22, 28, .88);
     backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
     font-size: 1.15rem; font-weight: 750; color: var(--text);
   }
-  .daynum .dnum { flex-direction: row-reverse; gap: .4rem; align-items: baseline; }
-  .daynum .mon { display: inline; font-size: .8rem; }
-  .daynum .wd { font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--text-dim); }
+  .daynum .dnum { gap: .4rem; align-items: baseline; }
+  .daynum .mon, .daynum .mon.at-start { display: none; }
+  .daynum .mon.at-start { display: inline; font-size: .8rem; color: var(--text-faint); font-weight: 600; }
+  .daynum .ws { display: none; }
+  .daynum .wf { display: inline; }
+  .daynum .wd { font-size: 1.15rem; font-weight: 750; color: var(--text); }
+  .cell.today.empty::before {
+    content: "Nothing scheduled today"; display: block; padding: .9rem 0 .3rem;
+    font-size: .9rem; color: var(--text-faint);
+  }
   .cell.today .daynum { color: var(--today); }
   .cell.today .daynum .dnum { background: none; padding: 0; color: var(--today); }
   .cell.today .daynum .wd { color: var(--today); }
@@ -900,7 +910,7 @@ a.item:hover .cap-t { color: #fff; }
 <div class="cal-grid{{if .Rolling}} rolling{{end}}">
 {{range .Weeks}}<div class="week">
 {{range .}}<div class="cell{{if .Items}} has-items{{else}} empty{{end}}{{if .Today}} today{{end}}{{if .Past}} past{{end}}{{if .OtherMonth}} other-month{{end}}">
-<span class="daynum"><span class="dnum"><span class="wd">{{.Weekday}}</span><span class="n">{{.DayNum}}</span></span><span class="mon{{if .MonStart}} at-start{{end}}">{{.Month}}</span></span>
+<span class="daynum"><span class="dnum"><span class="wd"><span class="ws">{{.Weekday}}</span><span class="wf">{{.WeekdayFull}}</span></span><span class="n">{{.DayNum}}</span></span><span class="mon{{if .MonStart}} at-start{{end}}">{{.Month}}</span></span>
 {{if .Items}}<div class="items">
 {{range .Items}}<a class="item {{.Source}}{{if .HasFile}} done{{end}}" title="{{.Title}}{{if .Code}} {{.Code}}{{if .CodeLast}}–{{.CodeLast}}{{end}}{{end}}{{if .EpTitle}} · {{.EpTitle}}{{end}}{{if .Badge}} · {{.Badge}}{{end}}{{if .Badge2}} · {{.Badge2}}{{end}}"{{if .Link}} href="{{.Link}}" target="_blank" rel="noopener noreferrer"{{end}}>
 <span class="pw">{{if .PosterURL}}<img class="poster" src="{{.PosterURL}}" alt="{{.Title}}" loading="lazy">{{else}}<span class="poster"></span>{{end}}{{if .HasFile}}<span class="check"></span>{{end}}</span>
