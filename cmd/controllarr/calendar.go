@@ -842,6 +842,10 @@ a.item:hover .cap-t { color: #fff; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }
+@media (max-width: 760px) {
+  html { font-size: 17px; }
+  body { font-size: 16px; }
+}
 </style>
 </head>
 <body>

@@ -228,6 +228,11 @@ button:hover { color: var(--arr); border-color: var(--arr); }
   color: var(--text-faint); padding: 3rem 1rem; text-align: center;
   border: 1px dashed var(--line-soft); border-radius: 12px; font-size: .9rem;
 }
+@media (max-width: 760px) {
+  html { font-size: 17px; }
+  body { font-size: 16px; }
+  .log, pre { font-size: 13.5px; }
+}
 </style>
 </head>
 <body>
