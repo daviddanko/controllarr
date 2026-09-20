@@ -809,12 +809,15 @@ a.item:hover .cap-t { color: #fff; }
   .nav .arrow { width: 44px; height: 44px; font-size: 1.9rem; }
   .nav a.arrow { color: var(--text-dim); }
   .nav a.arrow:active { color: var(--today); background: rgba(255,255,255,.06); border-radius: 50%; }
-  /* Flatten week/cell wrappers so every day header is a sibling inside .cal-grid:
-     a sticky header then stays pinned until the next day's header takes over. */
+  /* Each day is one block that ends exactly where the next begins (spacing lives
+     inside .items, not as margin), so the next header pushes the sticky one up. */
   .cal-grid { display: block; }
-  .week { display: contents; }
+  .week { display: block; }
   .cell { display: none; }
-  .cell.has-items, .cell.today { display: contents; }
+  .cell.has-items, .cell.today {
+    display: block; background: none; border: none; border-radius: 0;
+    min-height: 0; padding: 0; margin: 0; box-shadow: none;
+  }
   .cell.past .poster { opacity: 1; }
   .cal-grid.rolling .cell.past.has-items { display: none; }
   .daynum {
@@ -843,7 +846,7 @@ a.item:hover .cap-t { color: #fff; }
     color: #04222e; background: var(--today); padding: .12rem .5rem; border-radius: 999px;
   }
   .cell.other-month .daynum { opacity: 1; color: var(--text-dim); }
-  .items { margin-bottom: 1.1rem; }
+  .items { padding-bottom: 1.1rem; }
   .daynum { scroll-margin-top: var(--bar-h, 4.2rem); }
   .items { flex-direction: column; gap: .9rem; }
   .item {
