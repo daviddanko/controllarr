@@ -846,9 +846,10 @@ a.item:hover .cap-t { color: #fff; }
     content: "Nothing scheduled today"; display: block; padding: .3rem 0 1.1rem;
     font-size: .9rem; color: var(--text-faint);
   }
-  .cell.today .daynum { color: var(--today); }
-  .cell.today .daynum .dnum { background: none; padding: 0; color: var(--today); }
-  .cell.today .daynum .wd { color: var(--today); }
+  .cell.today .daynum { color: var(--text); }
+  .cell.today .daynum .dnum { background: none; padding: 0; color: var(--text); }
+  .cell.today .daynum .wd { color: var(--text); }
+  .cell.today .daynum .mon { color: var(--text-faint); }
   .cell.today .daynum::after {
     content: "Today"; order: 3; margin-left: auto; align-self: center;
     font-size: .62rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase;
