@@ -22,6 +22,15 @@ func handleIcon(w http.ResponseWriter, r *http.Request) {
 	w.Write(iconPNG)
 }
 
+//go:embed assets/favicon.png
+var faviconPNG []byte
+
+func handleFavicon(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Write(faviconPNG)
+}
+
 func handleManifest(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/manifest+json")
 	w.Header().Set("Cache-Control", "public, max-age=86400")
@@ -636,7 +645,7 @@ var calTmpl = template.Must(template.New("cal").Parse(`<!doctype html>
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta http-equiv="refresh" content="1800">
 <title>Calendar</title>
-<link rel="icon" type="image/png" href="/icon.png">
+<link rel="icon" type="image/png" href="/favicon.png">
 <style>
 :root {
   color-scheme: dark;

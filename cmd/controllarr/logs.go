@@ -145,7 +145,7 @@ var logsTmpl = template.Must(template.New("logs").Parse(`<!doctype html>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <title>Logs</title>
-<link rel="icon" type="image/png" href="/icon.png">
+<link rel="icon" type="image/png" href="/favicon.png">
 <style>
 :root {
   color-scheme: dark;
