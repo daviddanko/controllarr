@@ -725,22 +725,23 @@ h1 .mlabel { color: var(--text-dim); font-weight: 550; margin-left: .5rem; }
 .nav a.arrow:hover { color: var(--today); }
 .nav span.arrow { opacity: .28; cursor: default; }
 
-.filter {
-  display: flex; gap: 2px; padding: 2px; margin-right: .45rem;
-  background: var(--surface); border: 1px solid var(--line-soft); border-radius: 999px;
-}
+.filter { display: flex; gap: 1.1rem; margin-right: 1rem; }
 .filter button {
-  display: flex; align-items: center; gap: .35rem;
-  font: inherit; font-size: .74rem; font-weight: 650; line-height: 1;
-  color: var(--text-faint); background: none; border: 0; border-radius: 999px;
-  padding: .38rem .7rem; cursor: pointer; transition: color .12s ease, background .12s ease;
-  -webkit-tap-highlight-color: transparent;
+  position: relative; font: inherit; font-size: .8rem; font-weight: 600; letter-spacing: .01em;
+  color: var(--text-faint); background: none; border: 0; padding: .35rem 0; cursor: pointer;
+  transition: color .15s ease; -webkit-tap-highlight-color: transparent;
 }
-.filter button:hover { color: var(--text); }
-.filter svg { width: 14px; height: 14px; flex-shrink: 0; }
+.filter button::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; border-radius: 2px;
+  background: var(--today); transform: scaleX(0); transition: transform .2s ease;
+}
+.filter button:hover { color: var(--text-dim); }
 html:not([data-f]) .filter [data-f="all"],
 html[data-f="tv"] .filter [data-f="tv"],
-html[data-f="movie"] .filter [data-f="movie"] { color: var(--text); background: var(--surface-2); }
+html[data-f="movie"] .filter [data-f="movie"] { color: var(--text); }
+html:not([data-f]) .filter [data-f="all"]::after,
+html[data-f="tv"] .filter [data-f="tv"]::after,
+html[data-f="movie"] .filter [data-f="movie"]::after { transform: scaleX(1); }
 
 /* Shows/Movies filter: the grid keeps every day, only the other kind's posters go. */
 html[data-f="tv"] .item.movie, html[data-f="movie"] .item.tv { display: none; }
@@ -848,10 +849,9 @@ a.item:hover .cap-t { color: #fff; }
   .nav .arrow { width: 44px; height: 44px; font-size: 1.9rem; }
   .nav a.arrow { color: var(--text-dim); }
   .nav a.arrow:active { color: var(--today); background: rgba(255,255,255,.06); border-radius: 50%; }
-  .filter { margin-right: .2rem; }
-  .filter button { height: 34px; padding: 0 .7rem; font-size: .8rem; }
-  .filter button .lbl-i { display: none; }
-  .filter svg { width: 17px; height: 17px; }
+  .filter { gap: .9rem; margin-right: .35rem; }
+  .filter button { font-size: .82rem; padding: .6rem 0; }
+  .filter button::after { bottom: .25rem; }
   /* Each day is one block that ends exactly where the next begins (spacing lives
      inside .items, not as margin), so the next header pushes the sticky one up. */
   .cal-grid { display: block; }
@@ -946,9 +946,9 @@ a.item:hover .cap-t { color: #fff; }
 </div>
 <span class="nav">
 <span class="filter" role="group" aria-label="Show">
-<button type="button" data-f="all" title="Shows and movies">All</button>
-<button type="button" data-f="tv" title="Shows only"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="m17 2-5 5-5-5"/></svg><span class="lbl-i">Shows</span></button>
-<button type="button" data-f="movie" title="Movies only"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="2.2"/><path d="M7 2v20M17 2v20M2 12h20M2 7h5M2 17h5M17 17h5M17 7h5"/></svg><span class="lbl-i">Movies</span></button>
+<button type="button" data-f="all">All</button>
+<button type="button" data-f="movie">Movies</button>
+<button type="button" data-f="tv">Shows</button>
 </span>
 {{if .HasPrev}}<a class="arrow" href="/calendar?m={{.PrevOffset}}" aria-label="Previous month" rel="nofollow">‹</a>{{else}}<span class="arrow" aria-hidden="true">‹</span>{{end}}
 {{if .HasNext}}<a class="arrow" href="/calendar?m={{.NextOffset}}" aria-label="Next month" rel="nofollow">›</a>{{else}}<span class="arrow" aria-hidden="true">›</span>{{end}}
