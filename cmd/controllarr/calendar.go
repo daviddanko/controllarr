@@ -726,6 +726,7 @@ h1 .mlabel { color: var(--text-dim); font-weight: 550; margin-left: .5rem; }
 .nav span.arrow { opacity: .28; cursor: default; }
 
 .filter { display: flex; gap: 1.1rem; margin-right: 1rem; }
+.tabbar { display: none; }
 .filter button {
   position: relative; font: inherit; font-size: .8rem; font-weight: 600; letter-spacing: .01em;
   color: var(--text-faint); background: none; border: 0; padding: .35rem 0; cursor: pointer;
@@ -842,16 +843,25 @@ a.item:hover .pw { transform: translateY(-3px) scale(1.04); }
 a.item:hover .cap-t { color: #fff; }
 
 @media (max-width: 760px) {
-  body { padding: 0 .9rem calc(4rem + env(safe-area-inset-bottom)); }
+  body { padding: 0 .9rem calc(5.5rem + env(safe-area-inset-bottom)); }
   .topbar { position: sticky; top: 0; z-index: 50; margin: 0 -.9rem .5rem; padding: calc(.7rem + env(safe-area-inset-top)) 0 .7rem; }
   .bar { padding: 0 .9rem; gap: .6rem; }
   .nav { gap: .25rem; }
   .nav .arrow { width: 44px; height: 44px; font-size: 1.9rem; }
   .nav a.arrow { color: var(--text-dim); }
   .nav a.arrow:active { color: var(--today); background: rgba(255,255,255,.06); border-radius: 50%; }
-  .filter { gap: .9rem; margin-right: .35rem; }
-  .filter button { font-size: .82rem; padding: .6rem 0; }
-  .filter button::after { bottom: .25rem; }
+  /* Phone: the filter leaves the header for a frosted bottom tab bar. */
+  .bar .filter { display: none; }
+  .tabbar {
+    display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
+    gap: 0; margin: 0; padding: 0 .9rem env(safe-area-inset-bottom);
+    background: rgba(20, 22, 28, .72);
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    border-top: 1px solid var(--line-soft);
+  }
+  .tabbar button { flex: 1; height: 3.2rem; padding: 0; font-size: .85rem; }
+  .tabbar button::after { left: 50%; right: auto; width: 1.4rem; margin-left: -.7rem; bottom: .55rem; }
   /* Each day is one block that ends exactly where the next begins (spacing lives
      inside .items, not as margin), so the next header pushes the sticky one up. */
   .cal-grid { display: block; }
@@ -976,6 +986,11 @@ a.item:hover .cap-t { color: #fff; }
 </div>
 {{end}}
 </main>
+<nav class="filter tabbar" aria-label="Show">
+<button type="button" data-f="all">All</button>
+<button type="button" data-f="movie">Movies</button>
+<button type="button" data-f="tv">Shows</button>
+</nav>
 <script>
 (function () {
   var bar = document.querySelector('.topbar');
