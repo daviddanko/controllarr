@@ -184,16 +184,17 @@ main { max-width: 1200px; margin: 0 auto; }
   display: flex; align-items: center; gap: .85rem; flex-wrap: wrap;
   max-width: 1200px; margin: 0 auto; padding: 0 1.25rem;
 }
-.titles { display: flex; flex-direction: column; gap: .12rem; margin-right: auto; }
+.titles {
+  display: flex; flex-direction: column; gap: .12rem; margin-right: auto;
+  color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent;
+}
 h1 { margin: 0; font-size: 1.05rem; font-weight: 650; letter-spacing: -.01em; }
-h1 a { color: inherit; text-decoration: none; }
-h1 a:hover { color: var(--text-dim); }
 .sub {
   font-size: .72rem; font-weight: 600; letter-spacing: .02em;
   color: var(--text-faint); text-decoration: none; width: max-content;
   transition: color .12s ease;
 }
-.sub:hover { color: var(--arr); }
+.titles:hover .sub, .titles:active .sub { color: var(--arr); }
 .bar a.link { color: var(--text-dim); text-decoration: none; font-size: .85rem; }
 .bar a.link:hover { color: var(--arr); }
 form { display: flex; gap: .4rem; }
@@ -237,10 +238,10 @@ button:hover { color: var(--arr); border-color: var(--arr); }
 </head>
 <body>
 <div class="topbar"><div class="bar">
-<div class="titles">
-<h1><a href="/logs">Logs</a></h1>
-<a class="sub" href="/calendar">Calendar</a>
-</div>
+<a class="titles" href="/calendar" aria-label="Switch to Calendar">
+<h1>Logs</h1>
+<span class="sub">Calendar</span>
+</a>
 <form method="get" action="/logs">
 <input type="search" name="q" value="{{.Query}}" placeholder="filter…" autocomplete="off">
 <button type="submit">Filter</button>
