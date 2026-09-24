@@ -184,17 +184,19 @@ main { max-width: 1200px; margin: 0 auto; }
   display: flex; align-items: center; gap: .85rem; flex-wrap: wrap;
   max-width: 1200px; margin: 0 auto; padding: 0 1.25rem;
 }
-.titles {
-  display: flex; flex-direction: column; gap: .12rem; margin-right: auto;
-  color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent;
-}
+.titles { display: flex; flex-direction: column; gap: .12rem; margin-right: auto; position: relative; }
+/* Phone only: the whole title block flips to the other page (desktop keeps the
+   title → reset / sub-label → other page split). */
+.swap { display: none; }
 h1 { margin: 0; font-size: 1.05rem; font-weight: 650; letter-spacing: -.01em; }
+h1 a { color: inherit; text-decoration: none; }
+h1 a:hover { color: var(--text-dim); }
 .sub {
   font-size: .72rem; font-weight: 600; letter-spacing: .02em;
   color: var(--text-faint); text-decoration: none; width: max-content;
   transition: color .12s ease;
 }
-.titles:hover .sub, .titles:active .sub { color: var(--arr); }
+.sub:hover { color: var(--arr); }
 .bar a.link { color: var(--text-dim); text-decoration: none; font-size: .85rem; }
 .bar a.link:hover { color: var(--arr); }
 form { display: flex; gap: .4rem; }
@@ -230,6 +232,7 @@ button:hover { color: var(--arr); border-color: var(--arr); }
   border: 1px dashed var(--line-soft); border-radius: 12px; font-size: .9rem;
 }
 @media (max-width: 760px) {
+  .swap { display: block; position: absolute; inset: -.4rem -.6rem; -webkit-tap-highlight-color: transparent; }
   html { font-size: 17px; }
   body { font-size: 16px; }
   .log, pre { font-size: 13.5px; }
@@ -238,10 +241,11 @@ button:hover { color: var(--arr); border-color: var(--arr); }
 </head>
 <body>
 <div class="topbar"><div class="bar">
-<a class="titles" href="/calendar" aria-label="Switch to Calendar">
-<h1>Logs</h1>
-<span class="sub">Calendar</span>
-</a>
+<div class="titles">
+<h1><a href="/logs">Logs</a></h1>
+<a class="sub" href="/calendar">Calendar</a>
+<a class="swap" href="/calendar" aria-hidden="true" tabindex="-1"></a>
+</div>
 <form method="get" action="/logs">
 <input type="search" name="q" value="{{.Query}}" placeholder="filter…" autocomplete="off">
 <button type="submit">Filter</button>
