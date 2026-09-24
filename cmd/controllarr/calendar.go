@@ -726,7 +726,6 @@ h1 .mlabel { color: var(--text-dim); font-weight: 550; margin-left: .5rem; }
 .nav span.arrow { opacity: .28; cursor: default; }
 
 .filter { display: flex; gap: 1.1rem; margin-right: 1rem; }
-.tabbar, .mhead, .foot { display: none; }
 .filter button {
   position: relative; font: inherit; font-size: .8rem; font-weight: 600; letter-spacing: .01em;
   color: var(--text-faint); background: none; border: 0; padding: .35rem 0; cursor: pointer;
@@ -743,6 +742,8 @@ html[data-f="movie"] .filter [data-f="movie"] { color: var(--text); }
 html:not([data-f]) .filter [data-f="all"]::after,
 html[data-f="tv"] .filter [data-f="tv"]::after,
 html[data-f="movie"] .filter [data-f="movie"]::after { transform: scaleX(1); }
+
+.cycle { display: none; }
 
 /* Shows/Movies filter: the grid keeps every day, only the other kind's posters go. */
 html[data-f="tv"] .item.movie, html[data-f="movie"] .item.tv { display: none; }
@@ -843,34 +844,27 @@ a.item:hover .pw { transform: translateY(-3px) scale(1.04); }
 a.item:hover .cap-t { color: #fff; }
 
 @media (max-width: 760px) {
-  body { padding: env(safe-area-inset-top) .9rem calc(6rem + env(safe-area-inset-bottom)); }
-  /* Phone: no header — month nav, filter (and a Logs link at the very end) live in
-     one frosted bottom tab bar within thumb reach. */
-  .topbar { display: none; }
-  .tabbar {
-    display: flex; align-items: center; position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
-    padding: 0 .35rem env(safe-area-inset-bottom);
-    background: rgba(20, 22, 28, .72);
-    backdrop-filter: blur(18px) saturate(140%);
-    -webkit-backdrop-filter: blur(18px) saturate(140%);
-    border-top: 1px solid var(--line-soft);
+  body { padding: 0 .9rem calc(4rem + env(safe-area-inset-bottom)); }
+  .topbar { position: sticky; top: 0; z-index: 50; margin: 0 -.9rem .5rem; padding: calc(.7rem + env(safe-area-inset-top)) 0 .7rem; }
+  .bar { padding: 0 .9rem; gap: .6rem; }
+  /* Phone: no month arrows or tab row — one button cycles All → Movies → Shows,
+     with dots showing where in the cycle it is. */
+  .nav .arrow, .nav .filter { display: none; }
+  .cycle {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .3rem;
+    min-width: 4.6rem; height: 44px; padding: 0 .2rem;
+    font: inherit; font-size: .88rem; font-weight: 650; line-height: 1;
+    color: var(--text); background: none; border: 0; cursor: pointer;
+    -webkit-tap-highlight-color: transparent; transition: opacity .12s ease;
   }
-  .tabbar .filter { flex: 1; gap: 0; margin: 0; }
-  .tabbar .filter button { flex: 1; height: 3.4rem; padding: 0; font-size: .85rem; }
-  .tabbar .filter button::after { left: 50%; right: auto; width: 1.4rem; margin-left: -.7rem; bottom: .6rem; }
-  .tabbar .arrow {
-    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
-    width: 48px; height: 48px; font-size: 1.9rem; line-height: 1; text-decoration: none;
-    color: var(--text-dim); -webkit-tap-highlight-color: transparent;
-  }
-  .tabbar a.arrow:active { color: var(--today); background: rgba(255,255,255,.06); border-radius: 50%; }
-  .tabbar span.arrow { opacity: .25; }
-  .mhead { display: block; padding: 1.1rem 0 .2rem; font-size: 1.5rem; font-weight: 700; letter-spacing: -.02em; }
-  .foot {
-    display: block; width: max-content; margin: 1.5rem auto 0;
-    font-size: .8rem; font-weight: 600; color: var(--text-faint); text-decoration: none;
-  }
-  .warn { margin-top: 1rem; }
+  .cycle:active { opacity: .6; }
+  .cycle .cl { display: none; }
+  html:not([data-f]) .cycle .cl-all, html[data-f="movie"] .cycle .cl-movie, html[data-f="tv"] .cycle .cl-tv { display: block; }
+  .cycle .dots { display: flex; gap: 4px; }
+  .cycle .dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--line); transition: background .15s ease; }
+  html:not([data-f]) .cycle .dots i:nth-child(1),
+  html[data-f="movie"] .cycle .dots i:nth-child(2),
+  html[data-f="tv"] .cycle .dots i:nth-child(3) { background: var(--today); }
   /* Each day is one block that ends exactly where the next begins (spacing lives
      inside .items, not as margin), so the next header pushes the sticky one up. */
   .cal-grid { display: block; }
@@ -883,7 +877,7 @@ a.item:hover .cap-t { color: #fff; }
   .cell.past .poster { opacity: 1; }
   .cal-grid.rolling .cell.past.has-items { display: none; }
   .daynum {
-    position: sticky; top: env(safe-area-inset-top); z-index: 20;
+    position: sticky; top: var(--bar-h, 4.2rem); z-index: 20;
     justify-content: flex-start; align-items: baseline; gap: .5rem;
     margin: 0 -.9rem; padding: .55rem .9rem .45rem;
     background: var(--bg);
@@ -892,8 +886,6 @@ a.item:hover .cap-t { color: #fff; }
   .daynum .dnum { gap: .4rem; align-items: baseline; }
   .daynum .mon, .daynum .mon.at-start { display: none; }
   .daynum .mon.at-start { display: inline; font-size: .8rem; color: var(--text-faint); font-weight: 600; }
-  /* Browsing a month: the page auto-scrolls past the title, so every day names its month. */
-  .cal-grid:not(.rolling) .daynum .mon { display: inline; font-size: .8rem; color: var(--text-faint); font-weight: 600; }
   .daynum .ws { display: none; }
   .daynum .wf { display: inline; }
   .daynum .wd { font-size: 1rem; font-weight: 650; color: var(--text); text-transform: none; letter-spacing: 0; }
@@ -919,7 +911,7 @@ a.item:hover .cap-t { color: #fff; }
   }
   .cell.other-month .daynum { opacity: 1; color: var(--text-dim); }
   .items { padding: .6rem 0 1.1rem; }
-  .daynum { scroll-margin-top: env(safe-area-inset-top); }
+  .daynum { scroll-margin-top: var(--bar-h, 4.2rem); }
   .items { flex-direction: column; gap: .9rem; }
   .item {
     display: flex; align-items: center; gap: .9rem; width: 100%; line-height: 1.45;
@@ -966,6 +958,7 @@ a.item:hover .cap-t { color: #fff; }
 <a class="sub" href="/logs">Logs</a>
 </div>
 <span class="nav">
+<button type="button" class="cycle" aria-label="Change filter"><span class="cl cl-all">All</span><span class="cl cl-movie">Movies</span><span class="cl cl-tv">Shows</span><span class="dots"><i></i><i></i><i></i></span></button>
 <span class="filter" role="group" aria-label="Show">
 <button type="button" data-f="all">All</button>
 <button type="button" data-f="movie">Movies</button>
@@ -976,7 +969,6 @@ a.item:hover .cap-t { color: #fff; }
 </span>
 </div></div>
 <main>
-{{if .MonthLabel}}<div class="mhead">{{.MonthLabel}}</div>{{end}}
 {{if .Warnings}}<div class="warn">{{range .Warnings}}<div>⚠ {{.}}</div>{{end}}</div>{{end}}
 {{if .Nothing}}
 <div class="empty">No Sonarr or Radarr configured.</div>
@@ -998,26 +990,22 @@ a.item:hover .cap-t { color: #fff; }
 </div>
 {{end}}
 </main>
-<a class="foot" href="/logs">Logs</a>
-<nav class="tabbar" aria-label="Calendar">
-{{if .HasPrev}}<a class="arrow" href="/calendar?m={{.PrevOffset}}" aria-label="Previous month" rel="nofollow">‹</a>{{else}}<span class="arrow" aria-hidden="true">‹</span>{{end}}
-<span class="filter" role="group" aria-label="Show">
-<button type="button" data-f="all">All</button>
-<button type="button" data-f="movie">Movies</button>
-<button type="button" data-f="tv">Shows</button>
-</span>
-{{if .HasNext}}<a class="arrow" href="/calendar?m={{.NextOffset}}" aria-label="Next month" rel="nofollow">›</a>{{else}}<span class="arrow" aria-hidden="true">›</span>{{end}}
-</nav>
 <script>
 (function () {
+  var bar = document.querySelector('.topbar');
+  function setBar() { if (bar) document.documentElement.style.setProperty('--bar-h', bar.offsetHeight + 'px'); }
+  setBar(); window.addEventListener('resize', setBar);
   var root = document.documentElement;
+  function setFilter(f) {
+    if (f === 'all') delete root.dataset.f; else root.dataset.f = f;
+    try { localStorage.setItem('calFilter', f); } catch (e) {}
+  }
   document.querySelectorAll('.filter button').forEach(function (b) {
-    b.addEventListener('click', function () {
-      var f = b.dataset.f;
-      if (f === 'all') delete root.dataset.f; else root.dataset.f = f;
-      try { localStorage.setItem('calFilter', f); } catch (e) {}
-    });
+    b.addEventListener('click', function () { setFilter(b.dataset.f); });
   });
+  var next = { all: 'movie', movie: 'tv', tv: 'all' };
+  var cyc = document.querySelector('.cycle');
+  if (cyc) cyc.addEventListener('click', function () { setFilter(next[root.dataset.f || 'all']); });
   if (!window.matchMedia('(max-width: 760px)').matches) return;
   var grid = document.querySelector('.cal-grid');
   if (!grid || grid.classList.contains('rolling') || location.hash) return;
