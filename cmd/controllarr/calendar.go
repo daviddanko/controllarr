@@ -383,6 +383,8 @@ type calCell struct {
 	Today       bool
 	Past        bool
 	OtherMonth  bool // leading/trailing day from an adjacent month
+	HasTV       bool // lets the Shows/Movies filter hide days that only carry the other kind
+	HasMovie    bool
 	Items       []calItemView
 }
 
@@ -490,6 +492,11 @@ func handleCalendar(w http.ResponseWriter, r *http.Request) {
 			if len(items) > 0 {
 				view.Empty = false
 			}
+			var hasTV, hasMovie bool
+			for _, it := range items {
+				hasTV = hasTV || it.Source == "tv"
+				hasMovie = hasMovie || it.Source == "movie"
+			}
 			week = append(week, calCell{
 				DayNum:      day.Day(),
 				Weekday:     day.Format("Mon"),
@@ -499,6 +506,8 @@ func handleCalendar(w http.ResponseWriter, r *http.Request) {
 				Today:       day.Equal(today),
 				Past:        day.Before(today),
 				OtherMonth:  offset != 0 && day.Month() != viewMonth.Month(),
+				HasTV:       hasTV,
+				HasMovie:    hasMovie,
 				Items:       items,
 			})
 		}
@@ -646,6 +655,7 @@ var calTmpl = template.Must(template.New("cal").Parse(`<!doctype html>
 <meta http-equiv="refresh" content="1800">
 <title>Calendar</title>
 <link rel="icon" type="image/png" href="/favicon.png">
+<script>try { var f = localStorage.getItem('calFilter'); if (f === 'tv' || f === 'movie') document.documentElement.dataset.f = f; } catch (e) {}</script>
 <style>
 :root {
   color-scheme: dark;
@@ -714,6 +724,26 @@ h1 .mlabel { color: var(--text-dim); font-weight: 550; margin-left: .5rem; }
 }
 .nav a.arrow:hover { color: var(--today); }
 .nav span.arrow { opacity: .28; cursor: default; }
+
+.filter {
+  display: flex; gap: 2px; padding: 2px; margin-right: .45rem;
+  background: var(--surface); border: 1px solid var(--line-soft); border-radius: 999px;
+}
+.filter button {
+  display: flex; align-items: center; gap: .35rem;
+  font: inherit; font-size: .74rem; font-weight: 650; line-height: 1;
+  color: var(--text-faint); background: none; border: 0; border-radius: 999px;
+  padding: .38rem .7rem; cursor: pointer; transition: color .12s ease, background .12s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.filter button:hover { color: var(--text); }
+.filter svg { width: 14px; height: 14px; flex-shrink: 0; }
+html:not([data-f]) .filter [data-f="all"],
+html[data-f="tv"] .filter [data-f="tv"],
+html[data-f="movie"] .filter [data-f="movie"] { color: var(--text); background: var(--surface-2); }
+
+/* Shows/Movies filter: the grid keeps every day, only the other kind's posters go. */
+html[data-f="tv"] .item.movie, html[data-f="movie"] .item.tv { display: none; }
 
 .warn {
   background: linear-gradient(180deg, rgba(245,183,61,.12), rgba(245,183,61,.06));
@@ -818,6 +848,10 @@ a.item:hover .cap-t { color: #fff; }
   .nav .arrow { width: 44px; height: 44px; font-size: 1.9rem; }
   .nav a.arrow { color: var(--text-dim); }
   .nav a.arrow:active { color: var(--today); background: rgba(255,255,255,.06); border-radius: 50%; }
+  .filter { margin-right: .2rem; }
+  .filter button { height: 34px; padding: 0 .7rem; font-size: .8rem; }
+  .filter button .lbl-i { display: none; }
+  .filter svg { width: 17px; height: 17px; }
   /* Each day is one block that ends exactly where the next begins (spacing lives
      inside .items, not as margin), so the next header pushes the sticky one up. */
   .cal-grid { display: block; }
@@ -842,7 +876,14 @@ a.item:hover .cap-t { color: #fff; }
   .daynum .ws { display: none; }
   .daynum .wf { display: inline; }
   .daynum .wd { font-size: 1rem; font-weight: 650; color: var(--text); text-transform: none; letter-spacing: 0; }
-  .cell.today.empty::after {
+  /* Filtered: drop days with nothing of the chosen kind; today always stays. */
+  html[data-f="tv"] .cell.has-items:not(.has-tv):not(.today),
+  html[data-f="movie"] .cell.has-items:not(.has-movie):not(.today) { display: none; }
+  html[data-f="tv"] .cell.today:not(.has-tv) .items,
+  html[data-f="movie"] .cell.today:not(.has-movie) .items { display: none; }
+  .cell.today.empty::after,
+  html[data-f="tv"] .cell.today:not(.has-tv)::after,
+  html[data-f="movie"] .cell.today:not(.has-movie)::after {
     content: "Nothing scheduled today"; display: block; padding: .3rem 0 1.1rem;
     font-size: .9rem; color: var(--text-faint);
   }
@@ -904,6 +945,11 @@ a.item:hover .cap-t { color: #fff; }
 <a class="sub" href="/logs">Logs</a>
 </div>
 <span class="nav">
+<span class="filter" role="group" aria-label="Show">
+<button type="button" data-f="all" title="Shows and movies">All</button>
+<button type="button" data-f="tv" title="Shows only"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="m17 2-5 5-5-5"/></svg><span class="lbl-i">Shows</span></button>
+<button type="button" data-f="movie" title="Movies only"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="2.2"/><path d="M7 2v20M17 2v20M2 12h20M2 7h5M2 17h5M17 17h5M17 7h5"/></svg><span class="lbl-i">Movies</span></button>
+</span>
 {{if .HasPrev}}<a class="arrow" href="/calendar?m={{.PrevOffset}}" aria-label="Previous month" rel="nofollow">‹</a>{{else}}<span class="arrow" aria-hidden="true">‹</span>{{end}}
 {{if .HasNext}}<a class="arrow" href="/calendar?m={{.NextOffset}}" aria-label="Next month" rel="nofollow">›</a>{{else}}<span class="arrow" aria-hidden="true">›</span>{{end}}
 </span>
@@ -917,7 +963,7 @@ a.item:hover .cap-t { color: #fff; }
 {{else}}
 <div class="cal-grid{{if .Rolling}} rolling{{end}}">
 {{range .Weeks}}<div class="week">
-{{range .}}<div class="cell{{if .Items}} has-items{{else}} empty{{end}}{{if .Today}} today{{end}}{{if .Past}} past{{end}}{{if .OtherMonth}} other-month{{end}}">
+{{range .}}<div class="cell{{if .Items}} has-items{{else}} empty{{end}}{{if .HasTV}} has-tv{{end}}{{if .HasMovie}} has-movie{{end}}{{if .Today}} today{{end}}{{if .Past}} past{{end}}{{if .OtherMonth}} other-month{{end}}">
 <span class="daynum"><span class="dnum"><span class="wd"><span class="ws">{{.Weekday}}</span><span class="wf">{{.WeekdayFull}}</span></span><span class="n">{{.DayNum}}</span></span><span class="mon{{if .MonStart}} at-start{{end}}">{{.Month}}</span></span>
 {{if .Items}}<div class="items">
 {{range .Items}}<a class="item {{.Source}}{{if .HasFile}} done{{end}}" title="{{.Title}}{{if .Code}} {{.Code}}{{if .CodeLast}}–{{.CodeLast}}{{end}}{{end}}{{if .EpTitle}} · {{.EpTitle}}{{end}}{{if .Badge}} · {{.Badge}}{{end}}{{if .Badge2}} · {{.Badge2}}{{end}}"{{if .Link}} href="{{.Link}}" target="_blank" rel="noopener noreferrer"{{end}}>
@@ -935,11 +981,20 @@ a.item:hover .cap-t { color: #fff; }
   var bar = document.querySelector('.topbar');
   function setBar() { if (bar) document.documentElement.style.setProperty('--bar-h', bar.offsetHeight + 'px'); }
   setBar(); window.addEventListener('resize', setBar);
+  var root = document.documentElement;
+  document.querySelectorAll('.filter button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var f = b.dataset.f;
+      if (f === 'all') delete root.dataset.f; else root.dataset.f = f;
+      try { localStorage.setItem('calFilter', f); } catch (e) {}
+    });
+  });
   if (!window.matchMedia('(max-width: 760px)').matches) return;
   var grid = document.querySelector('.cal-grid');
   if (!grid || grid.classList.contains('rolling') || location.hash) return;
   var c = grid.querySelector('.cell.today');
-  if (!c) c = grid.querySelector('.cell.has-items:not(.past)'); // today not in this view
+  var kind = root.dataset.f ? '.has-' + root.dataset.f : '';
+  if (!c) c = grid.querySelector('.cell.has-items' + kind + ':not(.past)'); // today not in this view
   var t = c && c.querySelector('.daynum');
   if (t) t.scrollIntoView({ block: 'start' });
 })();
