@@ -22,19 +22,26 @@ type QbitTorrent struct {
 	Tags           string  `json:"tags"` // comma-separated
 }
 
-// hasKeepTag reports whether the torrent carries the configured "keep" tag,
-// which exempts it from share-limit enforcement and from ratio/seed-time
-// removal (unregistered torrents are still cleaned up).
-func (t QbitTorrent) hasKeepTag() bool {
-	if cfg.QbitKeepTag == "" {
+func (t QbitTorrent) hasTag(name string) bool {
+	if name == "" {
 		return false
 	}
 	for _, tag := range strings.Split(t.Tags, ",") {
-		if strings.EqualFold(strings.TrimSpace(tag), cfg.QbitKeepTag) {
+		if strings.EqualFold(strings.TrimSpace(tag), name) {
 			return true
 		}
 	}
 	return false
+}
+
+// limits returns the seed-time (days) and ratio limits for the torrent:
+// the custom-tag limits when it carries QBIT_CUSTOM_TAG, else the defaults.
+// A negative value means no limit.
+func (t QbitTorrent) limits() (seedDays, ratio float64) {
+	if t.hasTag(cfg.QbitCustomTag) {
+		return cfg.QbitCustomDays, cfg.QbitCustomRatio
+	}
+	return cfg.QbitMaxSeedDays, cfg.QbitMaxRatio
 }
 
 type QbitTrackerEntry struct {
@@ -82,54 +89,62 @@ func qbitDelete(hash string) error {
 }
 
 func qbitApplyLimits(torrents []QbitTorrent) (int, error) {
-	wantSeedMins := int64(cfg.QbitMaxSeedDays * 24 * 60)
-	wantRatio := cfg.QbitMaxRatio
-
-	var toTag []string
+	type limitKey struct {
+		seedMins int64
+		ratio    float64
+	}
+	groups := map[limitKey][]string{}
 	var taggedNames []string
 	for _, t := range torrents {
-		if t.hasKeepTag() {
-			continue
+		days, ratio := t.limits()
+		k := limitKey{-1, -1}
+		if days > 0 {
+			k.seedMins = int64(days * 24 * 60)
 		}
-		if t.MaxRatio != wantRatio || t.MaxSeedingTime != wantSeedMins {
-			toTag = append(toTag, t.Hash)
+		if ratio > 0 {
+			k.ratio = ratio
+		}
+		if t.MaxRatio != k.ratio || t.MaxSeedingTime != k.seedMins {
+			groups[k] = append(groups[k], t.Hash)
 			taggedNames = append(taggedNames, t.Name)
 		}
 	}
-	if len(toTag) == 0 {
+	if len(taggedNames) == 0 {
 		return 0, nil
 	}
 
 	// Send in batches of 100 to avoid request size limits
 	const batchSize = 100
-	for i := 0; i < len(toTag); i += batchSize {
-		end := i + batchSize
-		if end > len(toTag) {
-			end = len(toTag)
-		}
-		data := url.Values{}
-		data.Set("hashes", strings.Join(toTag[i:end], "|"))
-		data.Set("ratioLimit", fmt.Sprintf("%.2f", wantRatio))
-		data.Set("seedingTimeLimit", fmt.Sprintf("%d", wantSeedMins))
-		data.Set("inactiveSeedingTimeLimit", "-2")
-		data.Set("shareLimitAction", "RemoveWithContent")
+	for k, hashes := range groups {
+		for i := 0; i < len(hashes); i += batchSize {
+			end := i + batchSize
+			if end > len(hashes) {
+				end = len(hashes)
+			}
+			data := url.Values{}
+			data.Set("hashes", strings.Join(hashes[i:end], "|"))
+			data.Set("ratioLimit", fmt.Sprintf("%.2f", k.ratio))
+			data.Set("seedingTimeLimit", fmt.Sprintf("%d", k.seedMins))
+			data.Set("inactiveSeedingTimeLimit", "-2")
+			data.Set("shareLimitAction", "RemoveWithContent")
 
-		req, err := http.NewRequest("POST", cfg.QbitURL+"/api/v2/torrents/setShareLimits", strings.NewReader(data.Encode()))
-		if err != nil {
-			return 0, err
-		}
-		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		req.Header.Set("Authorization", "Bearer "+cfg.QbitAPIKey)
-		req.Header.Set("Referer", cfg.QbitURL)
+			req, err := http.NewRequest("POST", cfg.QbitURL+"/api/v2/torrents/setShareLimits", strings.NewReader(data.Encode()))
+			if err != nil {
+				return 0, err
+			}
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			req.Header.Set("Authorization", "Bearer "+cfg.QbitAPIKey)
+			req.Header.Set("Referer", cfg.QbitURL)
 
-		resp, err := http.DefaultClient.Do(req)
-		if err != nil {
-			return 0, err
-		}
-		respBody, _ := io.ReadAll(resp.Body)
-		resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			return 0, fmt.Errorf("setShareLimits returned status %d body=%s", resp.StatusCode, strings.TrimSpace(string(respBody)))
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				return 0, err
+			}
+			respBody, _ := io.ReadAll(resp.Body)
+			resp.Body.Close()
+			if resp.StatusCode != http.StatusOK {
+				return 0, fmt.Errorf("setShareLimits returned status %d body=%s", resp.StatusCode, strings.TrimSpace(string(respBody)))
+			}
 		}
 	}
 
@@ -194,9 +209,9 @@ func runQbitCleanupOnce() error {
 
 	for _, t := range torrents {
 		seedDays := float64(t.SeedingTime) / 86400.0
-		keep := t.hasKeepTag()
-		ratioHit := !keep && t.Ratio >= cfg.QbitMaxRatio
-		seedTimeHit := !keep && seedDays >= cfg.QbitMaxSeedDays
+		maxDays, maxRatio := t.limits()
+		ratioHit := maxRatio > 0 && t.Ratio >= maxRatio
+		seedTimeHit := maxDays > 0 && seedDays >= maxDays
 		unregistered := isUnregistered(qbitTrackerMessages(t.Hash))
 
 		if !unregistered && !ratioHit && !seedTimeHit {
@@ -208,10 +223,10 @@ func runQbitCleanupOnce() error {
 			reasons = append(reasons, "unregistered")
 		}
 		if ratioHit {
-			reasons = append(reasons, fmt.Sprintf("ratio %.2f >= %.2f", t.Ratio, cfg.QbitMaxRatio))
+			reasons = append(reasons, fmt.Sprintf("ratio %.2f >= %.2f", t.Ratio, maxRatio))
 		}
 		if seedTimeHit {
-			reasons = append(reasons, fmt.Sprintf("seed time %.1fd >= %.0fd", seedDays, cfg.QbitMaxSeedDays))
+			reasons = append(reasons, fmt.Sprintf("seed time %.1fd >= %.0fd", seedDays, maxDays))
 		}
 
 		if err := qbitDelete(t.Hash); err != nil {

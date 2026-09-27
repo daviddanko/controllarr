@@ -20,7 +20,9 @@ type Config struct {
 	QbitInterval    time.Duration
 	QbitMaxSeedDays float64
 	QbitMaxRatio    float64
-	QbitKeepTag     string
+	QbitCustomTag   string
+	QbitCustomDays  float64
+	QbitCustomRatio float64
 
 	PlexURL       string
 	PlexToken     string
@@ -139,7 +141,18 @@ func loadConfig() Config {
 			log.Fatalf("Invalid QBIT_MAX_RATIO: %v", maxRatio)
 		}
 
-		c.QbitKeepTag = strings.TrimSpace(getEnvOrDefault("QBIT_KEEP_TAG", "controllarr-keep"))
+		// Custom-tagged torrents get their own limits; -1 means unlimited.
+		c.QbitCustomTag = strings.TrimSpace(getEnvOrDefault("QBIT_CUSTOM_TAG", "custom"))
+		customDays := getEnvOrDefault("QBIT_CUSTOM_SEED_DAYS", "90")
+		c.QbitCustomDays, err = strconv.ParseFloat(customDays, 64)
+		if err != nil || (c.QbitCustomDays <= 0 && c.QbitCustomDays != -1) {
+			log.Fatalf("Invalid QBIT_CUSTOM_SEED_DAYS: %v", customDays)
+		}
+		customRatio := getEnvOrDefault("QBIT_CUSTOM_RATIO", maxRatio)
+		c.QbitCustomRatio, err = strconv.ParseFloat(customRatio, 64)
+		if err != nil || (c.QbitCustomRatio <= 0 && c.QbitCustomRatio != -1) {
+			log.Fatalf("Invalid QBIT_CUSTOM_RATIO: %v", customRatio)
+		}
 	}
 
 	// Sonarr / Radarr — calendar page (optional)
