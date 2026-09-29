@@ -20,9 +20,12 @@ type Config struct {
 	QbitInterval    time.Duration
 	QbitMaxSeedDays float64
 	QbitMaxRatio    float64
-	QbitCustomTag   string
-	QbitCustomDays  float64
-	QbitCustomRatio float64
+	QbitLongTag     string
+	QbitLongDays    float64
+	QbitLongRatio   float64
+	QbitShortTag    string
+	QbitShortHours  float64
+	QbitShortRatio  float64
 
 	PlexURL       string
 	PlexToken     string
@@ -141,17 +144,30 @@ func loadConfig() Config {
 			log.Fatalf("Invalid QBIT_MAX_RATIO: %v", maxRatio)
 		}
 
-		// Custom-tagged torrents get their own limits; -1 means unlimited.
-		c.QbitCustomTag = strings.TrimSpace(getEnvOrDefault("QBIT_CUSTOM_TAG", "custom"))
-		customDays := getEnvOrDefault("QBIT_CUSTOM_SEED_DAYS", "90")
-		c.QbitCustomDays, err = strconv.ParseFloat(customDays, 64)
-		if err != nil || (c.QbitCustomDays <= 0 && c.QbitCustomDays != -1) {
-			log.Fatalf("Invalid QBIT_CUSTOM_SEED_DAYS: %v", customDays)
+		// Long-tagged torrents: a seed-time limit in days; -1 means unlimited.
+		c.QbitLongTag = strings.TrimSpace(getEnvOrDefault("QBIT_LONG_TAG", "long"))
+		longDays := getEnvOrDefault("QBIT_LONG_SEED_DAYS", "90")
+		c.QbitLongDays, err = strconv.ParseFloat(longDays, 64)
+		if err != nil || (c.QbitLongDays <= 0 && c.QbitLongDays != -1) {
+			log.Fatalf("Invalid QBIT_LONG_SEED_DAYS: %v", longDays)
 		}
-		customRatio := getEnvOrDefault("QBIT_CUSTOM_RATIO", maxRatio)
-		c.QbitCustomRatio, err = strconv.ParseFloat(customRatio, 64)
-		if err != nil || (c.QbitCustomRatio <= 0 && c.QbitCustomRatio != -1) {
-			log.Fatalf("Invalid QBIT_CUSTOM_RATIO: %v", customRatio)
+		longRatio := getEnvOrDefault("QBIT_LONG_RATIO", "-1")
+		c.QbitLongRatio, err = strconv.ParseFloat(longRatio, 64)
+		if err != nil || (c.QbitLongRatio <= 0 && c.QbitLongRatio != -1) {
+			log.Fatalf("Invalid QBIT_LONG_RATIO: %v", longRatio)
+		}
+
+		// Short-tagged torrents: a seed-time limit in hours; -1 means unlimited.
+		c.QbitShortTag = strings.TrimSpace(getEnvOrDefault("QBIT_SHORT_TAG", "short"))
+		shortHours := getEnvOrDefault("QBIT_SHORT_SEED_HOURS", "60")
+		c.QbitShortHours, err = strconv.ParseFloat(shortHours, 64)
+		if err != nil || (c.QbitShortHours <= 0 && c.QbitShortHours != -1) {
+			log.Fatalf("Invalid QBIT_SHORT_SEED_HOURS: %v", shortHours)
+		}
+		shortRatio := getEnvOrDefault("QBIT_SHORT_RATIO", "-1")
+		c.QbitShortRatio, err = strconv.ParseFloat(shortRatio, 64)
+		if err != nil || (c.QbitShortRatio <= 0 && c.QbitShortRatio != -1) {
+			log.Fatalf("Invalid QBIT_SHORT_RATIO: %v", shortRatio)
 		}
 	}
 

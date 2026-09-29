@@ -42,7 +42,7 @@ other arr services.
 At configured times (e.g. midnight, 1am), kills active Plex sessions for specific users. Sends a message before terminating so they know it wasn't a crash.
 
 ### qBittorrent — periodic maintenance
-On a configurable interval, applies share limits and removes finished torrents that have exceeded a ratio or seed-time threshold (or whose tracker is unregistered). Torrents you tag `custom` in qBittorrent (configurable) get their own limits instead — e.g. 90 days and unlimited ratio — with `-1` meaning no limit.
+On a configurable interval, applies share limits and removes finished torrents that have exceeded a ratio or seed-time threshold (or whose tracker is unregistered). Torrents you tag `long` in qBittorrent seed for 90 days, and torrents you tag `short` for 60 hours, both with unlimited ratio (tags and limits configurable, `-1` meaning no limit).
 
 ### Logging
 Writes to `/logs/controllarr.log` (plain text, ANSI stripped). Lines older than 30 days are trimmed nightly.
@@ -97,9 +97,12 @@ services:
       - QBIT_INTERVAL_HOURS=4
       - QBIT_MAX_SEED_DAYS=30
       - QBIT_MAX_RATIO=1.5
-      - QBIT_CUSTOM_TAG=custom
-      - QBIT_CUSTOM_SEED_DAYS=90
-      - QBIT_CUSTOM_RATIO=-1
+      - QBIT_LONG_TAG=long
+      - QBIT_LONG_SEED_DAYS=90
+      - QBIT_LONG_RATIO=-1
+      - QBIT_SHORT_TAG=short
+      - QBIT_SHORT_SEED_HOURS=60
+      - QBIT_SHORT_RATIO=-1
     volumes:
       - ./logs:/logs
 ```
@@ -137,9 +140,12 @@ services:
 | `QBIT_INTERVAL_HOURS` | `4` | How often to run maintenance |
 | `QBIT_MAX_SEED_DAYS` | `30` | Remove torrents seeded longer than this |
 | `QBIT_MAX_RATIO` | `1.5` | Remove torrents that hit this ratio |
-| `QBIT_CUSTOM_TAG` | `custom` | Torrents with this qBittorrent tag get the custom limits below instead of the defaults (applied in qBittorrent and used for removal). Unregistered torrents are still cleaned up. |
-| `QBIT_CUSTOM_SEED_DAYS` | `90` | Seed-time limit for custom-tagged torrents; `-1` = unlimited |
-| `QBIT_CUSTOM_RATIO` | `QBIT_MAX_RATIO` | Ratio limit for custom-tagged torrents; `-1` = unlimited |
+| `QBIT_LONG_TAG` | `long` | Torrents with this qBittorrent tag get the long limits below instead of the defaults (applied in qBittorrent and used for removal). Unregistered torrents are still cleaned up. |
+| `QBIT_LONG_SEED_DAYS` | `90` | Seed-time limit for long-tagged torrents, in days; `-1` = unlimited |
+| `QBIT_LONG_RATIO` | `-1` | Ratio limit for long-tagged torrents; `-1` = unlimited |
+| `QBIT_SHORT_TAG` | `short` | Torrents with this tag get the short limits below — for torrents you only want to seed briefly. Wins over the long tag if a torrent has both. |
+| `QBIT_SHORT_SEED_HOURS` | `60` | Seed-time limit for short-tagged torrents, in hours; `-1` = unlimited |
+| `QBIT_SHORT_RATIO` | `-1` | Ratio limit for short-tagged torrents; `-1` = unlimited |
 
 ### Radarr / Sonarr (optional)
 | Variable | Description |

@@ -39,8 +39,11 @@ services:
       - QBIT_INTERVAL_HOURS=4
       - QBIT_MAX_SEED_DAYS=30
       - QBIT_MAX_RATIO=1.5
-      - QBIT_CUSTOM_TAG=custom
-      - QBIT_CUSTOM_SEED_DAYS=90
-      - QBIT_CUSTOM_RATIO=-1
+      - QBIT_LONG_TAG=long
+      - QBIT_LONG_SEED_DAYS=90
+      - QBIT_LONG_RATIO=-1
+      - QBIT_SHORT_TAG=short
+      - QBIT_SHORT_SEED_HOURS=60
+      - QBIT_SHORT_RATIO=-1
     volumes:
       - ./logs:/logs

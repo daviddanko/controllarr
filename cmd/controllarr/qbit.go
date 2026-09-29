@@ -35,11 +35,18 @@ func (t QbitTorrent) hasTag(name string) bool {
 }
 
 // limits returns the seed-time (days) and ratio limits for the torrent:
-// the custom-tag limits when it carries QBIT_CUSTOM_TAG, else the defaults.
-// A negative value means no limit.
+// the short-tag limits when it carries QBIT_SHORT_TAG, the long-tag limits
+// when it carries QBIT_LONG_TAG, else the defaults. A negative value means
+// no limit.
 func (t QbitTorrent) limits() (seedDays, ratio float64) {
-	if t.hasTag(cfg.QbitCustomTag) {
-		return cfg.QbitCustomDays, cfg.QbitCustomRatio
+	if t.hasTag(cfg.QbitShortTag) {
+		if cfg.QbitShortHours < 0 {
+			return -1, cfg.QbitShortRatio
+		}
+		return cfg.QbitShortHours / 24, cfg.QbitShortRatio
+	}
+	if t.hasTag(cfg.QbitLongTag) {
+		return cfg.QbitLongDays, cfg.QbitLongRatio
 	}
 	return cfg.QbitMaxSeedDays, cfg.QbitMaxRatio
 }
@@ -226,7 +233,7 @@ func runQbitCleanupOnce() error {
 			reasons = append(reasons, fmt.Sprintf("ratio %.2f >= %.2f", t.Ratio, maxRatio))
 		}
 		if seedTimeHit {
-			reasons = append(reasons, fmt.Sprintf("seed time %.1fd >= %.0fd", seedDays, maxDays))
+			reasons = append(reasons, fmt.Sprintf("seed time %.1fd >= %gd", seedDays, maxDays))
 		}
 
 		if err := qbitDelete(t.Hash); err != nil {
