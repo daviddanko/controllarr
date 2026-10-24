@@ -134,6 +134,7 @@ func qbitApplyLimits(torrents []QbitTorrent) (int, error) {
 			data.Set("seedingTimeLimit", fmt.Sprintf("%d", k.seedMins))
 			data.Set("inactiveSeedingTimeLimit", "-2")
 			data.Set("shareLimitAction", "RemoveWithContent")
+			data.Set("shareLimitsMode", "MatchAny")
 
 			req, err := http.NewRequest("POST", cfg.QbitURL+"/api/v2/torrents/setShareLimits", strings.NewReader(data.Encode()))
 			if err != nil {
