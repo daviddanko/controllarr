@@ -149,7 +149,8 @@ func nextStopTime() time.Time {
 	for _, t := range cfg.PlexStopTimes {
 		candidate := time.Date(now.Year(), now.Month(), now.Day(), t.hour, t.min, 0, 0, now.Location())
 		if !candidate.After(now) {
-			candidate = candidate.Add(24 * time.Hour)
+			// next calendar day, not +24h — days are 23h/25h across DST changes
+			candidate = time.Date(now.Year(), now.Month(), now.Day()+1, t.hour, t.min, 0, 0, now.Location())
 		}
 		if earliest.IsZero() || candidate.Before(earliest) {
 			earliest = candidate
