@@ -63,9 +63,15 @@ func getPlexSessions() ([]PlexSession, error) {
 	return sessions.MediaContainer.Metadata, nil
 }
 
-func stopPlexSession(sessionKey, reason string) error {
+// stopPlexSession kills a stream via /status/sessions/terminate, which needs
+// the Session.id. Some clients show up without a Session element; for those
+// fall back to telling the player itself to stop through the server.
+func stopPlexSession(s PlexSession, reason string) error {
+	if s.Session.ID == "" {
+		return stopPlexPlayer(s.Player.MachineIdentifier)
+	}
 	path := fmt.Sprintf("/status/sessions/terminate?sessionId=%s&reason=%s&X-Plex-Token=%s",
-		url.QueryEscape(sessionKey), url.QueryEscape(reason), url.QueryEscape(cfg.PlexToken))
+		url.QueryEscape(s.Session.ID), url.QueryEscape(reason), url.QueryEscape(cfg.PlexToken))
 	resp, err := plexRequest("GET", path)
 	if err != nil {
 		return err
@@ -76,6 +82,45 @@ func stopPlexSession(sessionKey, reason string) error {
 		return fmt.Errorf("terminate failed: status=%d body=%s", resp.StatusCode, strings.TrimSpace(string(body)))
 	}
 	return nil
+}
+
+func stopPlexPlayer(machineID string) error {
+	if machineID == "" {
+		return fmt.Errorf("no Session.id and no player machineIdentifier — cannot stop")
+	}
+	req, err := http.NewRequest("GET", cfg.PlexURL+"/player/playback/stop?type=video&commandID=1", nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("X-Plex-Token", cfg.PlexToken)
+	req.Header.Set("X-Plex-Client-Identifier", "controllarr")
+	req.Header.Set("X-Plex-Product", "controllarr")
+	req.Header.Set("X-Plex-Target-Client-Identifier", machineID)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("no Session.id; player stop failed: status=%d body=%s", resp.StatusCode, strings.TrimSpace(string(body)))
+	}
+	return nil
+}
+
+// findPlexSession re-reads sessions so retries use fresh data (Session.id can
+// appear late). found=false means the stream is gone.
+func findPlexSession(sessionKey string) (PlexSession, bool, error) {
+	sessions, err := getPlexSessions()
+	if err != nil {
+		return PlexSession{}, false, err
+	}
+	for _, s := range sessions {
+		if s.SessionKey == sessionKey {
+			return s, true, nil
+		}
+	}
+	return PlexSession{}, false, nil
 }
 
 func shouldStopUser(username string) bool {
@@ -103,10 +148,23 @@ func stopPlexSessions() {
 			continue
 		}
 		var stopErr error
+		attempt := 0
 		withRetryBackoff(fmt.Sprintf("Plex: stop session for %s", s.User.Title), logPlex,
 			[]time.Duration{5 * time.Second, 15 * time.Second, 30 * time.Second},
 			func() error {
-				stopErr = stopPlexSession(s.Session.ID, cfg.PlexStopMsg)
+				if attempt++; attempt > 1 {
+					fresh, found, err := findPlexSession(s.SessionKey)
+					if err != nil {
+						stopErr = err
+						return err
+					}
+					if !found {
+						stopErr = nil
+						return nil
+					}
+					s = fresh
+				}
+				stopErr = stopPlexSession(s, cfg.PlexStopMsg)
 				return stopErr
 			})
 		if stopErr != nil {
