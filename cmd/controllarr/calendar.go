@@ -345,14 +345,15 @@ type calItemView struct {
 // collapseItems merges same-series TV episodes that land on one day into a single
 // tile with an episode range. The two ends of the range keep their own colour, so
 // a season that starts and ends the same day still reads as green opener → red
-// finale from one poster.
+// finale from one poster. Episodes needn't be adjacent: another show airing in
+// between still folds into the series' first tile of the day.
 func collapseItems(items []calItemView) []calItemView {
 	out := make([]calItemView, 0, len(items))
+	seen := map[string]int{} // series title → index in out
 	for _, it := range items {
 		it.CodeKind = it.BadgeKind
-		n := len(out)
-		if n > 0 && it.Source == "tv" && out[n-1].Source == "tv" && out[n-1].Title == it.Title {
-			p := &out[n-1]
+		if i, ok := seen[it.Title]; ok && it.Source == "tv" {
+			p := &out[i]
 			if p.Count == 0 {
 				p.Count = 1
 			}
@@ -368,6 +369,9 @@ func collapseItems(items []calItemView) []calItemView {
 			}
 			p.EpTitle = fmt.Sprintf("%d episodes", p.Count)
 			continue
+		}
+		if it.Source == "tv" {
+			seen[it.Title] = len(out)
 		}
 		out = append(out, it)
 	}
