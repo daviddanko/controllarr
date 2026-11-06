@@ -78,3 +78,24 @@ func reconnectDelay(attempt int) time.Duration {
 // clears on the first retry stays silent; only a failure that survives one
 // retry (~30s later, per reconnectBackoff) gets paged.
 const alertAfterFailures = 2
+
+// startupRetryDelays are the silent waits between startup connection attempts.
+// After a host reboot controllarr often comes up before its neighbours are
+// listening, so a first "connection refused" is expected and not worth
+// logging. Only a failure that survives all of these is reported (and then
+// handed to the normal reconnect loop).
+var startupRetryDelays = []time.Duration{15 * time.Second, 30 * time.Second}
+
+// startupProbe runs fn, retrying silently per startupRetryDelays. It returns
+// nil on the first success, or the last error once every attempt failed.
+func startupProbe(fn func() error) error {
+	err := fn()
+	for _, wait := range startupRetryDelays {
+		if err == nil {
+			return nil
+		}
+		time.Sleep(wait)
+		err = fn()
+	}
+	return err
+}

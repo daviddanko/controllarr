@@ -616,8 +616,8 @@ func startCalendarReconnect(service string) {
 	}
 }
 
-// logCalendarStartup probes each configured service once at boot; failures are
-// routed through calReport, which alerts and starts the retry loop.
+// logCalendarStartup probes each configured service at boot (with silent
+// startupProbe retries); a failure that survives them is routed through calReport, which alerts and starts the retry loop.
 func logCalendarStartup() {
 	if cfg.SonarrURL == "" && cfg.RadarrURL == "" {
 		return
@@ -625,14 +625,14 @@ func logCalendarStartup() {
 	go func() {
 		var ok []string
 		if cfg.SonarrURL != "" {
-			if err := probeCalendarService("Sonarr"); err != nil {
+			if err := startupProbe(func() error { return probeCalendarService("Sonarr") }); err != nil {
 				calReport("Sonarr", err)
 			} else {
 				ok = append(ok, "Sonarr → "+cfg.SonarrURL)
 			}
 		}
 		if cfg.RadarrURL != "" {
-			if err := probeCalendarService("Radarr"); err != nil {
+			if err := startupProbe(func() error { return probeCalendarService("Radarr") }); err != nil {
 				calReport("Radarr", err)
 			} else {
 				ok = append(ok, "Radarr → "+cfg.RadarrURL)

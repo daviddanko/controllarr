@@ -31,53 +31,69 @@ func main() {
 	}
 	http.DefaultClient.Timeout = 30 * time.Second
 	logSeparator()
-	logInfo("Starting controllarr %s...", version)
+	if version == "dev" {
+		logInfo("Starting controllarr...")
+	} else {
+		logInfo("Starting controllarr %s...", version)
+	}
 
 	cfg = loadConfig()
 
+	// Startup checks run in the background with a few silent retries (see
+	// startupProbe) so a host reboot, where neighbours come up after us, does
+	// not log a spurious FAILED. Only a failure that survives those retries is
+	// logged and handed to the reconnect loop.
+
 	// ── Prowlarr connection check ─────────────────────────────────────────────
-	if indexers, err := getIndexers(); err != nil {
-		logProwlarr("Prowlarr: connection to %s FAILED — %v", cfg.ProwlarrURL, err)
-		go startProwlarrReconnect()
-	} else {
+	go func() {
+		var indexers []IndexerResponse
+		err := startupProbe(func() (e error) { indexers, e = getIndexers(); return })
+		if err != nil {
+			logProwlarr("Prowlarr: connection to %s FAILED — %v", cfg.ProwlarrURL, err)
+			startProwlarrReconnect()
+			return
+		}
 		prowlarrOK = true
 		logProwlarr("Prowlarr: OK — found %d indexer(s) | default: %s | window: %s",
 			len(indexers), strings.Join(cfg.DefaultIndexerNames, ", "), formatDuration(cfg.EnableDuration))
-	}
+	}()
 
 	// ── Plex connection check ─────────────────────────────────────────────────
 	if cfg.PlexURL != "" && cfg.PlexToken != "" {
-		sessions, err := getPlexSessions()
-		if err != nil {
-			logPlex("Plex: connection to %s FAILED — %v", cfg.PlexURL, err)
-			go startPlexReconnect()
-		} else {
+		go func() {
+			var sessions []PlexSession
+			err := startupProbe(func() (e error) { sessions, e = getPlexSessions(); return })
+			if err != nil {
+				logPlex("Plex: connection to %s FAILED — %v", cfg.PlexURL, err)
+				startPlexReconnect()
+				return
+			}
+			var ts []string
+			for _, t := range cfg.PlexStopTimes {
+				ts = append(ts, fmt.Sprintf("%02d:%02d", t.hour, t.min))
+			}
 			logPlex("Plex: OK — %d active session(s) | users: %s | schedule: %s",
-				len(sessions),
-				strings.Join(cfg.PlexStopUsers, ", "),
-				func() string {
-					var ts []string
-					for _, t := range cfg.PlexStopTimes {
-						ts = append(ts, fmt.Sprintf("%02d:%02d", t.hour, t.min))
-					}
-					return strings.Join(ts, ", ")
-				}())
-			go startPlexScheduler()
-		}
+				len(sessions), strings.Join(cfg.PlexStopUsers, ", "), strings.Join(ts, ", "))
+			startPlexScheduler()
+		}()
 	}
 
 	// ── qBittorrent connection check ──────────────────────────────────────────
 	if cfg.QbitURL != "" {
-		if body, err := qbitRequest("/api/v2/torrents/info"); err != nil {
-			logQbit("qBit: connection to %s FAILED — %v", cfg.QbitURL, err)
-			go startQbitReconnect()
-		} else {
+		go func() {
+			var body []byte
+			err := startupProbe(func() (e error) { body, e = qbitRequest("/api/v2/torrents/info"); return })
+			if err != nil {
+				logQbit("qBit: connection to %s FAILED — %v", cfg.QbitURL, err)
+				startQbitReconnect()
+				return
+			}
 			var torrents []QbitTorrent
 			json.Unmarshal(body, &torrents)
 			logQbit("qBit: OK — %d torrent(s) | cleanup interval: %s | max seed time: %.0fd | max ratio: %.1f",
 				len(torrents), formatDuration(cfg.QbitInterval), cfg.QbitMaxSeedDays, cfg.QbitMaxRatio)
-			go startQbitScheduler()
-		}
+			startQbitScheduler()
+		}()
 	}
 
 	if cfg.NtfyURL != "" {
