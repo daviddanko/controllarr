@@ -41,8 +41,12 @@ other arr services.
 ### Plex — scheduled session kills
 At configured times (e.g. midnight, 1am), kills active Plex sessions for specific users. Sends a message before terminating so they know it wasn't a crash.
 
+On demand: `GET /plex/sessions[?user=name]` lists active streams as `[{"id","label","detail"}]` (what's playing, on which device, progress), and `POST /plex/stop?session=<id>` stops one of them. Made for a Dispatch "pick" button, so you can see which stream is which before stopping it.
+
 ### qBittorrent — periodic maintenance
 On a configurable interval, applies share limits and removes finished torrents that have exceeded a ratio or seed-time threshold (or whose tracker is unregistered). Torrents you tag `long` in qBittorrent seed for 90 days, and torrents you tag `short` for 60 hours, both with unlimited ratio (tags and limits configurable, `-1` meaning no limit).
+
+`POST /qbit/tag` runs that maintenance right away: tags/limits, then removes torrents that hit their ratio/seed-time limit (or are unregistered).
 
 ### Logging
 Writes to `/logs/controllarr.log` (plain text, ANSI stripped). Lines older than 30 days are trimmed nightly.

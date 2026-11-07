@@ -18,12 +18,24 @@ type PlexSessions struct {
 }
 
 type PlexSession struct {
-	SessionKey string `json:"sessionKey"`
-	User       struct {
+	SessionKey       string `json:"sessionKey"`
+	Type             string `json:"type"` // movie, episode, track, ...
+	Title            string `json:"title"`
+	GrandparentTitle string `json:"grandparentTitle"` // show name for episodes
+	ParentIndex      int    `json:"parentIndex"`      // season
+	Index            int    `json:"index"`            // episode
+	Year             int    `json:"year"`
+	ViewOffset       int64  `json:"viewOffset"` // ms
+	Duration         int64  `json:"duration"`   // ms
+	User             struct {
 		Title string `json:"title"`
 	} `json:"User"`
 	Player struct {
 		MachineIdentifier string `json:"machineIdentifier"`
+		Title             string `json:"title"`   // device name, e.g. "Living Room"
+		Product           string `json:"product"` // e.g. "Plex for Apple TV"
+		Platform          string `json:"platform"`
+		State             string `json:"state"` // playing, paused, buffering
 	} `json:"Player"`
 	Session struct {
 		ID string `json:"id"`
@@ -249,4 +261,142 @@ func startPlexReconnect() {
 			return
 		}
 	}
+}
+
+// ── On-demand stop (Dispatch picker) ──────────────────────────────────────────
+
+const plexManualStopMsg = "Stream stopped remotely."
+
+// mediaLabel is what the stream is playing, e.g. "The Office · S03E05 · Title"
+// or "Heat (1995)".
+func (s PlexSession) mediaLabel() string {
+	switch {
+	case s.Type == "episode" && s.GrandparentTitle != "":
+		return fmt.Sprintf("%s · S%02dE%02d · %s", s.GrandparentTitle, s.ParentIndex, s.Index, s.Title)
+	case s.Year > 0:
+		return fmt.Sprintf("%s (%d)", s.Title, s.Year)
+	case s.Title != "":
+		return s.Title
+	}
+	return "Unknown media"
+}
+
+// playerLabel is where the stream is playing, e.g. "Living Room (Plex for Apple TV)".
+func (s PlexSession) playerLabel() string {
+	name, product := s.Player.Title, s.Player.Product
+	if product == "" {
+		product = s.Player.Platform
+	}
+	switch {
+	case name != "" && product != "" && !strings.EqualFold(name, product):
+		return name + " (" + product + ")"
+	case name != "":
+		return name
+	case product != "":
+		return product
+	}
+	return "Unknown player"
+}
+
+func fmtPlayTime(ms int64) string {
+	d := time.Duration(ms) * time.Millisecond
+	h, m, sec := int(d.Hours()), int(d.Minutes())%60, int(d.Seconds())%60
+	if h > 0 {
+		return fmt.Sprintf("%d:%02d:%02d", h, m, sec)
+	}
+	return fmt.Sprintf("%d:%02d", m, sec)
+}
+
+type plexSessionOption struct {
+	ID     string `json:"id"`
+	Label  string `json:"label"`
+	Detail string `json:"detail"`
+}
+
+func plexConfigured(w http.ResponseWriter) bool {
+	if cfg.PlexURL == "" || cfg.PlexToken == "" {
+		http.Error(w, "Plex is not configured", http.StatusServiceUnavailable)
+		return false
+	}
+	return true
+}
+
+// matchUsers reports whether username is in the comma-separated ?user= list
+// (an empty list matches everyone).
+func matchUsers(usersParam, username string) bool {
+	if strings.TrimSpace(usersParam) == "" {
+		return true
+	}
+	for _, u := range strings.Split(usersParam, ",") {
+		if strings.EqualFold(strings.TrimSpace(u), username) {
+			return true
+		}
+	}
+	return false
+}
+
+// handlePlexSessions lists active streams as picker options:
+// GET /plex/sessions[?user=a,b] → [{"id","label","detail"}].
+func handlePlexSessions(w http.ResponseWriter, r *http.Request) {
+	if !plexConfigured(w) {
+		return
+	}
+	sessions, err := getPlexSessions()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	users := r.URL.Query().Get("user")
+	opts := []plexSessionOption{}
+	for _, s := range sessions {
+		if !matchUsers(users, s.User.Title) {
+			continue
+		}
+		detail := s.playerLabel()
+		if s.Duration > 0 {
+			detail += " · " + fmtPlayTime(s.ViewOffset) + " / " + fmtPlayTime(s.Duration)
+		}
+		if s.Player.State != "" && s.Player.State != "playing" {
+			detail += " · " + s.Player.State
+		}
+		if users == "" || strings.Contains(users, ",") {
+			detail = s.User.Title + " · " + detail
+		}
+		opts = append(opts, plexSessionOption{ID: s.SessionKey, Label: s.mediaLabel(), Detail: detail})
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(opts)
+}
+
+// handlePlexStop stops one stream: POST /plex/stop?session=<sessionKey>.
+func handlePlexStop(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if !plexConfigured(w) {
+		return
+	}
+	key := r.URL.Query().Get("session")
+	if key == "" {
+		http.Error(w, "missing ?session=", http.StatusBadRequest)
+		return
+	}
+	s, found, err := findPlexSession(key)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	if !found {
+		http.Error(w, "That stream is no longer playing", http.StatusNotFound)
+		return
+	}
+	if err := stopPlexSession(s, plexManualStopMsg); err != nil {
+		logError("Plex: ERROR stopping %s's stream on demand (%s on %s): %v",
+			s.User.Title, s.mediaLabel(), s.playerLabel(), err)
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	logPlex("Plex: stopped %s's stream on demand — %s on %s", s.User.Title, s.mediaLabel(), s.playerLabel())
+	fmt.Fprintf(w, "Stopped %s on %s", s.mediaLabel(), s.playerLabel())
 }

@@ -7,8 +7,12 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 )
+
+// qbitRunMu keeps an on-demand run from overlapping a scheduled one.
+var qbitRunMu sync.Mutex
 
 type QbitTorrent struct {
 	Hash           string  `json:"hash"`
@@ -194,23 +198,64 @@ func isUnregistered(msgs []string) bool {
 	return false
 }
 
+// qbitRunResult summarises one maintenance run.
+type qbitRunResult struct {
+	Tagged  int
+	TagErr  error
+	Removed []string
+	Errored []string
+}
+
+func (r qbitRunResult) String() string {
+	var parts []string
+	if r.Tagged > 0 {
+		parts = append(parts, fmt.Sprintf("tagged %d", r.Tagged))
+	}
+	if len(r.Removed) > 0 {
+		parts = append(parts, fmt.Sprintf("removed %d", len(r.Removed)))
+	}
+	if r.TagErr != nil {
+		parts = append(parts, "tagging FAILED")
+	}
+	if len(r.Errored) > 0 {
+		parts = append(parts, fmt.Sprintf("FAILED to remove %d", len(r.Errored)))
+	}
+	if len(parts) == 0 {
+		return "Nothing to tag or remove"
+	}
+	out := strings.Join(parts, ", ")
+	return strings.ToUpper(out[:1]) + out[1:]
+}
+
 func runQbitCleanupOnce() error {
+	_, err := runQbitMaintenance()
+	return err
+}
+
+// runQbitMaintenance applies tags/limits, then removes torrents that hit
+// their ratio or seed-time limit or whose tracker reports them unregistered.
+func runQbitMaintenance() (qbitRunResult, error) {
+	qbitRunMu.Lock()
+	defer qbitRunMu.Unlock()
+	var res qbitRunResult
 	logQbitDebug("qBit: starting maintenance")
 
 	body, err := qbitRequest("/api/v2/torrents/info")
 	if err != nil {
-		return fmt.Errorf("fetch torrents: %w", err)
+		return res, fmt.Errorf("fetch torrents: %w", err)
 	}
 
 	var torrents []QbitTorrent
 	if err := json.Unmarshal(body, &torrents); err != nil {
-		return fmt.Errorf("decode torrents: %w", err)
+		return res, fmt.Errorf("decode torrents: %w", err)
 	}
 
 	tagged, err := qbitApplyLimits(torrents)
 	if err != nil {
 		logError("qBit: ERROR applying limits: %v", err)
+		res.TagErr = err
 	}
+	res.Tagged = tagged
 
 	var removed []string
 	var errored []string
@@ -246,14 +291,15 @@ func runQbitCleanupOnce() error {
 		}
 	}
 
+	res.Removed, res.Errored = removed, errored
 	if tagged == 0 && len(removed) == 0 && len(errored) == 0 {
 		logQbitDebug("qBit: nothing to tag or remove")
-		return nil
+		return res, nil
 	}
 	if len(errored) > 0 {
 		logQbit("qBit: FAILED to remove: %s", strings.Join(errored, ", "))
 	}
-	return nil
+	return res, nil
 }
 
 func startQbitScheduler() {
@@ -293,4 +339,29 @@ func startQbitReconnect() {
 			return
 		}
 	}
+}
+
+// handleQbitTag runs a full maintenance pass immediately instead of waiting
+// for the next scheduled run: tags/limits, then removes torrents that hit
+// their limits. POST /qbit/tag.
+func handleQbitTag(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if cfg.QbitURL == "" {
+		http.Error(w, "qBittorrent is not configured", http.StatusServiceUnavailable)
+		return
+	}
+	res, err := runQbitMaintenance()
+	if err != nil {
+		logError("qBit: ERROR in on-demand maintenance: %v", err)
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	if res.TagErr != nil || len(res.Errored) > 0 {
+		http.Error(w, res.String(), http.StatusBadGateway)
+		return
+	}
+	fmt.Fprint(w, res.String())
 }
