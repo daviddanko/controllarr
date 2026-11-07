@@ -353,12 +353,14 @@ func handleQbitTag(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "qBittorrent is not configured", http.StatusServiceUnavailable)
 		return
 	}
+	logQbit("qBit: manual run requested")
 	res, err := runQbitMaintenance()
 	if err != nil {
-		logError("qBit: ERROR in on-demand maintenance: %v", err)
+		logError("qBit: manual run FAILED — %v", err)
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
+	logQbit("qBit: manual run done — %s", res.String())
 	if res.TagErr != nil || len(res.Errored) > 0 {
 		http.Error(w, res.String(), http.StatusBadGateway)
 		return

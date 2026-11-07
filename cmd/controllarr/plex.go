@@ -364,6 +364,11 @@ func handlePlexSessions(w http.ResponseWriter, r *http.Request) {
 		}
 		opts = append(opts, plexSessionOption{ID: s.SessionKey, Label: s.mediaLabel(), Detail: detail})
 	}
+	who := users
+	if who == "" {
+		who = "all users"
+	}
+	logPlex("Plex: manual stop — listed %d stream(s) for %s", len(opts), who)
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(opts)
 }
@@ -388,15 +393,16 @@ func handlePlexStop(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !found {
+		logPlex("Plex: manual stop — stream %s is no longer playing", key)
 		http.Error(w, "That stream is no longer playing", http.StatusNotFound)
 		return
 	}
 	if err := stopPlexSession(s, plexManualStopMsg); err != nil {
-		logError("Plex: ERROR stopping %s's stream on demand (%s on %s): %v",
+		logError("Plex: manual stop — ERROR stopping %s's stream (%s on %s): %v",
 			s.User.Title, s.mediaLabel(), s.playerLabel(), err)
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	logPlex("Plex: stopped %s's stream on demand — %s on %s", s.User.Title, s.mediaLabel(), s.playerLabel())
+	logPlex("Plex: manual stop — stopped %s's stream: %s on %s", s.User.Title, s.mediaLabel(), s.playerLabel())
 	fmt.Fprintf(w, "Stopped %s on %s", s.mediaLabel(), s.playerLabel())
 }
