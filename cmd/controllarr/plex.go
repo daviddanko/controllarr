@@ -267,12 +267,12 @@ func startPlexReconnect() {
 
 const plexManualStopMsg = "Stream stopped remotely."
 
-// mediaLabel is what the stream is playing, e.g. "The Office · S03E05 · Title"
+// mediaLabel is what the stream is playing, e.g. "The Office · S03E05"
 // or "Heat (1995)".
 func (s PlexSession) mediaLabel() string {
 	switch {
 	case s.Type == "episode" && s.GrandparentTitle != "":
-		return fmt.Sprintf("%s · S%02dE%02d · %s", s.GrandparentTitle, s.ParentIndex, s.Index, s.Title)
+		return fmt.Sprintf("%s · S%02dE%02d", s.GrandparentTitle, s.ParentIndex, s.Index)
 	case s.Year > 0:
 		return fmt.Sprintf("%s (%d)", s.Title, s.Year)
 	case s.Title != "":
