@@ -33,6 +33,8 @@ type Config struct {
 	PlexStopUsers []string
 	PlexStopMsg   string
 
+	PlexTranscodeNotify bool
+
 	NtfyURL string
 
 	// Sonarr / Radarr — calendar page
@@ -119,6 +121,7 @@ func loadConfig() Config {
 	}
 
 	c.NtfyURL = strings.TrimRight(os.Getenv("NTFY_URL"), "/")
+	c.PlexTranscodeNotify = !strings.EqualFold(os.Getenv("PLEX_TRANSCODE_NOTIFY"), "false")
 
 	// qBittorrent config — optional
 	c.QbitURL = strings.TrimRight(os.Getenv("QBIT_URL"), "/")

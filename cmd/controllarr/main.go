@@ -76,6 +76,10 @@ func main() {
 				len(sessions), strings.Join(cfg.PlexStopUsers, ", "), strings.Join(ts, ", "))
 			startPlexScheduler()
 		}()
+		if cfg.NtfyURL != "" && cfg.PlexTranscodeNotify {
+			logPlex("Plex: transcode notifications enabled (all users, checked every %s)", formatDuration(transcodePollInterval))
+			go startTranscodeWatcher()
+		}
 	}
 
 	// ── qBittorrent connection check ──────────────────────────────────────────

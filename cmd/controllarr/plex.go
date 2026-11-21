@@ -40,6 +40,7 @@ type PlexSession struct {
 	Session struct {
 		ID string `json:"id"`
 	} `json:"Session"`
+	TranscodeSession *PlexTranscode `json:"TranscodeSession"` // nil = direct play
 }
 
 func plexRequest(method, path string) (*http.Response, error) {

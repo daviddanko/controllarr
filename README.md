@@ -94,6 +94,7 @@ services:
       - PLEX_TOKEN=your-plex-token
       - PLEX_STOP_TIMES=23:00
       - PLEX_STOP_USERS=user1,user2
+      - PLEX_TRANSCODE_NOTIFY=true
 
       # qBittorrent — periodic maintenance (optional)
       - QBIT_URL=http://qbittorrent:8080
@@ -135,6 +136,7 @@ services:
 | `PLEX_TOKEN` | — | Plex auth token |
 | `PLEX_STOP_TIMES` | — | Comma-separated `HH:MM` times to kill sessions |
 | `PLEX_STOP_USERS` | — | Comma-separated usernames to target |
+| `PLEX_TRANSCODE_NOTIFY` | `true` | ntfy alert when any user's stream starts transcoding (needs `NTFY_URL`); `false` to disable |
 
 ### qBittorrent (optional)
 | Variable | Default | Description |
