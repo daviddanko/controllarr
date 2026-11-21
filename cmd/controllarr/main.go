@@ -77,7 +77,6 @@ func main() {
 			startPlexScheduler()
 		}()
 		if cfg.NtfyURL != "" && cfg.PlexTranscodeNotify {
-			logPlex("Plex: transcode notifications enabled (all users, checked every %s)", formatDuration(transcodePollInterval))
 			go startTranscodeWatcher()
 		}
 	}
@@ -101,9 +100,14 @@ func main() {
 	}
 
 	if cfg.NtfyURL != "" {
-		logInfo("ntfy: Radarr/Sonarr upgrade notifications enabled → %s", cfg.NtfyURL)
+		uses := []string{"Radarr/Sonarr upgrades"}
+		if cfg.PlexURL != "" && cfg.PlexToken != "" && cfg.PlexTranscodeNotify {
+			uses = append(uses, "Plex transcodes")
+		}
+		uses = append(uses, "errors")
+		logInfo("ntfy: OK — %s → %s", strings.Join(uses, ", "), cfg.NtfyURL)
 	} else {
-		logInfo("ntfy: NTFY_URL not set — Radarr/Sonarr upgrade notifications disabled")
+		logInfo("ntfy: NTFY_URL not set — notifications disabled")
 	}
 
 	logCalendarStartup()
