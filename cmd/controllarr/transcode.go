@@ -7,8 +7,8 @@ import (
 // ── Plex transcode notifications ──────────────────────────────────────────────
 //
 // Polls /status/sessions (the same call the Plex dashboard makes) and sends an
-// ntfy message whenever a stream switches into transcoding (video or audio)
-// and again when it switches back to original quality.
+// ntfy message whenever a stream switches into video transcoding and again
+// when it stops. Audio transcoding is deliberately ignored.
 
 const transcodePollInterval = 60 * time.Second
 
@@ -19,11 +19,13 @@ const transcodeForgetAfter = 3
 
 type PlexTranscode struct {
 	VideoDecision string `json:"videoDecision"` // transcode, copy, directplay
-	AudioDecision string `json:"audioDecision"`
+	AudioDecision string `json:"audioDecision"` // parsed but ignored
 }
 
+// transcoding reports whether the video stream is being transcoded.
+// Audio transcoding is intentionally not considered.
 func (t *PlexTranscode) transcoding() bool {
-	return t != nil && (t.VideoDecision == "transcode" || t.AudioDecision == "transcode")
+	return t != nil && t.VideoDecision == "transcode"
 }
 
 type transcodeState struct {
@@ -44,9 +46,9 @@ func transcodeKey(s PlexSession) string {
 }
 
 func notifyTranscode(s PlexSession, transcoding bool) {
-	title := s.User.Title + " is transcoding"
+	title := s.User.Title + " is transcoding video"
 	if !transcoding {
-		title = s.User.Title + " is back to original quality"
+		title = s.User.Title + " is no longer transcoding video"
 	}
 	msg := s.mediaLabel() + " on " + s.playerLabel()
 	logPlex("Plex: %s — %s", title, msg)
