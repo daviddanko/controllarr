@@ -46,9 +46,9 @@ func transcodeKey(s PlexSession) string {
 }
 
 func notifyTranscode(s PlexSession, transcoding bool) {
-	title := s.User.Title + " is transcoding video"
+	title := s.User.Title + " is transcoding"
 	if !transcoding {
-		title = s.User.Title + " is no longer transcoding video"
+		title = s.User.Title + " is no longer transcoding"
 	}
 	msg := s.mediaLabel() + " on " + s.playerLabel()
 	logPlex("Plex: %s — %s", title, msg)

@@ -11,6 +11,7 @@
 # local dev run
 .env.local
 run-local.sh
+todolist.txt
 
 # logs
 logs/
