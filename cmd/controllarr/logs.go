@@ -18,7 +18,7 @@ const logsDefaultTail = 2000
 type logLine struct {
 	TS  string // "2026/08/27 17:35:44"
 	Msg string
-	Lvl string // css class: err | prowlarr | plex | qbit | arr | calendar | info
+	Lvl string // css class: err | prowlarr | plex | qbit | arr | calendar | ntfy | info
 }
 
 // classifyLogLine mirrors the colour each log* helper applies in logging.go.
@@ -30,6 +30,8 @@ func classifyLogLine(msg string) string {
 		strings.Contains(msg, "FAILED"), strings.Contains(msg, "failed"),
 		strings.Contains(msg, "gave up"):
 		return "err"
+	case strings.HasPrefix(msg, "ntfy:"):
+		return "ntfy"
 	case strings.Contains(msg, "calendar:"):
 		return "calendar"
 	case strings.Contains(msg, "Prowlarr"):
@@ -158,9 +160,10 @@ var logsTmpl = template.Must(template.New("logs").Parse(`<!doctype html>
   --err:       #ff6b6b;
   --prowlarr:  #ff9e3d;
   --plex:      #ffd166;
-  --qbit:      #43d492;
+  --qbit:      #b5e853;
   --arr:       #35d0e0;
   --calendar:  #b98aff;
+  --ntfy:      #43d492;
   --info:      #6ea8ff;
 }
 * { box-sizing: border-box; }
@@ -224,6 +227,7 @@ button:hover { color: var(--arr); border-color: var(--arr); }
 .ln.qbit     { color: var(--qbit); }
 .ln.arr      { color: var(--arr); }
 .ln.calendar { color: var(--calendar); }
+.ln.ntfy     { color: var(--ntfy); }
 .ln.info     { color: var(--info); }
 .ln.sep      { color: var(--text-faint); opacity: .6; }
 .empty {

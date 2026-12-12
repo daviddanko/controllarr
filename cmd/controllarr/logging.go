@@ -16,9 +16,10 @@ const (
 	colorOrange = "\033[38;5;208m" // Prowlarr
 	colorGold   = "\033[93m"       // Plex
 	colorRed    = "\033[38;5;196m" // errors
-	colorGreen  = "\033[38;5;42m"  // qBittorrent
+	colorLime   = "\033[38;5;154m" // qBittorrent
 	colorCyan   = "\033[38;5;51m"  // Radarr / Sonarr
 	colorViolet = "\033[38;5;141m" // calendar
+	colorNtfy   = "\033[38;5;42m"  // ntfy
 )
 
 func logInfo(format string, args ...interface{}) {
@@ -41,12 +42,12 @@ func logPlex(format string, args ...interface{}) {
 }
 
 func logQbit(format string, args ...interface{}) {
-	log.Printf(colorGreen+format+colorReset, args...)
+	log.Printf(colorLime+format+colorReset, args...)
 }
 
 func logQbitDebug(format string, args ...interface{}) {
 	if cfg.Debug {
-		log.Printf(colorGreen+format+colorReset, args...)
+		log.Printf(colorLime+format+colorReset, args...)
 	}
 }
 
@@ -68,6 +69,10 @@ func logRadarr(format string, args ...interface{}) {
 
 func logSonarr(format string, args ...interface{}) {
 	log.Printf(colorCyan+format+colorReset, args...)
+}
+
+func logNtfy(format string, args ...interface{}) {
+	log.Printf(colorNtfy+format+colorReset, args...)
 }
 
 func logCalendar(format string, args ...interface{}) {

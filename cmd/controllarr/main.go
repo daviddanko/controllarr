@@ -105,9 +105,9 @@ func main() {
 			uses = append(uses, "Plex transcodes")
 		}
 		uses = append(uses, "errors")
-		logInfo("ntfy: OK — %s → %s", strings.Join(uses, ", "), cfg.NtfyURL)
+		logNtfy("ntfy: OK — %s → %s", strings.Join(uses, ", "), cfg.NtfyURL)
 	} else {
-		logInfo("ntfy: NTFY_URL not set — notifications disabled")
+		logNtfy("ntfy: NTFY_URL not set — notifications disabled")
 	}
 
 	logCalendarStartup()
