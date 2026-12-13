@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strconv"
 	"time"
 )
 
@@ -10,12 +11,13 @@ import (
 // ntfy message whenever a stream switches into video transcoding and again
 // when it stops. Audio transcoding is deliberately ignored.
 
-const transcodePollInterval = 60 * time.Second
+const transcodePollInterval = 15 * time.Second
 
 // transcodeForgetAfter is how many polls a stream may be missing before its
-// state is dropped. Changing quality can restart the stream, so it may vanish
-// for a poll; keeping the state lets the switch back still be reported.
-const transcodeForgetAfter = 3
+// state is dropped (~3 minutes). Changing quality can restart the stream, so
+// it may vanish for a while; keeping the state lets the switch back still be
+// reported.
+const transcodeForgetAfter = 12
 
 type PlexTranscode struct {
 	VideoDecision string `json:"videoDecision"` // transcode, copy, directplay
@@ -64,9 +66,19 @@ func checkTranscodes() {
 		logPlexDebug("Plex: transcode check failed — %v", err)
 		return
 	}
-	live := map[string]bool{}
+	// Quitting and reopening a player (e.g. Plex for Mac) leaves the dead
+	// session listed for a while next to the new one, both under the same
+	// user + player key. Only the newest (highest sessionKey) counts, or the
+	// state would flip twice in one poll.
+	newest := map[string]PlexSession{}
 	for _, s := range sessions {
 		key := transcodeKey(s)
+		if cur, ok := newest[key]; !ok || sessionKeyNum(s) > sessionKeyNum(cur) {
+			newest[key] = s
+		}
+	}
+	live := map[string]bool{}
+	for key, s := range newest {
 		live[key] = true
 		now := s.TranscodeSession.transcoding()
 		st, known := transcodeStates[key]
@@ -92,6 +104,11 @@ func checkTranscodes() {
 			delete(transcodeStates, k)
 		}
 	}
+}
+
+func sessionKeyNum(s PlexSession) int {
+	n, _ := strconv.Atoi(s.SessionKey)
+	return n
 }
 
 func startTranscodeWatcher() {
