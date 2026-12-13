@@ -11,13 +11,12 @@ import (
 // ntfy message whenever a stream switches into video transcoding and again
 // when it stops. Audio transcoding is deliberately ignored.
 
-const transcodePollInterval = 15 * time.Second
+const transcodePollInterval = 60 * time.Second
 
 // transcodeForgetAfter is how many polls a stream may be missing before its
-// state is dropped (~3 minutes). Changing quality can restart the stream, so
-// it may vanish for a while; keeping the state lets the switch back still be
-// reported.
-const transcodeForgetAfter = 12
+// state is dropped. Changing quality can restart the stream, so it may vanish
+// for a poll; keeping the state lets the switch back still be reported.
+const transcodeForgetAfter = 3
 
 type PlexTranscode struct {
 	VideoDecision string `json:"videoDecision"` // transcode, copy, directplay
