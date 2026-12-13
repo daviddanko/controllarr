@@ -19,7 +19,8 @@ type PlexSessions struct {
 
 type PlexSession struct {
 	SessionKey       string `json:"sessionKey"`
-	Type             string `json:"type"` // movie, episode, track, ...
+	RatingKey        string `json:"ratingKey"` // the movie or episode being played
+	Type             string `json:"type"`      // movie, episode, track, ...
 	Title            string `json:"title"`
 	GrandparentTitle string `json:"grandparentTitle"` // show name for episodes
 	ParentIndex      int    `json:"parentIndex"`      // season

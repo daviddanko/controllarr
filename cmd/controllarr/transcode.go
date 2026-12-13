@@ -9,7 +9,9 @@ import (
 //
 // Polls /status/sessions (the same call the Plex dashboard makes) and sends an
 // ntfy message whenever a stream switches into video transcoding and again
-// when it stops. Audio transcoding is deliberately ignored.
+// when it stops. A player that keeps transcoding into the next episode (or
+// any other title) is reported once more for the new title. Audio
+// transcoding is deliberately ignored.
 
 const transcodePollInterval = 60 * time.Second
 
@@ -31,6 +33,7 @@ func (t *PlexTranscode) transcoding() bool {
 
 type transcodeState struct {
 	transcoding bool
+	media       string // what the player was last seen playing
 	missed      int
 }
 
@@ -44,6 +47,15 @@ func transcodeKey(s PlexSession) string {
 		return "session:" + s.SessionKey
 	}
 	return s.User.Title + "|" + s.Player.MachineIdentifier
+}
+
+// mediaID identifies what a session is playing, so the next episode on the
+// same player can be told apart from a restart of the same one.
+func mediaID(s PlexSession) string {
+	if s.RatingKey != "" {
+		return s.RatingKey
+	}
+	return s.mediaLabel()
 }
 
 func notifyTranscode(s PlexSession, transcoding bool) {
@@ -80,19 +92,25 @@ func checkTranscodes() {
 	for key, s := range newest {
 		live[key] = true
 		now := s.TranscodeSession.transcoding()
+		media := mediaID(s)
 		st, known := transcodeStates[key]
 		switch {
 		case !known:
 			// A stream that starts in original quality isn't news.
-			transcodeStates[key] = &transcodeState{transcoding: now}
+			transcodeStates[key] = &transcodeState{transcoding: now, media: media}
 			if now {
 				notifyTranscode(s, true)
 			}
 		case st.transcoding != now:
-			st.transcoding, st.missed = now, 0
+			st.transcoding, st.media, st.missed = now, media, 0
 			notifyTranscode(s, now)
+		case now && st.media != media:
+			// Still transcoding, but on to the next episode (or another
+			// title): report each one once.
+			st.media, st.missed = media, 0
+			notifyTranscode(s, true)
 		default:
-			st.missed = 0
+			st.media, st.missed = media, 0
 		}
 	}
 	for k, st := range transcodeStates {
