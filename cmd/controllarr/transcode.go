@@ -19,6 +19,9 @@ const transcodeForgetAfter = 3
 type PlexTranscode struct {
 	VideoDecision string `json:"videoDecision"` // transcode, copy, directplay
 	AudioDecision string `json:"audioDecision"` // ignored for alerts; history notes it
+	// What the audio is converted from and to, so history can say why.
+	SourceAudioCodec string `json:"sourceAudioCodec"`
+	AudioCodec       string `json:"audioCodec"`
 }
 
 // transcoding reports whether the video stream is being transcoded.
