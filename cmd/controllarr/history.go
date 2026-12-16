@@ -1063,15 +1063,13 @@ h2.now { color: var(--accent); margin: 0 0 .55rem; }
 h2.now span { color: var(--text-faint); }
 .nowgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
 .nrow {
-  display: grid; grid-template-columns: 3.3rem minmax(0, 1fr) auto; gap: 0 .85rem; align-items: center;
-  padding: 0 .85rem 0 0; border-radius: 12px; overflow: hidden;
+  display: grid; grid-template-columns: 3rem minmax(0, 1fr) auto; gap: 0 .85rem; align-items: center;
+  padding: .7rem .85rem .7rem .7rem; border-radius: 12px;
   background: rgba(255, 209, 102, .045); border: 1px solid rgba(255, 209, 102, .22);
 }
-/* poster fills the card's left edge, top to bottom; the bar starts beside it */
-.nrow .poster { grid-row: 1 / span 2; align-self: stretch; width: 100%; height: 100%; min-height: 5rem; border-radius: 0; }
-.nrow .what { padding-top: .7rem; }
-.nrow .stop.nstop { margin-top: .7rem; }
-.nrow .nprog { grid-column: 2 / -1; padding-bottom: .75rem; }
+/* poster runs the height of the card's content; the bar starts beside it */
+.nrow .poster { grid-row: 1 / span 2; align-self: stretch; width: 100%; height: 100%; min-height: 4.4rem; border-radius: 6px; object-fit: cover; }
+.nrow .nprog { grid-column: 2 / -1; }
 .nprog { display: flex; align-items: center; gap: .65rem; margin-top: .45rem; position: relative; outline: none; }
 .nprog .track { flex: 1; margin: 0; height: 4px; }
 /* Stop: a square-cornered action button, not another status pill */
