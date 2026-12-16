@@ -43,6 +43,13 @@ At configured times (e.g. midnight, 1am), kills active Plex sessions for specifi
 
 On demand: `GET /plex/sessions[?user=name]` lists active streams as `[{"id","label","detail"}]` (what's playing, on which device, progress), and `POST /plex/stop?session=<id>` stops one of them. Made for a Dispatch "pick" button, so you can see which stream is which before stopping it.
 
+### Plex — watch history
+A lightweight replacement for Tautulli's history. The same 60s `/status/sessions` poll that drives the transcode alerts follows each stream; when it ends (gone for 3 polls), one line is appended to **`/logs/plex-history.jsonl`**: user, title, show, library, player, IP and LAN/remote, quality (e.g. `1080p HEVC`), stream decision (direct play / direct stream / transcode — the worst seen), start/stop, time actually played (pauses excluded) and furthest progress. Plays under a minute are dropped. Streams still playing are saved on shutdown (SIGTERM). History is kept forever (~350 bytes a play).
+
+**`/history`** shows it: a *Now playing* section, then plays grouped by day with a daily total, plus overall and per-user watch time. Filters (all combinable, all in the URL so they bookmark): `user`, `type` (movie / episode), `player`, `decision`, `days` (1, 7, 30, 90, 365) and free text `q` (title, show, library, player, IP). `?n=` sets the row limit (default 500); `?format=json` returns the matching records. Auto-refreshes every 60s. `PLEX_HISTORY=false` turns it off. No auth of its own — keep it behind your reverse proxy like `/calendar`.
+
+**Importing from Tautulli:** set `TAUTULLI_URL` and `TAUTULLI_API_KEY`, then `curl -X POST http://controllarr:5678/history/import-tautulli`. It pulls everything from Tautulli's `get_history` API and merges it in; plays already on file (same user and item, started within 5 minutes) are skipped, so it is safe to run again — e.g. once more right before you switch Tautulli off. Afterwards the two variables can go.
+
 ### qBittorrent — periodic maintenance
 On a configurable interval, applies share limits and removes finished torrents that have exceeded a ratio or seed-time threshold (or whose tracker is unregistered). Torrents you tag `long` in qBittorrent seed for 90 days, and torrents you tag `short` for 60 hours, both with unlimited ratio (tags and limits configurable, `-1` meaning no limit).
 

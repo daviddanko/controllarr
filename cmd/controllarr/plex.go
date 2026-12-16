@@ -28,6 +28,7 @@ type PlexSession struct {
 	Year             int    `json:"year"`
 	ViewOffset       int64  `json:"viewOffset"` // ms
 	Duration         int64  `json:"duration"`   // ms
+	Library          string `json:"librarySectionTitle"`
 	User             struct {
 		Title string `json:"title"`
 	} `json:"User"`
@@ -37,10 +38,16 @@ type PlexSession struct {
 		Product           string `json:"product"` // e.g. "Plex for Apple TV"
 		Platform          string `json:"platform"`
 		State             string `json:"state"` // playing, paused, buffering
+		Address           string `json:"address"`
 	} `json:"Player"`
 	Session struct {
-		ID string `json:"id"`
+		ID       string `json:"id"`
+		Location string `json:"location"` // lan, wan
 	} `json:"Session"`
+	Media []struct {
+		VideoResolution string `json:"videoResolution"` // 1080, 4k, sd, ...
+		VideoCodec      string `json:"videoCodec"`
+	} `json:"Media"`
 	TranscodeSession *PlexTranscode `json:"TranscodeSession"` // nil = direct play
 }
 

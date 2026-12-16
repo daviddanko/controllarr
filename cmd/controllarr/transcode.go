@@ -1,19 +1,15 @@
 package main
 
-import (
-	"strconv"
-	"time"
-)
+import "strconv"
 
 // ── Plex transcode notifications ──────────────────────────────────────────────
 //
-// Polls /status/sessions (the same call the Plex dashboard makes) and sends an
+// Fed by the session poll in history.go (the same /status/sessions call the
+// Plex dashboard makes), it sends an
 // ntfy message whenever a stream switches into video transcoding and again
 // when it stops. A player that keeps transcoding into the next episode (or
 // any other title) is reported once more for the new title. Audio
 // transcoding is deliberately ignored.
-
-const transcodePollInterval = 60 * time.Second
 
 // transcodeForgetAfter is how many polls a stream may be missing before its
 // state is dropped. Changing quality can restart the stream, so it may vanish
@@ -70,13 +66,7 @@ func notifyTranscode(s PlexSession, transcoding bool) {
 	}
 }
 
-func checkTranscodes() {
-	sessions, err := getPlexSessions()
-	if err != nil {
-		// Connectivity problems are alerted by the Plex reconnect loop.
-		logPlexDebug("Plex: transcode check failed — %v", err)
-		return
-	}
+func checkTranscodes(sessions []PlexSession) {
 	// Quitting and reopening a player (e.g. Plex for Mac) leaves the dead
 	// session listed for a while next to the new one, both under the same
 	// user + player key. Only the newest (highest sessionKey) counts, or the
@@ -126,11 +116,4 @@ func checkTranscodes() {
 func sessionKeyNum(s PlexSession) int {
 	n, _ := strconv.Atoi(s.SessionKey)
 	return n
-}
-
-func startTranscodeWatcher() {
-	for {
-		checkTranscodes()
-		time.Sleep(transcodePollInterval)
-	}
 }

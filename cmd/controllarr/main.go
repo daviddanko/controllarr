@@ -38,6 +38,7 @@ func main() {
 	}
 
 	cfg = loadConfig()
+	setupHistory()
 
 	// Startup checks run in the background with a few silent retries (see
 	// startupProbe) so a host reboot, where neighbours come up after us, does
@@ -76,8 +77,9 @@ func main() {
 				len(sessions), strings.Join(cfg.PlexStopUsers, ", "), strings.Join(ts, ", "))
 			startPlexScheduler()
 		}()
-		if cfg.NtfyURL != "" && cfg.PlexTranscodeNotify {
-			go startTranscodeWatcher()
+		transcodes := cfg.NtfyURL != "" && cfg.PlexTranscodeNotify
+		if transcodes || cfg.PlexHistory {
+			go startSessionWatcher(transcodes)
 		}
 	}
 
@@ -130,6 +132,8 @@ func main() {
 	http.HandleFunc("/calendar/poster", handleCalendarPoster)
 	http.HandleFunc("/calendar", handleCalendar)
 	http.HandleFunc("/logs", handleLogs)
+	http.HandleFunc("/history", handleHistory)
+	http.HandleFunc("/history/import-tautulli", handleTautulliImport)
 	http.HandleFunc("/", handleCalendar)
 
 	logInfo("Listening on port %s", triggerPort)
