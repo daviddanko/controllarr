@@ -133,6 +133,7 @@ func main() {
 	http.HandleFunc("/calendar", handleCalendar)
 	http.HandleFunc("/logs", handleLogs)
 	http.HandleFunc("/history", handleHistory)
+	http.HandleFunc("/history/poster", handleHistoryPoster)
 	http.HandleFunc("/history/import-tautulli", handleTautulliImport)
 	http.HandleFunc("/", handleCalendar)
 

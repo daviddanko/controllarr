@@ -159,6 +159,7 @@ type tautulliStream struct {
 		Result string `json:"result"`
 		Data   struct {
 			VideoDecision       string `json:"video_decision"` // direct play, copy, transcode
+			AudioDecision       string `json:"audio_decision"`
 			VideoFullResolution string `json:"video_full_resolution"`
 			VideoResolution     string `json:"video_resolution"`
 			VideoCodec          string `json:"video_codec"`
@@ -168,16 +169,16 @@ type tautulliStream struct {
 
 // fetchTautulliStream returns one session's video decision and source
 // quality; ok=false when Tautulli has no stream data for it.
-func fetchTautulliStream(client *http.Client, base, key string, rowID int64) (decision, quality string, ok bool) {
+func fetchTautulliStream(client *http.Client, base, key string, rowID int64) (decision, quality string, audioTC, ok bool) {
 	q := url.Values{"apikey": {key}, "cmd": {"get_stream_data"}, "row_id": {strconv.FormatInt(rowID, 10)}}
 	resp, err := client.Get(base + "/api/v2?" + q.Encode())
 	if err != nil {
-		return "", "", false
+		return "", "", false, false
 	}
 	defer resp.Body.Close()
 	var ts tautulliStream
 	if resp.StatusCode != http.StatusOK || json.NewDecoder(resp.Body).Decode(&ts) != nil || ts.Response.Result != "success" {
-		return "", "", false
+		return "", "", false, false
 	}
 	d := ts.Response.Data
 	switch d.VideoDecision {
@@ -186,7 +187,7 @@ func fetchTautulliStream(client *http.Client, base, key string, rowID int64) (de
 	case "copy":
 		decision = decisionDirectStream
 	case "":
-		return "", "", false
+		return "", "", false, false
 	default:
 		decision = decisionDirectPlay
 	}
@@ -200,7 +201,7 @@ func fetchTautulliStream(client *http.Client, base, key string, rowID int64) (de
 	if strings.EqualFold(res, "4k") || strings.EqualFold(res, "sd") {
 		res = strings.ToUpper(res)
 	}
-	return decision, strings.TrimSpace(res + " " + strings.ToUpper(d.VideoCodec)), true
+	return decision, strings.TrimSpace(res + " " + strings.ToUpper(d.VideoCodec)), d.AudioDecision == "transcode", true
 }
 
 // importTautulli merges Tautulli's history into the file and returns how many
@@ -245,8 +246,8 @@ func importTautulli() (added, skipped int, err error) {
 		go func() {
 			defer wg.Done()
 			for i := range jobs {
-				if d, q, ok := fetchTautulliStream(client, cfg.TautulliURL, cfg.TautulliAPIKey, rowIDs[i]); ok {
-					imported[i].Decision, imported[i].Quality = d, q
+				if d, q, atc, ok := fetchTautulliStream(client, cfg.TautulliURL, cfg.TautulliAPIKey, rowIDs[i]); ok {
+					imported[i].Decision, imported[i].Quality, imported[i].AudioTC = d, q, atc
 				} else {
 					missing.Add(1)
 				}

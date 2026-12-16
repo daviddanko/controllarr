@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"html/template"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -57,11 +58,12 @@ type playRecord struct {
 	IP        string    `json:"ip,omitempty"`
 	Location  string    `json:"location,omitempty"` // lan, wan
 	Quality   string    `json:"quality,omitempty"`  // "1080p HEVC"
-	Decision  string    `json:"decision"`           // worst seen: direct play < direct stream < transcode
-	PlayedSec int64     `json:"playedSec"`          // time actually playing, pauses excluded
-	From      int       `json:"from"`               // where the session started, % of runtime
-	Progress  int       `json:"progress"`           // where it got to, % of runtime
-	Source    string    `json:"source,omitempty"`   // "tautulli" for imported plays
+	Decision  string    `json:"decision"`           // video, worst seen: direct play < direct stream < transcode
+	AudioTC   bool      `json:"audioTranscode,omitempty"`
+	PlayedSec int64     `json:"playedSec"`        // time actually playing, pauses excluded
+	From      int       `json:"from"`             // where the session started, % of runtime
+	Progress  int       `json:"progress"`         // where it got to, % of runtime
+	Source    string    `json:"source,omitempty"` // "tautulli" for imported plays
 }
 
 func sessionDecision(s PlexSession) string {
@@ -157,6 +159,9 @@ func trackHistory(sessions []PlexSession, now time.Time) {
 		}
 		if d := sessionDecision(s); decisionRank(d) > decisionRank(ap.rec.Decision) {
 			ap.rec.Decision = d
+		}
+		if s.TranscodeSession != nil && s.TranscodeSession.AudioDecision == "transcode" {
+			ap.rec.AudioTC = true
 		}
 		if q := sessionQuality(s); q != "" && ap.rec.Quality == "" {
 			ap.rec.Quality = q
@@ -313,6 +318,15 @@ func (p *play) decision() string {
 	return d
 }
 
+func (p *play) audioTranscode() bool {
+	for _, s := range p.sessions {
+		if s.AudioTC {
+			return true
+		}
+	}
+	return false
+}
+
 func playItemKey(r playRecord) string {
 	if r.RatingKey != "" {
 		return strings.ToLower(r.User) + "|" + r.RatingKey
@@ -341,17 +355,17 @@ func groupPlays(recs []playRecord) []*play {
 
 type segment struct {
 	Left, Width, N int
-	Title          string
 }
 
 type sessionNote struct {
-	N     int
-	Label string
+	N                  int
+	When, Range, Spent string
 }
 
 type historyRow struct {
 	Time, User, Media, Title, Player, Quality, Played, State, Where string
-	Transcode                                                       bool
+	Poster                                                          string
+	VideoTC, AudioTC                                                bool
 	Segments                                                        []segment
 	Sessions                                                        []sessionNote
 }
@@ -362,34 +376,40 @@ type historyDay struct {
 	Rows   []historyRow
 }
 
+// navItem is one choice in the sidebar: a link that sets one filter and
+// keeps the rest.
+type navItem struct {
+	Label, Note string
+	URL         template.URL
+	On          bool
+}
+
 type historyOpt struct {
 	Value, Label string
 	Selected     bool
 }
 
-type userTotal struct {
-	User, Played string
-	Plays        int
-	URL          template.URL
-}
+type hiddenField struct{ Name, Value string }
 
 type historyView struct {
-	Now        []historyRow
-	Days       []historyDay
-	Users      []historyOpt
-	Players    []historyOpt
-	Types      []historyOpt
-	Decisions  []historyOpt
-	Periods    []historyOpt
-	Query      string
-	Filtered   bool
-	Count      int
-	Total      int
-	Played     string
-	UserTotals []userTotal
-	Truncated  bool
-	MoreURL    template.URL
-	Disabled   bool
+	Now       []historyRow
+	Days      []historyDay
+	Users     []navItem
+	Types     []navItem
+	Streams   []navItem
+	Periods   []navItem
+	Players   []historyOpt
+	Player    string
+	Keep      []hiddenField // other filters, carried by the search / player forms
+	KeepNoQ   []hiddenField
+	Query     string
+	Active    []string // short labels of the filters in use, for the phone summary
+	Count     int
+	Total     int
+	Played    string
+	Truncated bool
+	MoreURL   template.URL
+	Disabled  bool
 }
 
 // fmtHours renders a watch total: "45m", "3h 20m", "112h".
@@ -403,19 +423,6 @@ func fmtHours(sec int64) string {
 		return fmt.Sprintf("%dh", h)
 	}
 	return fmt.Sprintf("%dh %dm", h, m)
-}
-
-// sessionSpan is "18:02–19:10", with the weekday when it isn't on day.
-func sessionSpan(s playRecord, day time.Time, live bool) string {
-	start := s.Start.Local()
-	t := start.Format("15:04")
-	if !dateOnly(start, time.Local).Equal(dateOnly(day, time.Local)) {
-		t = start.Format("Mon 2 Jan") + " " + t
-	}
-	if !live {
-		t += "–" + s.Stop.Local().Format("15:04")
-	}
-	return t
 }
 
 func toRow(p *play, state string) historyRow {
@@ -438,29 +445,40 @@ func toRow(p *play, state string) historyRow {
 			quality = s.Quality
 		}
 	}
+	videoTC := p.decision() == decisionTranscode
 	row := historyRow{
-		Time: sessionSpan(playRecord{Start: p.first().Start, Stop: last.Stop}, last.Start, live), User: last.User, Media: last.Media, Title: title,
+		Time: last.Start.Local().Format("15:04"), User: last.User, Media: last.Media, Title: title,
 		Player: last.Player, Quality: quality, Played: fmtPlayTime(p.played() * 1000),
-		Transcode: p.decision() == decisionTranscode, Where: where, State: state,
+		VideoTC: videoTC, AudioTC: !videoTC && p.audioTranscode(), Where: where, State: state,
+	}
+	if last.RatingKey != "" && isAllDigits(last.RatingKey) {
+		row.Poster = "/history/poster?key=" + last.RatingKey
 	}
 	multi := len(p.sessions) > 1
+	lastDay := dateOnly(last.Start, time.Local)
 	for i, s := range p.sessions {
 		from, to := s.From, s.Progress
 		if to < from {
 			from = to
 		}
-		span := sessionSpan(s, last.Start, live && i == len(p.sessions)-1)
-		n := 0
+		n := 1
 		if multi {
 			n = i%4 + 1
 		}
-		row.Segments = append(row.Segments, segment{
-			Left: from, Width: max(to-from, 1), N: n,
-			Title: fmt.Sprintf("%s · %d–%d%% · %s", span, from, to, fmtPlayTime(s.PlayedSec*1000)),
-		})
-		if multi {
-			row.Sessions = append(row.Sessions, sessionNote{N: n, Label: fmt.Sprintf("%s · %d→%d%%", span, from, to)})
+		row.Segments = append(row.Segments, segment{Left: from, Width: max(to-from, 1), N: n})
+		start := s.Start.Local()
+		when := start.Format("15:04")
+		if !dateOnly(start, time.Local).Equal(lastDay) {
+			when = start.Format("Mon 2 Jan") + " · " + when
 		}
+		if live && i == len(p.sessions)-1 {
+			when += " – now"
+		} else {
+			when += "–" + s.Stop.Local().Format("15:04")
+		}
+		row.Sessions = append(row.Sessions, sessionNote{
+			N: n, When: when, Range: fmt.Sprintf("%d → %d%%", from, to), Spent: fmtPlayTime(s.PlayedSec * 1000),
+		})
 	}
 	return row
 }
@@ -491,18 +509,7 @@ func typeLabel(t string) string {
 	return strings.ToUpper(t[:1]) + t[1:]
 }
 
-// options builds a <select>'s choices from the values seen, sorted by label.
-func options(values map[string]bool, selected string, label func(string) string) []historyOpt {
-	opts := make([]historyOpt, 0, len(values))
-	for v := range values {
-		if v == "" {
-			continue
-		}
-		opts = append(opts, historyOpt{Value: v, Label: label(v), Selected: v == selected})
-	}
-	sort.Slice(opts, func(i, j int) bool { return strings.ToLower(opts[i].Label) < strings.ToLower(opts[j].Label) })
-	return opts
-}
+const streamAudioTC = "audio"
 
 func handleHistory(w http.ResponseWriter, r *http.Request) {
 	recs, err := readHistory()
@@ -525,7 +532,7 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 	user := strings.TrimSpace(qs.Get("user"))
 	player := strings.TrimSpace(qs.Get("player"))
 	typ := strings.TrimSpace(qs.Get("type"))
-	decision := strings.TrimSpace(qs.Get("decision"))
+	stream := strings.TrimSpace(qs.Get("decision"))
 	q := strings.TrimSpace(qs.Get("q"))
 	qLower := strings.ToLower(q)
 	days, _ := strconv.Atoi(qs.Get("days"))
@@ -538,9 +545,11 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 	// filter.
 	matchExceptUser := func(p *play) bool {
 		last := p.last()
-		if typ != "" && last.Type != typ ||
-			decision != "" && p.decision() != decision ||
-			!since.IsZero() && last.Start.Before(since) {
+		switch {
+		case typ != "" && last.Type != typ,
+			!since.IsZero() && last.Start.Before(since),
+			stream == streamAudioTC && (!p.audioTranscode() || p.decision() == decisionTranscode),
+			stream != "" && stream != streamAudioTC && p.decision() != stream:
 			return false
 		}
 		okPlayer, okQ := player == "", qLower == ""
@@ -560,26 +569,21 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 	sort.SliceStable(recs, func(i, j int) bool { return recs[i].Start.Before(recs[j].Start) })
 	plays := groupPlays(recs)
 
-	users, players, types := map[string]bool{}, map[string]bool{}, map[string]bool{}
-	type tally struct {
-		sec   int64
-		plays int
-	}
-	perUser := map[string]*tally{}
+	players, types := map[string]bool{}, map[string]bool{}
+	userSec := map[string]int64{}
+	var allUsersSec int64
 	var filtered []*play
 	var playedTotal int64
 	for _, p := range plays {
 		for _, s := range p.sessions {
-			users[s.User], players[s.Player], types[s.Type] = true, true, true
+			players[s.Player], types[s.Type] = true, true
+		}
+		if _, ok := userSec[p.last().User]; !ok {
+			userSec[p.last().User] = 0
 		}
 		if matchExceptUser(p) {
-			t := perUser[p.last().User]
-			if t == nil {
-				t = &tally{}
-				perUser[p.last().User] = t
-			}
-			t.sec += p.played()
-			t.plays++
+			userSec[p.last().User] += p.played()
+			allUsersSec += p.played()
 		}
 		if match(p) {
 			filtered = append(filtered, p)
@@ -594,7 +598,10 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 	var now []historyRow
 	historyMu.Lock()
 	for _, ap := range historyActive {
-		users[ap.rec.User], players[ap.rec.Player], types[ap.rec.Type] = true, true, true
+		players[ap.rec.Player], types[ap.rec.Type] = true, true
+		if _, ok := userSec[ap.rec.User]; !ok {
+			userSec[ap.rec.User] = 0
+		}
 		p := &play{sessions: []playRecord{ap.rec}}
 		for i := len(plays) - 1; i >= 0; i-- {
 			prev := plays[i]
@@ -643,19 +650,99 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 		dayList[i].Played = fmtHours(daySec[i])
 	}
 
-	var totals []userTotal
-	if user == "" && len(perUser) > 1 {
-		for u, t := range perUser {
-			v := url.Values{}
-			for k, vals := range qs {
-				if k != "n" {
-					v[k] = vals
-				}
+	// link returns this page's URL with one filter changed (and the row
+	// limit reset).
+	link := func(key, value string) template.URL {
+		v := url.Values{}
+		for k, vals := range qs {
+			if k != "n" && k != key {
+				v[k] = vals
 			}
-			v.Set("user", u)
-			totals = append(totals, userTotal{User: u, Played: fmtHours(t.sec), Plays: t.plays, URL: template.URL("?" + v.Encode())})
 		}
-		sort.Slice(totals, func(i, j int) bool { return perUser[totals[i].User].sec > perUser[totals[j].User].sec })
+		if value != "" {
+			v.Set(key, value)
+		}
+		if len(v) == 0 {
+			return "/history"
+		}
+		return template.URL("/history?" + v.Encode())
+	}
+	keep := func(skip string) []hiddenField {
+		var f []hiddenField
+		for _, k := range []string{"user", "type", "decision", "days", "player", "q"} {
+			if k != skip && qs.Get(k) != "" {
+				f = append(f, hiddenField{k, qs.Get(k)})
+			}
+		}
+		return f
+	}
+
+	userNames := make([]string, 0, len(userSec))
+	for u := range userSec {
+		userNames = append(userNames, u)
+	}
+	sort.Slice(userNames, func(i, j int) bool {
+		if userSec[userNames[i]] != userSec[userNames[j]] {
+			return userSec[userNames[i]] > userSec[userNames[j]]
+		}
+		return strings.ToLower(userNames[i]) < strings.ToLower(userNames[j])
+	})
+	usersNav := []navItem{{Label: "Everyone", Note: fmtHours(allUsersSec), URL: link("user", ""), On: user == ""}}
+	for _, u := range userNames {
+		usersNav = append(usersNav, navItem{Label: u, Note: fmtHours(userSec[u]), URL: link("user", u), On: strings.EqualFold(u, user)})
+	}
+
+	typesNav := []navItem{{Label: "All", URL: link("type", ""), On: typ == ""}}
+	typeKeys := make([]string, 0, len(types))
+	for t := range types {
+		if t != "" {
+			typeKeys = append(typeKeys, t)
+		}
+	}
+	sort.Slice(typeKeys, func(i, j int) bool { return typeLabel(typeKeys[i]) < typeLabel(typeKeys[j]) })
+	for _, t := range typeKeys {
+		typesNav = append(typesNav, navItem{Label: typeLabel(t), URL: link("type", t), On: t == typ})
+	}
+
+	streamsNav := []navItem{{Label: "Any", URL: link("decision", ""), On: stream == ""}}
+	for _, s := range []struct{ v, label string }{
+		{decisionDirectPlay, "Direct play"}, {decisionDirectStream, "Direct stream"},
+		{decisionTranscode, "Video transcode"}, {streamAudioTC, "Audio transcode"},
+	} {
+		streamsNav = append(streamsNav, navItem{Label: s.label, URL: link("decision", s.v), On: s.v == stream})
+	}
+
+	periodsNav := []navItem{{Label: "All time", URL: link("days", ""), On: days <= 0}}
+	for _, d := range []struct {
+		v     int
+		label string
+	}{{1, "Today"}, {7, "7 days"}, {30, "30 days"}, {90, "90 days"}, {365, "Year"}} {
+		periodsNav = append(periodsNav, navItem{Label: d.label, URL: link("days", strconv.Itoa(d.v)), On: d.v == days})
+	}
+
+	playerOpts := make([]historyOpt, 0, len(players))
+	for p := range players {
+		if p != "" {
+			playerOpts = append(playerOpts, historyOpt{Value: p, Label: p, Selected: p == player})
+		}
+	}
+	sort.Slice(playerOpts, func(i, j int) bool {
+		return strings.ToLower(playerOpts[i].Label) < strings.ToLower(playerOpts[j].Label)
+	})
+
+	var active []string
+	for _, nav := range [][]navItem{usersNav[1:], typesNav[1:], streamsNav[1:], periodsNav[1:]} {
+		for _, n := range nav {
+			if n.On {
+				active = append(active, n.Label)
+			}
+		}
+	}
+	if player != "" {
+		active = append(active, player)
+	}
+	if q != "" {
+		active = append(active, "“"+q+"”")
 	}
 
 	more := url.Values{}
@@ -664,38 +751,117 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 	}
 	more.Set("n", "100000")
 
-	ident := func(s string) string { return s }
-	periods := []historyOpt{}
-	for _, d := range []struct {
-		v     int
-		label string
-	}{{1, "Today"}, {7, "Last 7 days"}, {30, "Last 30 days"}, {90, "Last 90 days"}, {365, "Last year"}} {
-		periods = append(periods, historyOpt{Value: strconv.Itoa(d.v), Label: d.label, Selected: d.v == days})
-	}
-	decisions := []historyOpt{}
-	for _, d := range []string{decisionDirectPlay, decisionDirectStream, decisionTranscode} {
-		label := strings.ToUpper(d[:1]) + d[1:]
-		if d == decisionTranscode {
-			label = "Video transcode"
-		}
-		decisions = append(decisions, historyOpt{Value: d, Label: label, Selected: d == decision})
-	}
-
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := historyTmpl.Execute(w, historyView{
 		Now: now, Days: dayList,
-		Users: options(users, user, ident), Players: options(players, player, ident),
-		Types: options(types, typ, typeLabel), Decisions: decisions, Periods: periods,
-		Query: q, Filtered: user != "" || player != "" || typ != "" || decision != "" || days > 0 || q != "",
-		Count: len(filtered), Total: total, Played: fmtHours(playedTotal), UserTotals: totals,
-		Truncated: truncated, MoreURL: template.URL("?" + more.Encode()),
+		Users: usersNav, Types: typesNav, Streams: streamsNav, Periods: periodsNav,
+		Players: playerOpts, Player: player, Keep: keep("player"), KeepNoQ: keep("q"),
+		Query: q, Active: active,
+		Count: len(filtered), Total: total, Played: fmtHours(playedTotal),
+		Truncated: truncated, MoreURL: template.URL("/history?" + more.Encode()),
 		Disabled: cfg.PlexURL == "" || cfg.PlexToken == "" || !cfg.PlexHistory,
 	}); err != nil {
 		logError("Plex: ERROR rendering history page: %v", err)
 	}
 }
 
-var historyTmpl = template.Must(template.New("history").Parse(`<!doctype html>
+// ── /history/poster — Plex artwork, proxied so the token stays server-side ───
+
+const historyPosterMax = 2000 // cached images; ~6 KB each at this size
+
+var (
+	historyPosterMu    sync.Mutex
+	historyPosterCache = map[string]posterEntry{} // ratingKey → image; empty body = Plex had none
+)
+
+// fetchPlexPoster finds the item's poster (the show's, for an episode) and
+// has Plex scale it down.
+func fetchPlexPoster(key string) (posterEntry, error) {
+	resp, err := plexRequest("GET", "/library/metadata/"+key)
+	if err != nil {
+		return posterEntry{}, err
+	}
+	var meta struct {
+		MediaContainer struct {
+			Metadata []struct {
+				Type             string `json:"type"`
+				Thumb            string `json:"thumb"`
+				ParentThumb      string `json:"parentThumb"`
+				GrandparentThumb string `json:"grandparentThumb"`
+			} `json:"Metadata"`
+		} `json:"MediaContainer"`
+	}
+	err = json.NewDecoder(resp.Body).Decode(&meta)
+	resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound || (err == nil && len(meta.MediaContainer.Metadata) == 0) {
+		return posterEntry{at: time.Now()}, nil // gone from the library
+	}
+	if err != nil || resp.StatusCode != http.StatusOK {
+		return posterEntry{}, fmt.Errorf("metadata: status %d", resp.StatusCode)
+	}
+	m := meta.MediaContainer.Metadata[0]
+	thumb := m.Thumb
+	switch {
+	case m.Type == "episode" && m.GrandparentThumb != "":
+		thumb = m.GrandparentThumb
+	case m.Type == "track" && m.ParentThumb != "":
+		thumb = m.ParentThumb
+	}
+	if thumb == "" {
+		return posterEntry{at: time.Now()}, nil
+	}
+	img, err := plexRequest("GET", "/photo/:/transcode?width=96&height=144&minSize=1&upscale=1&url="+url.QueryEscape(thumb))
+	if err != nil {
+		return posterEntry{}, err
+	}
+	defer img.Body.Close()
+	if img.StatusCode != http.StatusOK {
+		return posterEntry{}, fmt.Errorf("transcode: status %d", img.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(img.Body, 2<<20))
+	if err != nil {
+		return posterEntry{}, err
+	}
+	ct := img.Header.Get("Content-Type")
+	if ct == "" {
+		ct = "image/jpeg"
+	}
+	return posterEntry{body: body, ct: ct, at: time.Now()}, nil
+}
+
+func handleHistoryPoster(w http.ResponseWriter, r *http.Request) {
+	key := r.URL.Query().Get("key")
+	if !isAllDigits(key) || cfg.PlexURL == "" || cfg.PlexToken == "" {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	historyPosterMu.Lock()
+	e, ok := historyPosterCache[key]
+	historyPosterMu.Unlock()
+	if !ok || time.Since(e.at) > 24*time.Hour {
+		fresh, err := fetchPlexPoster(key)
+		if err == nil {
+			e, ok = fresh, true
+			historyPosterMu.Lock()
+			if len(historyPosterCache) >= historyPosterMax {
+				historyPosterCache = map[string]posterEntry{}
+			}
+			historyPosterCache[key] = e
+			historyPosterMu.Unlock()
+		}
+	}
+	if ok && len(e.body) > 0 {
+		w.Header().Set("Content-Type", e.ct)
+		w.Header().Set("Cache-Control", "public, max-age=604800")
+		w.Write(e.body)
+		return
+	}
+	w.Header().Set("Content-Type", "image/svg+xml")
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	w.Write([]byte(posterPlaceholder))
+}
+
+var historyTmpl = template.Must(template.New("history").Funcs(template.FuncMap{"join": strings.Join}).Parse(`<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -727,24 +893,21 @@ var historyTmpl = template.Must(template.New("history").Parse(`<!doctype html>
 body {
   margin: 0; padding: 0 1.25rem calc(4rem + env(safe-area-inset-bottom));
   background: var(--bg); color: var(--text);
-  font: 15px/1.55 ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font: 15px/1.5 ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
-main { max-width: 1200px; margin: 0 auto; }
+a { color: inherit; }
 .topbar {
-  margin: 0 -1.25rem 1.25rem; padding: 1.1rem 0 .9rem;
+  margin: 0 -1.25rem 1.5rem; padding: 1.1rem 0 .9rem;
   background: rgba(20, 22, 28, .6);
   backdrop-filter: blur(18px) saturate(140%);
   -webkit-backdrop-filter: blur(18px) saturate(140%);
   border-bottom: 1px solid var(--line-soft);
 }
-.bar {
-  display: flex; align-items: center; gap: .85rem; flex-wrap: wrap;
-  max-width: calc(1200px + 2.5rem); margin: 0 auto; padding: 0 1.25rem;
-}
-.titles { display: flex; flex-direction: column; gap: .12rem; margin-right: auto; position: relative; }
+.bar { display: flex; align-items: center; max-width: calc(1200px + 2.5rem); margin: 0 auto; padding: 0 1.25rem; }
+.titles { display: flex; flex-direction: column; gap: .12rem; position: relative; }
 h1 { margin: 0; font-size: 1.05rem; font-weight: 650; letter-spacing: -.01em; }
-h1 a { color: inherit; text-decoration: none; }
+h1 a { text-decoration: none; }
 h1 a:hover { color: var(--text-dim); }
 .subs { display: flex; gap: .8rem; }
 /* Phone only: the whole title block steps to the next page, rotating
@@ -755,76 +918,134 @@ h1 a:hover { color: var(--text-dim); }
   color: var(--text-faint); text-decoration: none; transition: color .12s ease;
 }
 .sub:hover { color: var(--arr); }
-form.filters { display: flex; gap: .4rem; flex-wrap: wrap; align-items: center; }
-input[type=search], select {
-  background: var(--surface); border: 1px solid var(--line-soft); border-radius: 9px;
-  color: var(--text); padding: .35rem .6rem; font-size: .85rem; max-width: 14rem;
+
+.layout { display: grid; grid-template-columns: 14.5rem minmax(0, 1fr); gap: 2.25rem; max-width: 1200px; margin: 0 auto; align-items: start; }
+
+/* ── sidebar ── */
+.side { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow-y: auto; scrollbar-width: none; }
+.side::-webkit-scrollbar { display: none; }
+.filters > summary { display: none; }
+.stat { display: flex; gap: 1.25rem; padding: 0 .1rem 1rem; }
+.stat div { display: flex; flex-direction: column; }
+.stat b { font-size: 1.35rem; font-weight: 650; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.stat span { font-size: .72rem; color: var(--text-faint); text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+.search input {
+  width: 100%; background: var(--surface); border: 1px solid var(--line-soft); border-radius: 9px;
+  color: var(--text); padding: .45rem .7rem; font-size: .85rem;
 }
-select.on { border-color: var(--plex); color: var(--plex); }
-input[type=search] { min-width: 11rem; }
-input[type=search]:focus, select:focus { outline: none; border-color: var(--arr); }
-button, a.clear {
-  background: var(--surface); border: 1px solid var(--line-soft); border-radius: 9px;
-  color: var(--text-dim); padding: .35rem .7rem; font-size: .85rem; cursor: pointer; text-decoration: none;
+.search input:focus { outline: none; border-color: var(--arr); }
+.side h3 {
+  margin: 1.35rem 0 .4rem; padding: 0 .1rem;
+  font-size: .68rem; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--text-faint);
 }
-button:hover, a.clear:hover { color: var(--arr); border-color: var(--arr); }
-.summary { display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; align-items: baseline; margin: .2rem 0 0; color: var(--text-dim); font-size: .9rem; }
-.summary b { color: var(--text); font-weight: 650; }
-.totals { display: flex; flex-wrap: wrap; gap: .4rem; margin: .7rem 0 0; }
-.totals a {
-  background: var(--surface); border: 1px solid var(--line-soft); border-radius: 999px;
-  padding: .15rem .65rem; font-size: .8rem; color: var(--text-dim); text-decoration: none;
+.opts { display: flex; flex-direction: column; gap: 1px; }
+.opts a {
+  display: flex; justify-content: space-between; gap: .5rem; align-items: baseline;
+  padding: .3rem .6rem; border-radius: 7px; text-decoration: none; font-size: .87rem; color: var(--text-dim);
 }
-.totals a:hover { border-color: var(--plex); color: var(--text); }
-.totals a span { color: var(--text-faint); margin-left: .35rem; }
+.opts a small { color: var(--text-faint); font-size: .75rem; font-variant-numeric: tabular-nums; }
+.opts a:hover { background: var(--surface); color: var(--text); }
+.opts a.on { background: var(--surface-2); color: var(--text); font-weight: 550; }
+.opts a.on small { color: var(--plex); }
+.chips { display: flex; flex-wrap: wrap; gap: .3rem; }
+.chips a {
+  padding: .2rem .6rem; border-radius: 999px; border: 1px solid var(--line-soft);
+  text-decoration: none; font-size: .8rem; color: var(--text-dim);
+}
+.chips a:hover { color: var(--text); border-color: var(--text-faint); }
+.chips a.on { background: var(--surface-2); border-color: var(--surface-2); color: var(--text); }
+.side select {
+  width: 100%; background: var(--surface); border: 1px solid var(--line-soft); border-radius: 9px;
+  color: var(--text-dim); padding: .4rem .55rem; font-size: .85rem;
+}
+.side select.on { color: var(--text); border-color: var(--text-faint); }
+.clear { display: inline-block; margin-top: 1.25rem; font-size: .8rem; color: var(--text-faint); }
+.clear:hover { color: var(--arr); }
+
+/* ── list ── */
 h2 {
-  display: flex; justify-content: space-between;
-  font-size: .75rem; font-weight: 650; letter-spacing: .06em; text-transform: uppercase;
-  color: var(--text-faint); margin: 1.6rem 0 .5rem;
+  display: flex; justify-content: space-between; align-items: baseline;
+  font-size: .7rem; font-weight: 650; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--text-faint); margin: 1.75rem 0 .55rem; padding: 0 .25rem;
 }
-h2 span { font-weight: 550; letter-spacing: .02em; text-transform: none; }
+main > h2:first-child { margin-top: .35rem; }
+h2 span { font-weight: 550; letter-spacing: .02em; text-transform: none; font-variant-numeric: tabular-nums; }
 h2.now { color: var(--plex); }
-.list { background: var(--surface); border: 1px solid var(--line-soft); border-radius: 12px; overflow: hidden; }
+.list { background: var(--surface); border: 1px solid var(--line-soft); border-radius: 12px; }
 .row {
-  display: grid; grid-template-columns: 6.5rem 1fr auto; gap: .2rem 1rem; align-items: baseline;
-  padding: .6rem 1rem; border-top: 1px solid var(--line-soft);
+  display: grid; grid-template-columns: 2.4rem minmax(0, 1fr) 3.4rem 8rem; gap: 0 1rem; align-items: center;
+  padding: .6rem .9rem; border-top: 1px solid var(--line-soft);
 }
 .row:first-child { border-top: 0; }
-.time { color: var(--text-faint); font-variant-numeric: tabular-nums; font-size: .85rem; }
+.poster { width: 2.4rem; height: 3.6rem; border-radius: 5px; object-fit: cover; background: var(--surface-2); display: block; }
 .what { min-width: 0; }
+.l1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .media { font-weight: 600; }
 .title { color: var(--text-dim); }
-.detail { color: var(--text-faint); font-size: .82rem; }
-.detail .user { color: var(--text-dim); }
-.stats { text-align: right; font-variant-numeric: tabular-nums; font-size: .85rem; color: var(--text-dim); white-space: nowrap; }
-.pct { display: block; position: relative; width: 8rem; height: 4px; margin: .4rem 0 0 auto; background: var(--surface-2); border-radius: 2px; }
-.pct span { position: absolute; top: 0; height: 100%; background: var(--plex); border-radius: 2px; min-width: 2px; }
-.pct span.n2, .sess .n2 { --c: var(--s2); }
-.pct span.n1, .sess .n1 { --c: var(--s1); }
-.pct span.n3, .sess .n3 { --c: var(--s3); }
-.pct span.n4, .sess .n4 { --c: var(--s4); }
-.pct span[class^=n] { background: var(--c); }
-.sess { display: flex; flex-wrap: wrap; gap: .1rem .9rem; margin-top: .15rem; font-size: .76rem; color: var(--text-faint); font-variant-numeric: tabular-nums; }
-.sess span::before { content: ""; display: inline-block; width: .5rem; height: .5rem; border-radius: 2px; margin-right: .35rem; background: var(--c); vertical-align: 0; }
-.tag { font-size: .7rem; font-weight: 650; padding: .05rem .4rem; border-radius: 5px; margin-left: .35rem; vertical-align: 1px; border: 1px solid currentColor; white-space: nowrap; }
-.tc { font-size: .72rem; color: rgba(255, 107, 107, .7); margin-left: .45rem; white-space: nowrap; }
-.tag.st { color: var(--plex); }
-.meta { color: var(--text-faint); font-size: .8rem; margin: .8rem 0 0; text-align: right; }
+.title::before { content: "·"; margin: 0 .4rem; color: var(--text-faint); }
+.l2 { margin-top: .2rem; font-size: .8rem; line-height: 1.55; color: var(--text-faint); }
+.l2 .d + .d::before { content: "·"; margin: 0 .4rem; }
+.l2 .user { color: var(--text-dim); }
+.l2 .tm { display: none; }
+.pill { display: inline-block; vertical-align: 1px; margin-left: .5rem; font-size: .68rem; font-weight: 650; line-height: 1; padding: .2rem .45rem; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
+.pill.vtc { color: var(--err); }
+.pill.atc { color: var(--text-faint); border-color: var(--surface-2); font-weight: 550; }
+.pill.st { color: var(--plex); }
+.when { color: var(--text-dim); font-size: .85rem; font-variant-numeric: tabular-nums; text-align: right; line-height: 1.3; }
+.when small { display: block; color: var(--text-faint); font-size: .7rem; white-space: nowrap; }
+
+/* progress + per-session popover */
+.prog { position: relative; outline: none; cursor: default; padding: .3rem 0; }
+.dur { text-align: right; font-size: .85rem; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.track { position: relative; height: 5px; margin-top: .35rem; background: var(--surface-2); border-radius: 3px; }
+.track span { position: absolute; top: 0; height: 100%; border-radius: 3px; min-width: 3px; background: var(--c); }
+.n1 { --c: var(--s1); } .n2 { --c: var(--s2); } .n3 { --c: var(--s3); } .n4 { --c: var(--s4); }
+.pop {
+  display: none; position: absolute; right: -.4rem; top: calc(100% + .35rem); z-index: 10;
+  background: #20242d; border: 1px solid #323846; border-radius: 10px;
+  padding: .55rem .7rem; box-shadow: 0 12px 32px rgba(0, 0, 0, .45);
+  font-size: .78rem; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.prog:hover .pop, .prog:focus .pop { display: grid; grid-template-columns: auto auto auto auto; gap: .3rem .8rem; align-items: center; }
+.pop i { width: .55rem; height: .55rem; border-radius: 2px; background: var(--c); }
+.pop .w { color: var(--text); }
+.pop .r, .pop .s { color: var(--text-faint); text-align: right; }
+.prog:hover .track, .prog:focus .track { box-shadow: 0 0 0 3px rgba(255, 255, 255, .04); }
+
+.meta { color: var(--text-faint); font-size: .8rem; margin: .9rem .25rem 0; text-align: right; }
 .meta a { color: var(--text-dim); }
 .empty {
   color: var(--text-faint); padding: 3rem 1rem; text-align: center;
-  border: 1px dashed var(--line-soft); border-radius: 12px; font-size: .9rem; margin-top: 1rem;
+  border: 1px dashed var(--line-soft); border-radius: 12px; font-size: .9rem;
 }
-@media (max-width: 760px) {
+
+@media (max-width: 900px) {
   html { font-size: 17px; }
   body { font-size: 16px; }
   .sub + .sub { display: none; }
   .swap { display: block; position: absolute; inset: -.4rem -.6rem; -webkit-tap-highlight-color: transparent; }
-  form.filters { width: 100%; }
-  form.filters select, form.filters input[type=search] { flex: 1 1 45%; max-width: none; min-width: 0; }
-  .row { grid-template-columns: 1fr auto; }
-  .pct { width: 5.5rem; }
-  .time { grid-column: 1 / -1; }
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .side { position: static; max-height: none; overflow: visible; }
+  .filters { background: var(--surface); border: 1px solid var(--line-soft); border-radius: 12px; padding: 0 .9rem; margin-bottom: .5rem; }
+  .filters > summary {
+    display: flex; justify-content: space-between; gap: 1rem; padding: .7rem 0; cursor: pointer; list-style: none;
+    font-size: .9rem; color: var(--text-dim);
+  }
+  .filters > summary::-webkit-details-marker { display: none; }
+  .filters > summary b { color: var(--text); font-weight: 600; }
+  .filters > summary em { font-style: normal; color: var(--plex); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .filters[open] { padding-bottom: 1rem; }
+  .filters[open] > summary { border-bottom: 1px solid var(--line-soft); margin-bottom: 1rem; }
+  .row { grid-template-columns: 2.6rem minmax(0, 1fr); gap: 0 .8rem; align-items: start; padding: .7rem .8rem; }
+  .poster { width: 2.6rem; height: 3.9rem; grid-row: span 2; }
+  .when { display: none; }
+  .l1 { white-space: normal; line-height: 1.35; }
+  .l2 .tm { display: inline; color: var(--text-dim); }
+  .l2 .tm::after { content: "·"; margin: 0 .4rem; color: var(--text-faint); }
+  .prog { grid-column: 2; display: flex; align-items: center; gap: .7rem; padding: .45rem 0 0; }
+  .dur { order: 2; font-size: .8rem; min-width: 3.4rem; }
+  .track { flex: 1; margin: 0; }
+  .pop { left: 0; right: auto; }
 }
 </style>
 </head>
@@ -835,57 +1056,66 @@ h2.now { color: var(--plex); }
 <div class="subs"><a class="sub" href="/logs">Logs</a><a class="sub" href="/calendar">Calendar</a></div>
 <a class="swap" href="/logs" aria-hidden="true" tabindex="-1"></a>
 </div>
-<form class="filters" method="get" action="/history">
-<select name="user" onchange="this.form.submit()"{{if .Users}}{{range .Users}}{{if .Selected}} class="on"{{end}}{{end}}{{end}}>
-<option value="">All users</option>
-{{range .Users}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
-</select>
-<select name="type" onchange="this.form.submit()"{{range .Types}}{{if .Selected}} class="on"{{end}}{{end}}>
-<option value="">All media</option>
-{{range .Types}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
-</select>
-<select name="player" onchange="this.form.submit()"{{range .Players}}{{if .Selected}} class="on"{{end}}{{end}}>
+</div></div>
+{{define "row"}}<div class="row">
+{{if .Poster}}<img class="poster" src="{{.Poster}}" loading="lazy" alt="">{{else}}<div class="poster"></div>{{end}}
+<div class="what">
+<div class="l1"><span class="media">{{.Media}}</span>{{if .Title}}<span class="title">{{.Title}}</span>{{end}}</div>
+<div class="l2"><span class="tm">{{.Time}}</span><span class="d user">{{.User}}</span><span class="d">{{.Player}}</span>{{if .Quality}}<span class="d">{{.Quality}}</span>{{end}}{{if .Where}}<span class="d">{{.Where}}</span>{{end}}{{if .VideoTC}}<span class="pill vtc">video transcode</span>{{else if .AudioTC}}<span class="pill atc">audio transcode</span>{{end}}{{if and .State (ne .State "playing")}}<span class="pill st">{{.State}}</span>{{end}}</div>
+</div>
+<div class="when">{{.Time}}{{if gt (len .Sessions) 1}}<small>{{len .Sessions}} sessions</small>{{end}}</div>
+<div class="prog" tabindex="0">
+<div class="dur">{{.Played}}</div>
+<div class="track">{{range .Segments}}<span class="n{{.N}}" style="left: {{.Left}}%; width: {{.Width}}%"></span>{{end}}</div>
+<div class="pop">{{range .Sessions}}<i class="n{{.N}}"></i><span class="w">{{.When}}</span><span class="r">{{.Range}}</span><span class="s">{{.Spent}}</span>{{end}}</div>
+</div>
+</div>{{end}}
+<div class="layout">
+<aside class="side">
+<details class="filters" open>
+<summary><b>Filters</b>{{if .Active}}<em>{{join .Active " · "}}</em>{{end}}</summary>
+<div class="stat"><div><b>{{.Total}}</b><span>plays</span></div><div><b>{{.Played}}</b><span>watched</span></div></div>
+<form class="search" method="get" action="/history">
+{{range .KeepNoQ}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
+<input type="search" name="q" value="{{.Query}}" placeholder="Search title, library, IP…" autocomplete="off">
+</form>
+<h3>Users</h3>
+<nav class="opts">{{range .Users}}<a{{if .On}} class="on"{{end}} href="{{.URL}}"><span>{{.Label}}</span><small>{{.Note}}</small></a>{{end}}</nav>
+<h3>Media</h3>
+<nav class="chips">{{range .Types}}<a{{if .On}} class="on"{{end}} href="{{.URL}}">{{.Label}}</a>{{end}}</nav>
+<h3>Period</h3>
+<nav class="chips">{{range .Periods}}<a{{if .On}} class="on"{{end}} href="{{.URL}}">{{.Label}}</a>{{end}}</nav>
+<h3>Stream</h3>
+<nav class="opts">{{range .Streams}}<a{{if .On}} class="on"{{end}} href="{{.URL}}"><span>{{.Label}}</span></a>{{end}}</nav>
+<h3>Player</h3>
+<form method="get" action="/history">
+{{range .Keep}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
+<select name="player" onchange="this.form.submit()"{{if .Player}} class="on"{{end}}>
 <option value="">All players</option>
 {{range .Players}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
 </select>
-<select name="decision" onchange="this.form.submit()"{{range .Decisions}}{{if .Selected}} class="on"{{end}}{{end}}>
-<option value="">Any stream</option>
-{{range .Decisions}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
-</select>
-<select name="days" onchange="this.form.submit()"{{range .Periods}}{{if .Selected}} class="on"{{end}}{{end}}>
-<option value="">All time</option>
-{{range .Periods}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
-</select>
-<input type="search" name="q" value="{{.Query}}" placeholder="title, library, IP…" autocomplete="off">
-<button type="submit">Filter</button>
-{{if .Filtered}}<a class="clear" href="/history">Clear</a>{{end}}
 </form>
-</div></div>
+{{if .Active}}<a class="clear" href="/history">Clear all filters</a>{{end}}
+</details>
+</aside>
 <main id="content">
-{{define "row"}}<div class="row">
-<div class="time">{{.Time}}</div>
-<div class="what">
-<div><span class="media">{{.Media}}</span>{{if .Title}} <span class="title">· {{.Title}}</span>{{end}}{{if and .State (ne .State "playing")}}<span class="tag st">{{.State}}</span>{{end}}</div>
-<div class="detail"><span class="user">{{.User}}</span> · {{.Player}}{{if .Quality}} · {{.Quality}}{{end}}{{if .Where}} · {{.Where}}{{end}}{{if .Transcode}}<span class="tc">video transcode</span>{{end}}</div>
-{{if .Sessions}}<div class="sess">{{range .Sessions}}<span class="n{{.N}}">{{.Label}}</span>{{end}}</div>{{end}}
-</div>
-<div class="stats">{{.Played}}<span class="pct">{{range .Segments}}<span{{if .N}} class="n{{.N}}"{{end}} style="left: {{.Left}}%; width: {{.Width}}%" title="{{.Title}}"></span>{{end}}</span></div>
-</div>{{end}}
 {{if .Disabled}}
 <div class="empty">History is off — set PLEX_URL and PLEX_TOKEN (and leave PLEX_HISTORY on).</div>
 {{else}}
-{{if .Total}}<div class="summary"><span><b>{{.Total}}</b> play{{if ne .Total 1}}s{{end}}</span><span><b>{{.Played}}</b> watched</span></div>{{end}}
-{{if .UserTotals}}<div class="totals">{{range .UserTotals}}<a href="{{.URL}}">{{.User}}<span>{{.Played}} · {{.Plays}}</span></a>{{end}}</div>{{end}}
 {{if .Now}}<h2 class="now">Now playing</h2><div class="list">{{range .Now}}{{template "row" .}}{{end}}</div>{{end}}
 {{range .Days}}<h2>{{.Label}}<span>{{.Played}}</span></h2><div class="list">{{range .Rows}}{{template "row" .}}{{end}}</div>
-{{else}}{{if not .Now}}<div class="empty">No plays recorded{{if .Filtered}} matching these filters{{end}} yet.</div>{{end}}{{end}}
+{{else}}{{if not .Now}}<div class="empty">No plays recorded{{if .Active}} matching these filters{{end}} yet.</div>{{end}}{{end}}
 {{if .Days}}<div class="meta">{{if .Truncated}}showing latest {{.Count}} of {{.Total}} · <a href="{{.MoreURL}}">show all</a> · {{end}}auto-refreshes every 60s</div>{{end}}
 {{end}}
 </main>
+</div>
 <script>
 (function () {
+  var f = document.querySelector(".filters");
+  if (f && window.matchMedia("(max-width: 900px)").matches) f.open = false;
   setInterval(async function () {
-    if (document.activeElement && document.activeElement.form) return; // don't yank a half-typed filter
+    var a = document.activeElement;
+    if (a && (a.form || a.closest(".prog")) || document.querySelector(".prog:hover")) return;
     try {
       var res = await fetch(window.location.href);
       if (!res.ok) return;
