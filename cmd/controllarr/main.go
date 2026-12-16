@@ -135,7 +135,6 @@ func main() {
 	http.HandleFunc("/history", handleHistory)
 	http.HandleFunc("/history/poster", handleHistoryPoster)
 	http.HandleFunc("/history/rows", handleHistoryRows)
-	http.HandleFunc("/history/import-tautulli", handleTautulliImport)
 	http.HandleFunc("/", handleCalendar)
 
 	logInfo("Listening on port %s", triggerPort)

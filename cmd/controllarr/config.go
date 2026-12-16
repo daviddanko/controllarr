@@ -36,10 +36,6 @@ type Config struct {
 	PlexTranscodeNotify bool
 	PlexHistory         bool
 
-	// Tautulli — one-off history import (optional)
-	TautulliURL    string
-	TautulliAPIKey string
-
 	NtfyURL string
 
 	// Sonarr / Radarr — calendar page
@@ -128,8 +124,6 @@ func loadConfig() Config {
 	c.NtfyURL = strings.TrimRight(os.Getenv("NTFY_URL"), "/")
 	c.PlexTranscodeNotify = !strings.EqualFold(os.Getenv("PLEX_TRANSCODE_NOTIFY"), "false")
 	c.PlexHistory = !strings.EqualFold(os.Getenv("PLEX_HISTORY"), "false")
-	c.TautulliURL = strings.TrimRight(os.Getenv("TAUTULLI_URL"), "/")
-	c.TautulliAPIKey = os.Getenv("TAUTULLI_API_KEY")
 
 	// qBittorrent config — optional
 	c.QbitURL = strings.TrimRight(os.Getenv("QBIT_URL"), "/")

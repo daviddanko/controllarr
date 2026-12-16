@@ -102,10 +102,11 @@ func sessionQuality(s PlexSession) string {
 }
 
 type activePlay struct {
-	rec      playRecord
-	lastPoll time.Time
-	missed   int
-	state    string
+	rec        playRecord
+	sessionKey string // for the Stop button
+	lastPoll   time.Time
+	missed     int
+	state      string
 }
 
 var (
@@ -150,7 +151,7 @@ func trackHistory(sessions []PlexSession, now time.Time) {
 			}
 			ap.rec.PlayedSec += int64(gap.Seconds())
 		}
-		ap.lastPoll, ap.missed, ap.state = now, 0, s.Player.State
+		ap.lastPoll, ap.missed, ap.state, ap.sessionKey = now, 0, s.Player.State, s.SessionKey
 		ap.rec.Stop = now
 		if s.Duration > 0 {
 			if p := int(s.ViewOffset * 100 / s.Duration); p > ap.rec.Progress {
@@ -401,7 +402,8 @@ type sessionNote struct {
 type historyRow struct {
 	Time, User, Media, Title, Player, Quality, Played, State, Where string
 	Device, Res, IP                                                 string
-	Remote, DirectStream                                            bool
+	Remote, DirectStream, Finished, Abandoned                       bool
+	ItemURL, StopKey, Progress                                      string
 	Poster                                                          string
 	VideoTC, AudioTC                                                bool
 	Segments                                                        []segment
@@ -449,6 +451,8 @@ type historyView struct {
 	MoreURL   template.URL
 	More      int
 	Rows      []navItem
+	Focus     string // the show or film the list is narrowed to
+	FocusURL  template.URL
 	Disabled  bool
 }
 
@@ -493,6 +497,11 @@ func toRow(p *play, state string) historyRow {
 		DirectStream: p.decision() == decisionDirectStream && !p.audioTranscode(),
 	}
 	row.Poster = posterURL(last)
+	row.ItemURL = itemURL(last)
+	prog := p.progress()
+	row.Progress = fmt.Sprintf("%d%%", prog)
+	row.Finished = prog >= playFinishedPct
+	row.Abandoned = !live && !row.Finished && time.Since(last.Stop) > playResumeWithin
 	row.Device = shortDevice(last.Player)
 	row.Res, _, _ = strings.Cut(quality, " ")
 	row.Remote, row.IP = last.Location == "wan", last.IP
@@ -538,6 +547,19 @@ func shortDevice(player string) string {
 		return product
 	}
 	return strings.TrimSuffix(name, ".local")
+}
+
+// itemURL lists every play of the row's item: the whole show for an
+// episode, the film for anything else.
+func itemURL(r playRecord) string {
+	if r.Type == "episode" {
+		show := r.Show
+		if show == "" {
+			show, _, _ = strings.Cut(r.Media, " · ")
+		}
+		return "/history?" + url.Values{"show": {show}}.Encode()
+	}
+	return "/history?" + url.Values{"item": {r.Media}}.Encode()
 }
 
 func dayLabel(t time.Time) string {
@@ -595,6 +617,8 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 	}
 
 	user := strings.TrimSpace(qs.Get("user"))
+	show := strings.TrimSpace(qs.Get("show"))
+	item := strings.TrimSpace(qs.Get("item"))
 	player := strings.TrimSpace(qs.Get("player"))
 	typ := strings.TrimSpace(qs.Get("type"))
 	stream := strings.TrimSpace(qs.Get("decision"))
@@ -611,7 +635,9 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 	matchExceptUser := func(p *play) bool {
 		last := p.last()
 		switch {
-		case typ != "" && last.Type != typ,
+		case show != "" && !strings.EqualFold(last.Show, show) && !strings.HasPrefix(strings.ToLower(last.Media), strings.ToLower(show)+" · "),
+			item != "" && !strings.EqualFold(last.Media, item),
+			typ != "" && last.Type != typ,
 			!since.IsZero() && last.Start.Before(since),
 			stream == streamAudioTC && (!p.audioTranscode() || p.decision() == decisionTranscode),
 			stream != "" && stream != streamAudioTC && p.decision() != stream:
@@ -683,7 +709,9 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 			if state == "" {
 				state = "playing"
 			}
-			now = append(now, toRow(p, state))
+			row := toRow(p, state)
+			row.StopKey = ap.sessionKey
+			now = append(now, row)
 		}
 	}
 	historyMu.Unlock()
@@ -731,7 +759,7 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 	}
 	keep := func(skip string) []hiddenField {
 		var f []hiddenField
-		for _, k := range []string{"user", "type", "decision", "days", "player", "q"} {
+		for _, k := range []string{"user", "show", "item", "type", "decision", "days", "player", "q"} {
 			if k != skip && qs.Get(k) != "" {
 				f = append(f, hiddenField{k, qs.Get(k)})
 			}
@@ -793,6 +821,13 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 	})
 
 	var active []string
+	focus, focusClear := show, link("show", "")
+	if item != "" {
+		focus, focusClear = item, link("item", "")
+	}
+	if focus != "" {
+		active = append(active, focus)
+	}
 	for _, nav := range [][]navItem{usersNav[1:], typesNav[1:], streamsNav[1:], periodsNav[1:]} {
 		for _, n := range nav {
 			if n.On {
@@ -848,7 +883,7 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 		Players: playerOpts, Player: player, Keep: keep("player"), KeepNoQ: keep("q"),
 		Query: q, Active: active,
 		Count: len(filtered), Total: total, Played: fmtHours(playedTotal),
-		Truncated: truncated, MoreURL: template.URL("/history?" + more.Encode()), More: moreN, Rows: rowsNav,
+		Truncated: truncated, MoreURL: template.URL("/history?" + more.Encode()), More: moreN, Rows: rowsNav, Focus: focus, FocusURL: focusClear,
 		Disabled: cfg.PlexURL == "" || cfg.PlexToken == "" || !cfg.PlexHistory,
 	}); err != nil {
 		logError("Plex: ERROR rendering history page: %v", err)
@@ -980,7 +1015,24 @@ h2.now { color: var(--plex); }
 .poster { width: 2.4rem; height: 3.6rem; border-radius: 5px; object-fit: cover; background: var(--surface-2); display: block; }
 .what { min-width: 0; }
 .l1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.media { font-weight: 600; }
+.media { font-weight: 600; text-decoration: none; }
+a.media:hover { color: var(--plex); }
+.row.ab { opacity: .5; }
+.row.ab:hover { opacity: .85; }
+.done { color: var(--s4); margin-right: .4rem; font-size: .8rem; }
+.stop {
+  margin-left: .5rem; vertical-align: 1px; font: inherit; font-size: .68rem; font-weight: 650; line-height: 1;
+  padding: .22rem .55rem; border-radius: 999px; cursor: pointer;
+  background: transparent; color: var(--err); border: 1px solid rgba(255, 107, 107, .5);
+}
+.stop:hover { background: rgba(255, 107, 107, .12); }
+.stop:disabled { opacity: .6; cursor: default; }
+.focus {
+  display: flex; justify-content: space-between; align-items: center; gap: .5rem;
+  margin: 0 0 1rem; padding: .45rem .5rem .45rem .7rem; border-radius: 9px;
+  background: rgba(255, 209, 102, .1); border: 1px solid rgba(255, 209, 102, .45); color: var(--plex); font-weight: 600; font-size: .88rem;
+}
+.focus a { text-decoration: none; font-size: 1.1rem; line-height: 1; padding: 0 .3rem; color: var(--plex); }
 .title { color: var(--text-dim); }
 .title::before { content: "·"; margin: 0 .4rem; color: var(--text-faint); }
 .l2 { margin-top: .2rem; font-size: .8rem; line-height: 1.55; color: var(--text-faint); }
@@ -1071,15 +1123,15 @@ h2.now { color: var(--plex); }
 <a class="swap" href="/logs" aria-hidden="true" tabindex="-1"></a>
 </div>
 </div></div>
-{{define "row"}}<div class="row">
+{{define "row"}}<div class="row{{if .Abandoned}} ab{{end}}"{{if .Abandoned}} title="Not finished: stopped at {{.Progress}}"{{end}}>
 {{if .Poster}}<img class="poster" src="{{.Poster}}" loading="lazy" alt="">{{else}}<div class="poster"></div>{{end}}
 <div class="what">
-<div class="l1"><span class="media">{{.Media}}</span>{{if .Title}}<span class="title">{{.Title}}</span>{{end}}</div>
-<div class="l2"><span class="tm">{{.Time}}</span><span class="d user">{{.User}}</span><span class="d" title="{{.Player}}">{{.Device}}</span>{{if .Res}}<span class="tag" title="{{.Quality}}">{{.Res}}</span>{{end}}{{if .Remote}}<span class="tag" title="{{if .IP}}{{.IP}}{{else}}remote{{end}}">remote</span>{{end}}{{if .VideoTC}}<span class="pill vtc tip" tabindex="0" data-tip="{{tip "video"}}">video transcode</span>{{else if .AudioTC}}<span class="pill atc tip" tabindex="0" data-tip="{{tip "audio"}}">audio transcode</span>{{else if .DirectStream}}<span class="pill ds tip" tabindex="0" data-tip="{{tip "direct"}}">direct stream</span>{{end}}{{if and .State (ne .State "playing")}}<span class="pill st">{{.State}}</span>{{end}}</div>
+<div class="l1"><a class="media" href="{{.ItemURL}}">{{.Media}}</a>{{if .Title}}<span class="title">{{.Title}}</span>{{end}}</div>
+<div class="l2"><span class="tm">{{.Time}}</span><span class="d user">{{.User}}</span><span class="d" title="{{.Player}}">{{.Device}}</span>{{if .Res}}<span class="tag" title="{{.Quality}}">{{.Res}}</span>{{end}}{{if .Remote}}<span class="tag" title="{{if .IP}}{{.IP}}{{else}}remote{{end}}">remote</span>{{end}}{{if .VideoTC}}<span class="pill vtc tip" tabindex="0" data-tip="{{tip "video"}}">video transcode</span>{{else if .AudioTC}}<span class="pill atc tip" tabindex="0" data-tip="{{tip "audio"}}">audio transcode</span>{{else if .DirectStream}}<span class="pill ds tip" tabindex="0" data-tip="{{tip "direct"}}">direct stream</span>{{end}}{{if and .State (ne .State "playing")}}<span class="pill st">{{.State}}</span>{{end}}{{if .StopKey}}<button class="stop" data-session="{{.StopKey}}" data-what="{{.Media}} for {{.User}}">Stop</button>{{end}}</div>
 </div>
 <div class="when">{{.Time}}{{if gt (len .Sessions) 1}}<small>{{len .Sessions}} sessions</small>{{end}}</div>
 <div class="prog" tabindex="0">
-<div class="dur">{{.Played}}</div>
+<div class="dur">{{if .Finished}}<span class="done" title="Finished">✓</span>{{end}}{{.Played}}</div>
 <div class="track">{{range .Segments}}<span class="n{{.N}}" style="left: {{.Left}}%; width: {{.Width}}%"></span>{{end}}</div>
 <div class="pop">{{range .Sessions}}<i class="n{{.N}}"></i><span class="w">{{.When}}</span><span class="r">{{.Range}}</span><span class="s">{{.Spent}}</span>{{end}}</div>
 </div>
@@ -1088,6 +1140,7 @@ h2.now { color: var(--plex); }
 <aside class="side">
 <details class="filters" open>
 <summary><b>Filters</b>{{if .Active}}<em>{{join .Active " · "}}</em>{{end}}</summary>
+{{if .Focus}}<div class="focus"><span>{{.Focus}}</span><a href="{{.FocusURL}}" title="Show everything">×</a></div>{{end}}
 <div class="stat"><div><b>{{.Total}}</b><span>plays</span></div><div><b>{{.Played}}</b><span>watched</span></div></div>
 <form class="search" method="get" action="/history">
 {{range .KeepNoQ}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
@@ -1140,6 +1193,16 @@ h2.now { color: var(--plex); }
       var next = doc.getElementById("content");
       if (next) { document.getElementById("content").replaceWith(next); history.replaceState(null, "", a.href); }
     } catch (err) { window.location = a.href; }
+  });
+  document.addEventListener("click", async function (e) {
+    var b = e.target.closest("button.stop");
+    if (!b || !confirm("Stop " + b.dataset.what + "?")) return;
+    b.disabled = true; b.textContent = "Stopping…";
+    try {
+      var res = await fetch("/plex/stop?session=" + encodeURIComponent(b.dataset.session), { method: "POST" });
+      b.textContent = res.ok ? "Stopped" : "Failed";
+      if (!res.ok) { b.title = await res.text(); b.disabled = false; }
+    } catch (err) { b.textContent = "Failed"; b.disabled = false; }
   });
   var f = document.querySelector(".filters");
   if (f && window.matchMedia("(max-width: 900px)").matches) f.open = false;
