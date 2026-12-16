@@ -594,9 +594,13 @@ func toRow(p *play, state string) historyRow {
 	}
 	row.Poster = posterURL(last)
 	row.ItemURL = itemURL(last)
-	prog := p.progress()
+	reached := p.progress()
+	row.Finished = reached >= playFinishedPct
+	prog := reached
+	if row.Finished {
+		prog = 100 // past 90% is the credits: count it as the whole thing
+	}
 	row.Progress = fmt.Sprintf("%d%%", prog)
-	row.Finished = prog >= playFinishedPct
 	row.Abandoned = !live && !row.Finished && time.Since(last.Stop) > playResumeWithin
 	row.Device = shortDevice(last.Player)
 	row.Res = resLabel(quality)
@@ -615,6 +619,9 @@ func toRow(p *play, state string) historyRow {
 		from, to := s.From, s.Progress
 		if to < from {
 			from = to
+		}
+		if row.Finished && to == reached {
+			to = 100
 		}
 		n := 1
 		if multi {
@@ -1268,34 +1275,37 @@ a.media:hover { color: var(--accent); }
 .track { position: relative; height: 5px; margin-top: .35rem; background: var(--surface-2); border-radius: 3px; }
 .track span { position: absolute; top: 0; height: 100%; border-radius: 3px; min-width: 3px; background: var(--c); }
 .n1 { --c: var(--s1); } .n2 { --c: var(--s2); } .n3 { --c: var(--s3); } .n4 { --c: var(--s4); }
-/* Pointing at (or tapping) any part of the bar opens the popup listing every
-   part; that part swells a little and it and its line stay bright while the
-   rest fade. Watched parts are 2px short of their share, leaving a real gap
-   between them rather than an edge drawn over the previous one. A taller
-   invisible hit area makes thin parts easy to catch. */
+/* Pointing anywhere along the bar (or tapping it) picks the part under the
+   pointer, or the nearest one, so there are no blind spots between thin
+   parts; the zone reaches a little above and below. That part swells a
+   little and it and its popup line stay bright while the rest fade. Watched
+   parts are 2px short of their share, leaving a real gap between them. */
+.track::before { content: ""; position: absolute; inset: -9px 0; }
 .track .seg { cursor: default; outline: none; transition: opacity .12s; }
-.track .seg::before { content: ""; position: absolute; inset: -7px 0; }
 .track .seg.rest { background: transparent; }
-.track .seg:hover, .track .seg:focus { top: -1.5px; height: calc(100% + 3px); }
-.track:has(.seg:hover, .seg:focus) .seg:not(:hover):not(:focus) { opacity: .35; }
-.track .seg.rest:hover, .track .seg.rest:focus { background: rgba(255, 255, 255, .12); }
+.track .seg.on { top: -1.5px; height: calc(100% + 3px); }
+.track:has(.seg.on) .seg:not(.on) { opacity: .35; }
+.track .seg.rest.on { background: rgba(255, 255, 255, .12); }
 .pop {
-  display: none; position: absolute; right: -.4rem; top: calc(100% + .45rem); z-index: 10;
-  background: #1d2129; border: 1px solid #2c313c; border-radius: 10px;
-  padding: .55rem .75rem; box-shadow: 0 14px 34px rgba(0, 0, 0, .5);
-  font-size: .76rem; white-space: nowrap; font-variant-numeric: tabular-nums;
-  grid-template-columns: auto auto auto auto auto; gap: .45rem .9rem; align-items: center;
+  display: none; position: absolute; right: -.4rem; top: calc(100% + .5rem); z-index: 10; min-width: 15rem;
+  background: #1d2129; border: 1px solid #2c313c; border-radius: 12px;
+  padding: .7rem .85rem; box-shadow: 0 16px 40px rgba(0, 0, 0, .5);
+  font-size: .78rem; white-space: nowrap; font-variant-numeric: tabular-nums;
+  grid-template-columns: auto 1fr auto; column-gap: .65rem; row-gap: .1rem;
 }
 .nprog .pop { left: 0; right: auto; }
-.prog:has(.seg:hover, .seg:focus) .pop, .nprog:has(.seg:hover, .seg:focus) .pop { display: grid; }
+.prog.open .pop, .nprog.open .pop { display: grid; }
+/* lift the row whose popup is open above the rows after it */
+.row:has(.open), .nrow:has(.open) { position: relative; z-index: 5; }
 .pop .pr { display: contents; }
-.pop .pr > * { opacity: .45; transition: opacity .12s; }
+.pop .pr > * { opacity: .42; transition: opacity .12s; }
 .pop .pr.hl > * { opacity: 1; }
-.pop i { width: .9rem; height: .3rem; border-radius: 2px; background: var(--c); }
-.pop .rest i { background: none; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25); }
-.pop .w { color: var(--text); }
-.pop .r { color: var(--text-dim); text-align: right; }
-.pop .s { color: var(--text-dim); }
+.pop i { grid-column: 1; grid-row: span 2; align-self: start; margin-top: .45em; width: .85rem; height: .3rem; border-radius: 2px; background: var(--c); }
+.pop .rest i { background: none; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .3); }
+.pop .w { grid-column: 2; color: var(--text); font-weight: 550; }
+.pop .r { grid-column: 3; color: var(--text-dim); font-weight: 400; text-align: right; padding-left: 1rem; }
+.pop .sub { grid-column: 2 / 4; color: var(--text-faint); font-size: .72rem; font-weight: 400; margin-bottom: .5rem; }
+.pop .pr:last-child .sub { margin-bottom: 0; }
 
 .meta { color: var(--text-faint); font-size: .8rem; margin: .9rem .25rem 0; text-align: right; }
 .meta a { color: var(--text-dim); }
@@ -1352,8 +1362,8 @@ a.media:hover { color: var(--accent); }
 <div class="when">{{.Time}}{{if gt (len .Sessions) 1}}<small>{{len .Sessions}} sessions</small>{{end}}</div>
 <div class="prog">
 <div class="dur" title="Watched (pauses not counted)">{{.Played}}</div>
-<div class="track">{{range $i, $s := .Segments}}<span class="seg{{if .Rest}} rest{{else}} n{{.N}}{{end}}" data-i="{{$i}}" tabindex="0" style="left: {{.Left}}%; width: {{if .Rest}}{{.Width}}%{{else}}calc({{.Width}}% - 2px){{end}}"></span>{{end}}</div>
-<div class="pop">{{range $i, $s := .Segments}}<div class="pr{{if .Rest}} rest{{else}} n{{.N}}{{end}}" data-i="{{$i}}"><i></i><span class="w">{{.When}}</span><span class="r">{{.Range}}</span><span class="s">{{.Watched}}</span><span class="s">{{.Paused}}</span></div>{{end}}</div>
+<div class="track">{{range $i, $s := .Segments}}<span class="seg{{if .Rest}} rest{{else}} n{{.N}}{{end}}" data-i="{{$i}}" data-l="{{.Left}}" data-w="{{.Width}}" tabindex="0" style="left: {{.Left}}%; width: {{if .Rest}}{{.Width}}%{{else}}calc({{.Width}}% - 2px){{end}}"></span>{{end}}</div>
+<div class="pop">{{range $i, $s := .Segments}}<div class="pr{{if .Rest}} rest{{else}} n{{.N}}{{end}}" data-i="{{$i}}"><i></i><span class="w">{{.When}}</span><span class="r">{{.Range}}</span><span class="sub">{{.Watched}}{{if and .Watched .Paused}} · {{end}}{{.Paused}}</span></div>{{end}}</div>
 </div>
 </div>{{end}}
 {{define "nowrow"}}<div class="nrow">
@@ -1363,8 +1373,8 @@ a.media:hover { color: var(--accent); }
 {{if .StopKey}}<button class="stop nstop" data-session="{{.StopKey}}" data-what="{{.Media}} for {{.User}}" title="Stop this stream"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor"/></svg>Stop</button>{{end}}
 <div class="pslot">{{if and .State (ne .State "playing")}}<span class="pst"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="3.5" width="2.6" height="9" rx="1" fill="currentColor"/><rect x="9.4" y="3.5" width="2.6" height="9" rx="1" fill="currentColor"/></svg>{{.State}}{{if .StateFor}}<em>· {{.StateFor}}</em>{{end}}</span>{{end}}</div>
 <div class="nprog">
-<div class="track"><i class="pos" style="width: {{.Progress}}"></i>{{range $i, $s := .Segments}}<span class="seg{{if .Rest}} rest{{else}} n{{.N}}{{end}}" data-i="{{$i}}" tabindex="0" style="left: {{.Left}}%; width: {{if .Rest}}{{.Width}}%{{else}}calc({{.Width}}% - 2px){{end}}"></span>{{end}}</div>
-<div class="pop">{{range $i, $s := .Segments}}<div class="pr{{if .Rest}} rest{{else}} n{{.N}}{{end}}" data-i="{{$i}}"><i></i><span class="w">{{.When}}</span><span class="r">{{.Range}}</span><span class="s">{{.Watched}}</span><span class="s">{{.Paused}}</span></div>{{end}}</div>
+<div class="track"><i class="pos" style="width: {{.Progress}}"></i>{{range $i, $s := .Segments}}<span class="seg{{if .Rest}} rest{{else}} n{{.N}}{{end}}" data-i="{{$i}}" data-l="{{.Left}}" data-w="{{.Width}}" tabindex="0" style="left: {{.Left}}%; width: {{if .Rest}}{{.Width}}%{{else}}calc({{.Width}}% - 2px){{end}}"></span>{{end}}</div>
+<div class="pop">{{range $i, $s := .Segments}}<div class="pr{{if .Rest}} rest{{else}} n{{.N}}{{end}}" data-i="{{$i}}"><i></i><span class="w">{{.When}}</span><span class="r">{{.Range}}</span><span class="sub">{{.Watched}}{{if and .Watched .Paused}} · {{end}}{{.Paused}}</span></div>{{end}}</div>
 <div class="dur">{{if .Pos}}<b>{{.Pos}}</b> / {{.Length}}{{else}}<b>{{.Progress}}</b>{{end}}{{if gt (len .Sessions) 1}} · {{len .Sessions}} sessions{{end}}</div>
 </div>
 </div>{{end}}
@@ -1421,15 +1431,47 @@ a.media:hover { color: var(--accent); }
       if (next) { document.getElementById("content").replaceWith(next); history.replaceState(null, "", a.href); }
     } catch (err) { window.location = a.href; }
   });
-  // Progress bar: highlight the popup line of the part pointed at or tapped.
-  function markPart(e) {
-    var seg = e.target.closest && e.target.closest(".seg");
-    if (!seg) return;
-    var box = seg.closest(".prog, .nprog");
-    box.querySelectorAll(".pop .pr").forEach(function (r) { r.classList.toggle("hl", r.dataset.i === seg.dataset.i); });
+  // Progress bar: the part under the pointer, or the nearest one (so the
+  // gaps between thin parts have no blind spots), is lit along with its
+  // popup line. A tap keeps it open until a tap elsewhere.
+  function setPart(box, i) {
+    if (!box) return;
+    box.querySelectorAll(".seg").forEach(function (s) { s.classList.toggle("on", s.dataset.i === i); });
+    box.querySelectorAll(".pop .pr").forEach(function (r) { r.classList.toggle("hl", r.dataset.i === i); });
+    box.classList.toggle("open", i != null);
   }
-  document.addEventListener("pointerover", markPart);
-  document.addEventListener("focusin", markPart);
+  function partAt(track, x) {
+    var r = track.getBoundingClientRect(), pct = (x - r.left) / r.width * 100, best = null, bd = 1e9, bw = 1e9;
+    track.querySelectorAll(".seg").forEach(function (s) {
+      var l = +s.dataset.l, w = +s.dataset.w;
+      var d = pct < l ? l - pct : pct > l + w ? pct - (l + w) : 0;
+      if (d < bd || (d === bd && w < bw)) { best = s; bd = d; bw = w; }
+    });
+    return best;
+  }
+  function trackMove(e) {
+    var t = e.target.closest && e.target.closest(".track");
+    if (!t) return;
+    var s = partAt(t, e.clientX);
+    setPart(t.closest(".prog, .nprog"), s ? s.dataset.i : null);
+  }
+  document.addEventListener("pointermove", trackMove);
+  document.addEventListener("pointerdown", function (e) {
+    document.querySelectorAll(".prog.open, .nprog.open").forEach(function (b) { if (!b.contains(e.target)) setPart(b, null); });
+    trackMove(e);
+  });
+  document.addEventListener("pointerout", function (e) {
+    var t = e.target.closest && e.target.closest(".track");
+    if (t && e.pointerType !== "touch" && !t.contains(e.relatedTarget)) setPart(t.closest(".prog, .nprog"), null);
+  });
+  document.addEventListener("focusin", function (e) {
+    var s = e.target.closest && e.target.closest(".seg");
+    if (s) setPart(s.closest(".prog, .nprog"), s.dataset.i);
+  });
+  document.addEventListener("focusout", function (e) {
+    var s = e.target.closest && e.target.closest(".seg");
+    if (s && !(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest(".seg"))) setPart(s.closest(".prog, .nprog"), null);
+  });
   document.addEventListener("click", async function (e) {
     var b = e.target.closest("button.stop");
     if (!b || !confirm("Stop " + b.dataset.what + "?")) return;
@@ -1459,7 +1501,7 @@ a.media:hover { color: var(--accent); }
     if (Date.now() - lastRefresh < wait - 500) return;
     lastRefresh = Date.now();
     var a = document.activeElement;
-    if (a && (a.form || a.closest(".prog, .nprog")) || document.querySelector(".prog:hover, .nprog:hover")) return;
+    if (a && (a.form || a.closest(".prog, .nprog")) || document.querySelector(".prog:hover, .nprog:hover, .prog.open, .nprog.open")) return;
     try {
       var res = await fetch(window.location.href);
       if (!res.ok) return;
