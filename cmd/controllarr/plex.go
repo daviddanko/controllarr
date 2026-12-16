@@ -411,7 +411,11 @@ func handlePlexStop(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !found {
-		logPlex("Plex: manual stop — stream %s is no longer playing", key)
+		what := stoppedLive(key)
+		if what == "" {
+			what = "stream " + key
+		}
+		logPlex("Plex: manual stop — %s is no longer playing", what)
 		http.Error(w, "That stream is no longer playing", http.StatusNotFound)
 		return
 	}
@@ -421,6 +425,7 @@ func handlePlexStop(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
+	stoppedLive(key)
 	logPlex("Plex: manual stop — stopped %s's stream: %s on %s", s.User.Title, s.mediaLabel(), s.playerLabel())
 	fmt.Fprintf(w, "Stopped %s on %s", s.mediaLabel(), s.playerLabel())
 }

@@ -28,7 +28,7 @@ import (
 // /history joins sessions that resume the same item into one play. Kept
 // forever (a line is ~350 bytes).
 
-const sessionPollInterval = 60 * time.Second
+const sessionPollInterval = 30 * time.Second
 
 // historyEndAfter is how many polls a stream may be missing before it counts as
 // finished. A quality change restarts the stream, so it can vanish for a poll.
@@ -109,12 +109,28 @@ type activePlay struct {
 	missed     int
 	state      string
 	stateSince time.Time // when it last changed state, for "Paused · 14m"
+	gone       bool      // missing from Plex's last session list, or stopped here: off Now playing
 	offset     int64     // playback position at offsetAt, ms
 	offsetAt   time.Time // when offset was read
 	duration   int64     // ms
 }
 
 var liveRefreshed time.Time
+
+// stoppedLive takes a stream stopped from here (or already over) off Now
+// playing at once, rather than after the polls that end it, and says what it
+// was for the log ("" if it isn't tracked).
+func stoppedLive(sessionKey string) string {
+	historyMu.Lock()
+	defer historyMu.Unlock()
+	for _, ap := range historyActive {
+		if ap.sessionKey == sessionKey {
+			ap.gone = true
+			return fmt.Sprintf("%s's stream: %s on %s", ap.rec.User, ap.rec.Media, ap.rec.Player)
+		}
+	}
+	return ""
+}
 
 // setState records the player state, noting when it changed.
 func (ap *activePlay) setState(state string, now time.Time) {
@@ -125,9 +141,10 @@ func (ap *activePlay) setState(state string, now time.Time) {
 }
 
 // refreshLive re-reads Plex's sessions when the History page loads, so a
-// pause or seek shows straight away instead of after the next 60s poll. It
-// only updates state and position of streams already tracked; starting and
-// ending plays stays with the poller. At most once every 5s.
+// pause, seek or stop shows straight away instead of after the next poll. It
+// only updates state and position of streams already tracked, and hides ones
+// Plex no longer lists; starting and ending plays stays with the poller. At
+// most once every 5s.
 func refreshLive() {
 	historyMu.Lock()
 	if len(historyActive) == 0 || time.Since(liveRefreshed) < 5*time.Second {
@@ -142,6 +159,13 @@ func refreshLive() {
 	}
 	historyMu.Lock()
 	defer historyMu.Unlock()
+	seen := map[string]bool{}
+	for _, s := range sessions {
+		seen[historyKey(s)] = true
+	}
+	for key, ap := range historyActive {
+		ap.gone = !seen[key]
+	}
 	for _, s := range sessions {
 		if ap, ok := historyActive[historyKey(s)]; ok {
 			ap.setState(s.Player.State, time.Now())
@@ -192,7 +216,7 @@ func trackHistory(sessions []PlexSession, now time.Time) {
 			}
 			ap.rec.PlayedSec += int64(gap.Seconds())
 		}
-		ap.lastPoll, ap.missed, ap.sessionKey = now, 0, s.SessionKey
+		ap.lastPoll, ap.missed, ap.sessionKey, ap.gone = now, 0, s.SessionKey, false
 		ap.setState(s.Player.State, now)
 		ap.rec.Stop = now
 		ap.offset, ap.duration, ap.offsetAt = s.ViewOffset, s.Duration, now
@@ -215,6 +239,7 @@ func trackHistory(sessions []PlexSession, now time.Time) {
 		if live[key] {
 			continue
 		}
+		ap.gone = true
 		if ap.missed++; ap.missed >= historyEndAfter {
 			delete(historyActive, key)
 			saveRecord(ap.rec)
@@ -753,6 +778,9 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 	resumed := map[*play]bool{} // shown inside Now playing, so not again below
 	historyMu.Lock()
 	for _, ap := range historyActive {
+		if ap.gone {
+			continue // still tracked in case it comes back, but not playing
+		}
 		types[ap.rec.Type] = true
 		if _, ok := userSec[ap.rec.User]; !ok {
 			userSec[ap.rec.User] = 0
@@ -1313,8 +1341,18 @@ a.media:hover { color: var(--accent); }
     b.disabled = true; b.textContent = "Stopping…";
     try {
       var res = await fetch("/plex/stop?session=" + encodeURIComponent(b.dataset.session), { method: "POST" });
-      b.textContent = res.ok ? "Stopped" : "Failed";
-      if (!res.ok) { b.title = await res.text(); b.disabled = false; }
+      if (res.ok || res.status === 404) { // 404: it had already ended
+        var card = b.closest(".nrow");
+        if (card) {
+          var box = card.closest(".nowbox");
+          card.remove();
+          if (box && !box.querySelector(".nrow")) box.remove();
+          return;
+        }
+        b.textContent = "Stopped";
+        return;
+      }
+      b.textContent = "Failed"; b.title = await res.text(); b.disabled = false;
     } catch (err) { b.textContent = "Failed"; b.disabled = false; }
   });
   var f = document.querySelector(".filters");
