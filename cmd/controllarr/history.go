@@ -460,6 +460,28 @@ func fmtHours(sec int64) string {
 	return fmt.Sprintf("%dh %dm", h, m)
 }
 
+// pauseGap: a new Plex session on the same player within this long of the
+// last one ending is a pause (Plex often hands out a new session on resume),
+// so the page shows them as one.
+const pauseGap = 5 * time.Minute
+
+// mergePauses joins back-to-back sessions split only by a pause.
+func mergePauses(in []playRecord) []playRecord {
+	out := make([]playRecord, 0, len(in))
+	for _, s := range in {
+		if n := len(out); n > 0 {
+			prev := &out[n-1]
+			if prev.Player == s.Player && s.Start.Sub(prev.Stop) <= pauseGap {
+				prev.Stop, prev.PlayedSec = s.Stop, prev.PlayedSec+s.PlayedSec
+				prev.Progress = max(prev.Progress, s.Progress)
+				continue
+			}
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
 func toRow(p *play, state string) historyRow {
 	last := p.last()
 	live := state != ""
@@ -496,9 +518,10 @@ func toRow(p *play, state string) historyRow {
 	row.Device = shortDevice(last.Player)
 	row.Res, _, _ = strings.Cut(quality, " ")
 	row.Remote, row.IP = last.Location == "wan", last.IP
-	multi := len(p.sessions) > 1
+	sessions := mergePauses(p.sessions)
+	multi := len(sessions) > 1
 	lastDay := dateOnly(last.Start, time.Local)
-	for i, s := range p.sessions {
+	for i, s := range sessions {
 		from, to := s.From, s.Progress
 		if to < from {
 			from = to
@@ -513,7 +536,7 @@ func toRow(p *play, state string) historyRow {
 		if !dateOnly(start, time.Local).Equal(lastDay) {
 			when = start.Format("Mon 2 Jan") + " · " + when
 		}
-		if live && i == len(p.sessions)-1 {
+		if live && i == len(sessions)-1 {
 			when += " – now"
 		} else {
 			when += "–" + s.Stop.Local().Format("15:04")
@@ -682,6 +705,7 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 	// Now playing: a live stream that resumes a recent play shows its earlier
 	// sessions too.
 	var now []historyRow
+	resumed := map[*play]bool{} // shown inside Now playing, so not again below
 	historyMu.Lock()
 	for _, ap := range historyActive {
 		types[ap.rec.Type] = true
@@ -695,6 +719,7 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 				if playItemKey(prev.last()) == playItemKey(ap.rec) && prev.progress() < playFinishedPct &&
 					ap.rec.Start.Sub(prev.last().Stop) < playResumeWithin {
 					p.sessions = append(append([]playRecord{}, prev.sessions...), ap.rec)
+					resumed[prev] = true
 				}
 				break
 			}
@@ -711,6 +736,15 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 	}
 	historyMu.Unlock()
 	sort.Slice(now, func(i, j int) bool { return now[i].User < now[j].User })
+	if len(resumed) > 0 {
+		kept := filtered[:0]
+		for _, p := range filtered {
+			if !resumed[p] {
+				kept = append(kept, p)
+			}
+		}
+		filtered = kept
+	}
 
 	limit := historyRowLimit(r)
 	total := len(filtered)
@@ -981,18 +1015,19 @@ main > h2:first-child { margin-top: .35rem; }
 h2 span { font-weight: 550; letter-spacing: .02em; text-transform: none; font-variant-numeric: tabular-nums; }
 /* Now playing: its own tinted box, compact rows with the bar under the pills,
    and a line under the whole block before the history starts. */
-.nowbox {
-  margin: .35rem 0 0; padding: .75rem .9rem .3rem; border-radius: 12px;
+.nowbox { margin: .35rem 0 0; }
+.nowbox + h2, .nowbox + .meta, .nowbox + .empty { margin-top: 1.6rem; padding-top: 1.4rem; border-top: 1px solid var(--line-soft); }
+h2.now { color: var(--accent); margin: 0 0 .55rem; }
+h2.now span { color: var(--text-faint); }
+.nowgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.nrow {
+  display: grid; grid-template-columns: 2rem minmax(0, 1fr); gap: 0 .85rem; align-items: center;
+  padding: .7rem .85rem; border-radius: 12px;
   background: rgba(255, 209, 102, .045); border: 1px solid rgba(255, 209, 102, .22);
 }
-.nowbox + h2, .nowbox + .meta, .nowbox + .empty { margin-top: 1.6rem; padding-top: 1.4rem; border-top: 1px solid var(--line-soft); }
-h2.now { color: var(--accent); margin: 0 0 .2rem; padding: 0; }
-h2.now span { color: var(--text-faint); }
-.nrow { display: grid; grid-template-columns: 2rem minmax(0, 1fr); gap: 0 .85rem; align-items: center; padding: .6rem 0; }
-.nrow + .nrow { border-top: 1px solid rgba(255, 209, 102, .1); }
 .nrow .poster { width: 2rem; height: 3rem; }
 .nprog { display: flex; align-items: center; gap: .65rem; margin-top: .45rem; position: relative; outline: none; }
-.nprog .track { width: 14rem; max-width: 60%; margin: 0; height: 4px; }
+.nprog .track { flex: 1; max-width: 14rem; margin: 0; height: 4px; }
 .nprog .track span + span { box-shadow: -2px 0 0 #1f2128; }
 /* where playback is now; the watched sessions sit on top */
 .nprog .pos { position: absolute; left: 0; top: 0; height: 100%; border-radius: 3px; background: rgba(255, 209, 102, .35); }
@@ -1078,6 +1113,7 @@ a.media:hover { color: var(--accent); }
 }
 
 @media (max-width: 900px) {
+  .nowgrid { grid-template-columns: minmax(0, 1fr); }
   html { font-size: 17px; }
   body { font-size: 16px; }
   .sub + .sub { display: none; }
@@ -1169,7 +1205,7 @@ a.media:hover { color: var(--accent); }
 {{if .Disabled}}
 <div class="empty">History is off — set PLEX_URL and PLEX_TOKEN (and leave PLEX_HISTORY on).</div>
 {{else}}
-{{if .Now}}<section class="nowbox"><h2 class="now">Now playing{{if gt (len .Now) 1}}<span>{{len .Now}} streams</span>{{end}}</h2>{{range .Now}}{{template "nowrow" .}}{{end}}</section>{{end}}
+{{if .Now}}<section class="nowbox"><h2 class="now">Now playing{{if gt (len .Now) 1}}<span>{{len .Now}} streams</span>{{end}}</h2><div class="nowgrid">{{range .Now}}{{template "nowrow" .}}{{end}}</div></section>{{end}}
 {{range .Days}}<h2>{{.Label}}</h2><div class="list">{{range .Rows}}{{template "row" .}}{{end}}</div>
 {{else}}{{if not .Now}}<div class="empty">No plays recorded{{if .Active}} matching these filters{{end}} yet.</div>{{end}}{{end}}
 {{if .Days}}<div class="meta">{{if .Truncated}}showing latest {{.Count}} of {{.Total}} · <a class="more" href="{{.MoreURL}}">show {{.More}} more</a> · {{end}}auto-refreshes every 60s</div>{{end}}
