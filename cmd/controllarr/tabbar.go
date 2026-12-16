@@ -2,15 +2,21 @@ package main
 
 import "strings"
 
-// ── Phone tab bar ─────────────────────────────────────────────────────────────
+// ── Phone tab bar (and the header height all pages share) ─────────────────────
 //
 // Calendar, History and Logs share one bottom bar on phones (≤760px); on wider
 // screens each page header links to the other two instead. tabbarCSS goes at
 // the end of each page's <style> (so it wins), tabbarHTML(page) before </body>.
 
 const tabbarCSS = `
+/* Same header height on every page, whatever sits in it. */
+.topbar .bar { min-height: 2.85rem; }
 .tabbar { display: none; }
 @media (max-width: 760px) {
+  .topbar { padding-top: calc(.7rem + env(safe-area-inset-top)); padding-bottom: .7rem; }
+  .topbar .bar { min-height: 2.6rem; flex-wrap: nowrap; }
+  .topbar .bar form { flex: 1; min-width: 0; justify-content: flex-end; }
+  .topbar .bar input[type=search] { min-width: 0; flex: 1; }
   body { padding-bottom: calc(5.75rem + env(safe-area-inset-bottom)); }
   .subs, .swap { display: none !important; }
   .tabbar {
