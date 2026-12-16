@@ -932,10 +932,10 @@ h1 a:hover { color: var(--text-dim); }
 .side { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow-y: auto; scrollbar-width: none; }
 .side::-webkit-scrollbar { display: none; }
 .filters > summary { display: none; }
-.stat { display: flex; gap: 1.25rem; padding: 0 .1rem 1rem; }
-.stat div { display: flex; flex-direction: column; }
-.stat b { font-size: 1.35rem; font-weight: 650; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-.stat span { font-size: .72rem; color: var(--text-faint); text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+.stat { display: flex; gap: 1.5rem; margin-left: auto; }
+.stat div { display: flex; flex-direction: column; align-items: flex-end; }
+.stat b { font-size: 1.05rem; font-weight: 650; letter-spacing: -.01em; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.stat span { font-size: .64rem; color: var(--text-faint); text-transform: uppercase; letter-spacing: .07em; font-weight: 600; }
 .search input {
   width: 100%; background: var(--surface); border: 1px solid var(--line-soft); border-radius: 9px;
   color: var(--text); padding: .45rem .7rem; font-size: .85rem;
@@ -990,7 +990,7 @@ h2.now { color: var(--plex); }
 a.media:hover { color: var(--plex); }
 .row.ab { opacity: .5; }
 .row.ab:hover { opacity: .85; }
-.done { color: var(--text-faint); margin-right: .35rem; font-size: .7rem; vertical-align: 1px; }
+.done { color: var(--text-faint); opacity: .6; margin-left: .45rem; font-size: .68rem; font-weight: 400; }
 .stop {
   margin-left: .5rem; vertical-align: 1px; font: inherit; font-size: .68rem; font-weight: 650; line-height: 1;
   padding: .22rem .55rem; border-radius: 999px; cursor: pointer;
@@ -1089,16 +1089,17 @@ a.media:hover { color: var(--plex); }
 <div class="subs"><a class="sub" href="/logs">Logs</a><a class="sub" href="/calendar">Calendar</a></div>
 <a class="swap" href="/logs" aria-hidden="true" tabindex="-1"></a>
 </div>
+{{if not .Disabled}}<div class="stat"><div><b>{{.Total}}</b><span>plays</span></div><div><b>{{.Played}}</b><span>watched</span></div></div>{{end}}
 </div></div>
 {{define "row"}}<div class="row{{if .Abandoned}} ab{{end}}"{{if .Abandoned}} title="Not finished: stopped at {{.Progress}}"{{end}}>
 {{if .Poster}}<img class="poster" src="{{.Poster}}" loading="lazy" alt="">{{else}}<div class="poster"></div>{{end}}
 <div class="what">
-<div class="l1"><a class="media" href="{{.ItemURL}}">{{.Media}}</a>{{if .Title}}<span class="title">{{.Title}}</span>{{end}}</div>
+<div class="l1"><a class="media" href="{{.ItemURL}}">{{.Media}}</a>{{if .Title}}<span class="title">{{.Title}}</span>{{end}}{{if .Finished}}<span class="done" title="Finished">✓</span>{{end}}</div>
 <div class="l2"><span class="tm">{{.Time}}</span><span class="d user">{{.User}}</span><span class="d" title="{{.Player}}">{{.Device}}</span>{{if .Res}}<span class="tag" title="{{.Quality}}">{{.Res}}</span>{{end}}{{if .Remote}}<span class="tag" title="{{if .IP}}{{.IP}}{{else}}remote{{end}}">remote</span>{{end}}{{if .VideoTC}}<span class="pill vtc tip" tabindex="0" data-tip="{{tip "video"}}">video transcode</span>{{else if .AudioTC}}<span class="pill atc tip" tabindex="0" data-tip="{{tip "audio"}}">audio transcode</span>{{else if .DirectStream}}<span class="pill ds tip" tabindex="0" data-tip="{{tip "direct"}}">direct stream</span>{{end}}{{if and .State (ne .State "playing")}}<span class="pill st">{{.State}}</span>{{end}}{{if .StopKey}}<button class="stop" data-session="{{.StopKey}}" data-what="{{.Media}} for {{.User}}">Stop</button>{{end}}</div>
 </div>
 <div class="when">{{.Time}}{{if gt (len .Sessions) 1}}<small>{{len .Sessions}} sessions</small>{{end}}</div>
 <div class="prog" tabindex="0">
-<div class="dur">{{if .Finished}}<span class="done" title="Finished">✓</span>{{end}}{{.Played}}</div>
+<div class="dur">{{.Played}}</div>
 <div class="track">{{range .Segments}}<span class="n{{.N}}" style="left: {{.Left}}%; width: {{.Width}}%"></span>{{end}}</div>
 <div class="pop">{{range .Sessions}}<i class="n{{.N}}"></i><span class="w">{{.When}}</span><span class="r">{{.Range}}</span><span class="s">{{.Spent}}</span>{{end}}</div>
 </div>
@@ -1108,7 +1109,6 @@ a.media:hover { color: var(--plex); }
 <details class="filters" open>
 <summary><b>Filters</b>{{if .Active}}<em>{{join .Active " · "}}</em>{{end}}</summary>
 {{if .Focus}}<div class="focus"><span>{{.Focus}}</span><a href="{{.FocusURL}}" title="Show everything">×</a></div>{{end}}
-<div class="stat"><div><b>{{.Total}}</b><span>plays</span></div><div><b>{{.Played}}</b><span>watched</span></div></div>
 <form class="search" method="get" action="/history">
 {{range .KeepNoQ}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
 <input type="search" name="q" value="{{.Query}}"{{if .Query}} class="on"{{end}} placeholder="Search title, library, IP…" autocomplete="off">
