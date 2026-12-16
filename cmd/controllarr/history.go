@@ -60,10 +60,11 @@ type playRecord struct {
 	Quality   string    `json:"quality,omitempty"`  // "1080p HEVC"
 	Decision  string    `json:"decision"`           // video, worst seen: direct play < direct stream < transcode
 	AudioTC   bool      `json:"audioTranscode,omitempty"`
-	PlayedSec int64     `json:"playedSec"`        // time actually playing, pauses excluded
-	From      int       `json:"from"`             // where the session started, % of runtime
-	Progress  int       `json:"progress"`         // where it got to, % of runtime
-	Source    string    `json:"source,omitempty"` // "tautulli" for imported plays
+	PlayedSec int64     `json:"playedSec"`         // time actually playing, pauses excluded
+	From      int       `json:"from"`              // where the session started, % of runtime
+	Progress  int       `json:"progress"`          // where it got to, % of runtime
+	Runtime   int64     `json:"runtime,omitempty"` // ms; older records lack it (see runtimeOf)
+	Source    string    `json:"source,omitempty"`  // "tautulli" for imported plays
 }
 
 func sessionDecision(s PlexSession) string {
@@ -223,6 +224,9 @@ func trackHistory(sessions []PlexSession, now time.Time) {
 		ap.setState(s.Player.State, now)
 		ap.rec.Stop = now
 		ap.offset, ap.duration, ap.offsetAt = s.ViewOffset, s.Duration, now
+		if s.Duration > 0 {
+			ap.rec.Runtime = s.Duration
+		}
 		if s.Duration > 0 {
 			if p := int(s.ViewOffset * 100 / s.Duration); p > ap.rec.Progress {
 				ap.rec.Progress = min(p, 100)
@@ -639,8 +643,12 @@ func toRow(p *play, state string) historyRow {
 		})
 	}
 	if prog < 100 {
+		left := ""
+		if rt := runtimeOf(last); rt > 0 {
+			left = fmtRuntime(rt*int64(100-prog)/100) + " unwatched"
+		}
 		row.Segments = append(row.Segments, segment{Left: prog, Width: 100 - prog, Rest: true,
-			When: "Not watched yet", Range: fmt.Sprintf("%d → 100%%", prog)})
+			When: "Not watched yet", Range: fmt.Sprintf("%d → 100%%", prog), Watched: left})
 	}
 	return row
 }
@@ -870,7 +878,7 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 				}
 				row.Pos, row.Length = fmtRuntime(min(off, ap.duration)), fmtRuntime(ap.duration)
 				if n := len(row.Segments); n > 0 && row.Segments[n-1].Rest && off < ap.duration {
-					row.Segments[n-1].Watched = fmtRuntime(ap.duration-off) + " left"
+					row.Segments[n-1].Watched = fmtRuntime(ap.duration-off) + " unwatched"
 				}
 			}
 			now = append(now, row)
@@ -1191,7 +1199,6 @@ h2.now span { color: var(--text-faint); }
 }
 .nstop svg { width: .8rem; height: .8rem; }
 .stop.nstop:hover { background: rgba(255, 107, 107, .26); color: #ffb0b0; }
-.nprog .track span + span { box-shadow: -2px 0 0 #1f2128; }
 /* where playback is now; the watched sessions sit on top */
 .nprog .pos { position: absolute; left: 0; top: 0; height: 100%; border-radius: 4px; background: rgba(255, 209, 102, .35); }
 .nprog .dur { font-size: .74rem; color: var(--text-faint); text-align: left; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -1260,14 +1267,16 @@ a.media:hover { color: var(--accent); }
 .dur { text-align: right; font-size: .85rem; color: var(--text-dim); font-variant-numeric: tabular-nums; }
 .track { position: relative; height: 5px; margin-top: .35rem; background: var(--surface-2); border-radius: 3px; }
 .track span { position: absolute; top: 0; height: 100%; border-radius: 3px; min-width: 3px; background: var(--c); }
-.track span + span { box-shadow: -2px 0 0 var(--surface); }
 .n1 { --c: var(--s1); } .n2 { --c: var(--s2); } .n3 { --c: var(--s3); } .n4 { --c: var(--s4); }
 /* Pointing at (or tapping) any part of the bar opens the popup listing every
-   part; that part and its line stay bright while the rest fade. A taller
+   part; that part swells a little and it and its line stay bright while the
+   rest fade. Watched parts are 2px short of their share, leaving a real gap
+   between them rather than an edge drawn over the previous one. A taller
    invisible hit area makes thin parts easy to catch. */
 .track .seg { cursor: default; outline: none; transition: opacity .12s; }
 .track .seg::before { content: ""; position: absolute; inset: -7px 0; }
-.track .seg.rest { background: transparent; box-shadow: none; }
+.track .seg.rest { background: transparent; }
+.track .seg:hover, .track .seg:focus { top: -1.5px; height: calc(100% + 3px); }
 .track:has(.seg:hover, .seg:focus) .seg:not(:hover):not(:focus) { opacity: .35; }
 .track .seg.rest:hover, .track .seg.rest:focus { background: rgba(255, 255, 255, .12); }
 .pop {
@@ -1343,7 +1352,7 @@ a.media:hover { color: var(--accent); }
 <div class="when">{{.Time}}{{if gt (len .Sessions) 1}}<small>{{len .Sessions}} sessions</small>{{end}}</div>
 <div class="prog">
 <div class="dur" title="Watched (pauses not counted)">{{.Played}}</div>
-<div class="track">{{range $i, $s := .Segments}}<span class="seg{{if .Rest}} rest{{else}} n{{.N}}{{end}}" data-i="{{$i}}" tabindex="0" style="left: {{.Left}}%; width: {{.Width}}%"></span>{{end}}</div>
+<div class="track">{{range $i, $s := .Segments}}<span class="seg{{if .Rest}} rest{{else}} n{{.N}}{{end}}" data-i="{{$i}}" tabindex="0" style="left: {{.Left}}%; width: {{if .Rest}}{{.Width}}%{{else}}calc({{.Width}}% - 2px){{end}}"></span>{{end}}</div>
 <div class="pop">{{range $i, $s := .Segments}}<div class="pr{{if .Rest}} rest{{else}} n{{.N}}{{end}}" data-i="{{$i}}"><i></i><span class="w">{{.When}}</span><span class="r">{{.Range}}</span><span class="s">{{.Watched}}</span><span class="s">{{.Paused}}</span></div>{{end}}</div>
 </div>
 </div>{{end}}
@@ -1354,7 +1363,7 @@ a.media:hover { color: var(--accent); }
 {{if .StopKey}}<button class="stop nstop" data-session="{{.StopKey}}" data-what="{{.Media}} for {{.User}}" title="Stop this stream"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor"/></svg>Stop</button>{{end}}
 <div class="pslot">{{if and .State (ne .State "playing")}}<span class="pst"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="3.5" width="2.6" height="9" rx="1" fill="currentColor"/><rect x="9.4" y="3.5" width="2.6" height="9" rx="1" fill="currentColor"/></svg>{{.State}}{{if .StateFor}}<em>· {{.StateFor}}</em>{{end}}</span>{{end}}</div>
 <div class="nprog">
-<div class="track"><i class="pos" style="width: {{.Progress}}"></i>{{range $i, $s := .Segments}}<span class="seg{{if .Rest}} rest{{else}} n{{.N}}{{end}}" data-i="{{$i}}" tabindex="0" style="left: {{.Left}}%; width: {{.Width}}%"></span>{{end}}</div>
+<div class="track"><i class="pos" style="width: {{.Progress}}"></i>{{range $i, $s := .Segments}}<span class="seg{{if .Rest}} rest{{else}} n{{.N}}{{end}}" data-i="{{$i}}" tabindex="0" style="left: {{.Left}}%; width: {{if .Rest}}{{.Width}}%{{else}}calc({{.Width}}% - 2px){{end}}"></span>{{end}}</div>
 <div class="pop">{{range $i, $s := .Segments}}<div class="pr{{if .Rest}} rest{{else}} n{{.N}}{{end}}" data-i="{{$i}}"><i></i><span class="w">{{.When}}</span><span class="r">{{.Range}}</span><span class="s">{{.Watched}}</span><span class="s">{{.Paused}}</span></div>{{end}}</div>
 <div class="dur">{{if .Pos}}<b>{{.Pos}}</b> / {{.Length}}{{else}}<b>{{.Progress}}</b>{{end}}{{if gt (len .Sessions) 1}} · {{len .Sessions}} sessions{{end}}</div>
 </div>

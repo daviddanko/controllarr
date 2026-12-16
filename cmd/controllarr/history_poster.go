@@ -329,3 +329,50 @@ func handleHistoryPoster(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "public, max-age=600")
 	w.Write([]byte(posterPlaceholder))
 }
+
+// ── Runtimes ──────────────────────────────────────────────────────────────────
+// Records saved before plays kept their runtime don't know it; the popup's
+// "unwatched" needs it. It is asked of Plex once per item in the background
+// and remembered in memory, so it shows from the next refresh on.
+
+var (
+	runtimeMu    sync.Mutex
+	runtimeCache = map[string]int64{} // ratingKey → ms; 0 = asked, unknown
+)
+
+// runtimeOf is the record's runtime in ms, or 0 while it isn't known yet.
+func runtimeOf(r playRecord) int64 {
+	if r.Runtime > 0 || r.RatingKey == "" || cfg.PlexURL == "" || cfg.PlexToken == "" {
+		return r.Runtime
+	}
+	runtimeMu.Lock()
+	ms, asked := runtimeCache[r.RatingKey]
+	if !asked {
+		runtimeCache[r.RatingKey] = 0
+	}
+	runtimeMu.Unlock()
+	if !asked {
+		go func(key string) {
+			posterInFlight <- struct{}{}
+			defer func() { <-posterInFlight }()
+			resp, err := plexRequest("GET", "/library/metadata/"+key)
+			if err != nil {
+				return
+			}
+			defer resp.Body.Close()
+			var meta struct {
+				MediaContainer struct {
+					Metadata []struct {
+						Duration int64 `json:"duration"`
+					} `json:"Metadata"`
+				} `json:"MediaContainer"`
+			}
+			if json.NewDecoder(resp.Body).Decode(&meta) == nil && len(meta.MediaContainer.Metadata) > 0 {
+				runtimeMu.Lock()
+				runtimeCache[key] = meta.MediaContainer.Metadata[0].Duration
+				runtimeMu.Unlock()
+			}
+		}(r.RatingKey)
+	}
+	return ms
+}
