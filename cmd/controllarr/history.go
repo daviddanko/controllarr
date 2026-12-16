@@ -1170,7 +1170,9 @@ h1 a:hover { color: var(--text-dim); }
 .reset { display: inline-flex; align-items: center; gap: .25rem; line-height: 1; font-size: .72rem; color: var(--text-faint); text-decoration: none; opacity: .75; }
 .reset svg { width: .8rem; height: .8rem; }
 .reset:hover { color: var(--accent); opacity: 1; }
-.reset.top { display: flex; width: max-content; margin: 0 .1rem .55rem auto; padding-top: .1rem; }
+/* on the Users heading's line, so turning it on moves nothing */
+.side h3.hrow { display: flex; align-items: center; justify-content: space-between; }
+.reset.top { margin: -.3rem 0; text-transform: none; letter-spacing: 0; font-weight: 500; }
 
 /* ── list ── */
 h2 {
@@ -1389,13 +1391,12 @@ a.media:hover { color: var(--accent); }
 <aside class="side">
 <details class="filters" open>
 <summary><b>Filters</b>{{if .Active}}<em>{{join .Active " · "}}</em><a class="reset" href="/history" title="Reset filters"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8a4.8 4.8 0 1 0 1.4-3.4M3 2.6v2.6h2.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Reset</a>{{end}}</summary>
-{{if .Active}}<a class="reset top" href="/history" title="Reset filters"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8a4.8 4.8 0 1 0 1.4-3.4M3 2.6v2.6h2.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Reset</a>{{end}}
 {{if .Focus}}<div class="focus"><span>{{.Focus}}</span><a href="{{.FocusURL}}" title="Show everything">×</a></div>{{end}}
 <form class="search" method="get" action="/history">
 {{range .KeepNoQ}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
 <input type="search" name="q" value="{{.Query}}"{{if .Query}} class="on"{{end}} placeholder="Search title, library, IP…" autocomplete="off">
 </form>
-<h3>Users</h3>
+<h3 class="hrow">Users{{if .Active}}<a class="reset top" href="/history" title="Reset filters"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8a4.8 4.8 0 1 0 1.4-3.4M3 2.6v2.6h2.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Reset</a>{{end}}</h3>
 <nav class="opts">{{range .Users}}<a{{if .On}} class="on"{{end}} href="{{.URL}}"><span>{{.Label}}</span><small>{{.Note}}</small></a>{{end}}</nav>
 <h3>Media</h3>
 <nav class="chips">{{range .Types}}<a{{if .On}} class="on"{{end}} href="{{.URL}}">{{.Label}}</a>{{end}}</nav>
