@@ -110,6 +110,7 @@ type activePlay struct {
 	state      string
 	stateSince time.Time // when it last changed state, for "Paused · 14m"
 	gone       bool      // missing from Plex's last session list, or stopped here: off Now playing
+	pollOffset int64     // position at the last poll, ms: watch time is how far it moved
 	offset     int64     // playback position at offsetAt, ms
 	offsetAt   time.Time // when offset was read
 	duration   int64     // ms
@@ -205,17 +206,19 @@ func trackHistory(sessions []PlexSession, now time.Time) {
 			if s.Duration > 0 {
 				rec.From = min(int(s.ViewOffset*100/s.Duration), 100)
 			}
-			ap = &activePlay{rec: rec, lastPoll: now}
+			ap = &activePlay{rec: rec, lastPoll: now, pollOffset: s.ViewOffset}
 			historyActive[key] = ap
-		} else if s.Player.State == "playing" || s.Player.State == "buffering" {
-			// Cap the gap so a stalled poll (Plex down, host asleep) isn't
-			// counted as hours of watching.
-			gap := now.Sub(ap.lastPoll)
-			if gap > 2*sessionPollInterval {
-				gap = 2 * sessionPollInterval
+		} else {
+			// Watched time is how far the position moved since the last poll,
+			// never more than the time that passed: a pause adds nothing, a
+			// seek forward only the real time. The gap is capped so a stalled
+			// poll (Plex down, host asleep) isn't counted as hours.
+			gap := min(now.Sub(ap.lastPoll), 2*sessionPollInterval)
+			if moved := time.Duration(s.ViewOffset-ap.pollOffset) * time.Millisecond; moved > 0 {
+				ap.rec.PlayedSec += int64(min(moved, gap).Seconds())
 			}
-			ap.rec.PlayedSec += int64(gap.Seconds())
 		}
+		ap.pollOffset = s.ViewOffset
 		ap.lastPoll, ap.missed, ap.sessionKey, ap.gone = now, 0, s.SessionKey, false
 		ap.setState(s.Player.State, now)
 		ap.rec.Stop = now
@@ -574,7 +577,7 @@ func toRow(p *play, state string) historyRow {
 	videoTC := p.decision() == decisionTranscode
 	row := historyRow{
 		Time: last.Start.Local().Format("15:04"), User: last.User, Media: last.Media, Title: title,
-		Player: last.Player, Quality: quality, Played: fmtPlayTime(p.played() * 1000),
+		Player: last.Player, Quality: quality, Played: fmtRuntime(p.played() * 1000),
 		VideoTC: videoTC, AudioTC: !videoTC && p.audioTranscode(), Where: where, State: state,
 		DirectStream: p.decision() == decisionDirectStream && !p.audioTranscode(),
 	}
@@ -585,9 +588,16 @@ func toRow(p *play, state string) historyRow {
 	row.Finished = prog >= playFinishedPct
 	row.Abandoned = !live && !row.Finished && time.Since(last.Stop) > playResumeWithin
 	row.Device = shortDevice(last.Player)
-	row.Res, _, _ = strings.Cut(quality, " ")
+	row.Res = resLabel(quality)
 	row.Remote, row.IP = last.Location == "wan", last.IP
 	sessions := mergePauses(p.sessions)
+	// When: the latest sitting, from its first piece (a pause or restart
+	// splits it in Plex) to where it stopped.
+	if sl := sessions[len(sessions)-1]; live {
+		row.Time = sl.Start.Local().Format("15:04")
+	} else {
+		row.Time = sl.Start.Local().Format("15:04") + "–" + sl.Stop.Local().Format("15:04")
+	}
 	multi := len(sessions) > 1
 	lastDay := dateOnly(last.Start, time.Local)
 	for i, s := range sessions {
@@ -611,10 +621,20 @@ func toRow(p *play, state string) historyRow {
 			when += "–" + s.Stop.Local().Format("15:04")
 		}
 		row.Sessions = append(row.Sessions, sessionNote{
-			N: n, When: when, Range: fmt.Sprintf("%d → %d%%", from, to), Spent: fmtPlayTime(s.PlayedSec * 1000),
+			N: n, When: when, Range: fmt.Sprintf("%d → %d%%", from, to), Spent: fmtRuntime(s.PlayedSec * 1000),
 		})
 	}
 	return row
+}
+
+// resLabel is the resolution from a saved quality, "1080p" even when older
+// records (or Plex) wrote "1080P".
+func resLabel(quality string) string {
+	res, _, _ := strings.Cut(quality, " ")
+	if n := strings.TrimSuffix(strings.ToLower(res), "p"); n != "" && n != strings.ToLower(res) && isAllDigits(n) {
+		return n + "p"
+	}
+	return res
 }
 
 // shortDevice turns "Davids-MacBook-Air.local (Plex for Mac)" into "Mac" and
@@ -1144,7 +1164,7 @@ h2.now span { color: var(--text-faint); }
 .nprog:hover .pop, .nprog:focus .pop { display: grid; grid-template-columns: auto auto auto auto; gap: .3rem .8rem; align-items: center; }
 .list { background: var(--surface); border: 1px solid var(--line-soft); border-radius: 12px; }
 .row {
-  display: grid; grid-template-columns: 2.4rem minmax(0, 1fr) 3.4rem 8rem; gap: 0 1rem; align-items: center;
+  display: grid; grid-template-columns: 2.4rem minmax(0, 1fr) auto 8rem; gap: 0 1rem; align-items: center;
   padding: .6rem .9rem; border-top: 1px solid var(--line-soft);
 }
 .row:first-child { border-top: 0; }
@@ -1190,7 +1210,7 @@ a.media:hover { color: var(--accent); }
 }
 .pill.atc { color: rgba(110, 168, 255, .8); border-color: rgba(110, 168, 255, .35); font-weight: 600; }
 .pill.st { color: var(--plex); }
-.when { color: var(--text-dim); font-size: .85rem; font-variant-numeric: tabular-nums; text-align: right; line-height: 1.3; }
+.when { white-space: nowrap; color: var(--text-dim); font-size: .85rem; font-variant-numeric: tabular-nums; text-align: right; line-height: 1.3; }
 .when small { display: block; color: var(--text-faint); font-size: .7rem; white-space: nowrap; }
 
 /* progress + per-session popover */
@@ -1267,7 +1287,7 @@ a.media:hover { color: var(--accent); }
 </div>
 <div class="when">{{.Time}}{{if gt (len .Sessions) 1}}<small>{{len .Sessions}} sessions</small>{{end}}</div>
 <div class="prog" tabindex="0">
-<div class="dur">{{.Played}}</div>
+<div class="dur" title="Watched (pauses not counted)">{{.Played}}</div>
 <div class="track">{{range .Segments}}<span class="n{{.N}}" style="left: {{.Left}}%; width: {{.Width}}%"></span>{{end}}</div>
 <div class="pop">{{range .Sessions}}<i class="n{{.N}}"></i><span class="w">{{.When}}</span><span class="r">{{.Range}}</span><span class="s">{{.Spent}}</span>{{end}}</div>
 </div>
