@@ -1165,8 +1165,12 @@ h1 a:hover { color: var(--text-dim); }
 .chips a.on { background: rgba(255, 209, 102, .1); border-color: rgba(255, 209, 102, .45); color: var(--accent); }
 .side .rows { margin-top: 1.6rem; padding-top: 1rem; border-top: 1px solid var(--line-soft); }
 .side .rows h3 { margin-top: 0; }
-.clear { display: inline-block; margin-top: 1.25rem; font-size: .8rem; color: var(--text-faint); }
-.clear:hover { color: var(--arr); }
+/* Reset: quiet, only there while a filter is on; top right of the sidebar,
+   and in the collapsed Filters bar on a phone. */
+.reset { display: inline-flex; align-items: center; gap: .25rem; line-height: 1; font-size: .72rem; color: var(--text-faint); text-decoration: none; opacity: .75; }
+.reset svg { width: .8rem; height: .8rem; }
+.reset:hover { color: var(--accent); opacity: 1; }
+.reset.top { display: flex; width: max-content; margin: 0 .1rem .55rem auto; padding-top: .1rem; }
 
 /* ── list ── */
 h2 {
@@ -1330,7 +1334,9 @@ a.media:hover { color: var(--accent); }
   }
   .filters > summary::-webkit-details-marker { display: none; }
   .filters > summary b { color: var(--text); font-weight: 600; }
-  .filters > summary em { font-style: normal; color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .filters > summary em { flex: 1; text-align: right; font-style: normal; color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .filters > summary .reset { flex-shrink: 0; margin-left: -.4rem; }
+  .reset.top { display: none; }
   .filters[open] { padding-bottom: 1rem; }
   .filters[open] > summary { border-bottom: 1px solid var(--line-soft); margin-bottom: 1rem; }
   .row { grid-template-columns: 2.6rem minmax(0, 1fr); gap: 0 .8rem; align-items: start; padding: .7rem .8rem; }
@@ -1382,7 +1388,8 @@ a.media:hover { color: var(--accent); }
 <div class="layout">
 <aside class="side">
 <details class="filters" open>
-<summary><b>Filters</b>{{if .Active}}<em>{{join .Active " · "}}</em>{{end}}</summary>
+<summary><b>Filters</b>{{if .Active}}<em>{{join .Active " · "}}</em><a class="reset" href="/history" title="Reset filters"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8a4.8 4.8 0 1 0 1.4-3.4M3 2.6v2.6h2.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Reset</a>{{end}}</summary>
+{{if .Active}}<a class="reset top" href="/history" title="Reset filters"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8a4.8 4.8 0 1 0 1.4-3.4M3 2.6v2.6h2.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Reset</a>{{end}}
 {{if .Focus}}<div class="focus"><span>{{.Focus}}</span><a href="{{.FocusURL}}" title="Show everything">×</a></div>{{end}}
 <form class="search" method="get" action="/history">
 {{range .KeepNoQ}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
@@ -1398,7 +1405,6 @@ a.media:hover { color: var(--accent); }
 <nav class="chips">{{range .Periods}}<a{{if .On}} class="on"{{end}} href="{{.URL}}">{{.Label}}</a>{{end}}</nav>
 <h3>Stream</h3>
 <nav class="opts">{{range .Streams}}<a{{if .On}} class="on"{{end}} href="{{.URL}}"{{if .Tip}} title="{{.Tip}}"{{end}}><span>{{.Label}}</span></a>{{end}}</nav>
-{{if .Active}}<a class="clear" href="/history">Clear all filters</a>{{end}}
 <div class="rows">
 <h3>Rows per page</h3>
 <nav class="chips">{{range .Rows}}<a{{if .On}} class="on"{{end}} href="{{.URL}}">{{.Label}}</a>{{end}}</nav>
