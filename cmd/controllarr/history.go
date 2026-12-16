@@ -1427,6 +1427,39 @@ a.media:hover { color: var(--accent); }
 (function () {
   // "show more" grows the list in place: no navigation, so the scroll
   // position stays put; the URL is updated so a reload keeps the length.
+  // Filters, Reset, rows per page, search and title links swap the page in
+  // place instead of reloading it, so it doesn't blink: the sidebar, list
+  // and header totals are replaced, the scroll position and the phone's
+  // Filters panel stay as they are. Back/Forward still work.
+  async function swapTo(url, push) {
+    var res = await fetch(url, { headers: { "Accept": "text/html" } });
+    if (!res.ok) throw new Error(res.status);
+    var doc = new DOMParser().parseFromString(await res.text(), "text/html");
+    var f = document.querySelector(".filters"), open = f && f.open;
+    var q = document.activeElement && document.activeElement.name === "q";
+    ["aside.side", "#content", ".topbar .stat"].forEach(function (sel) {
+      var cur = document.querySelector(sel), next = doc.querySelector(sel);
+      if (cur && next) cur.replaceWith(next);
+    });
+    f = document.querySelector(".filters"); if (f) f.open = open;
+    if (q) { var i = document.querySelector('.search input[name="q"]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
+    if (push) history.pushState(null, "", res.redirected ? res.url : url);
+  }
+  function swapOrGo(url, push) { swapTo(url, push).catch(function () { window.location = url; }); }
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest("a");
+    if (!a || a.classList.contains("more") || a.target || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (a.origin !== location.origin || !/^\/history(\/rows)?$/.test(a.pathname) || a.closest(".tabbar")) return;
+    e.preventDefault();
+    swapOrGo(a.href, true);
+  });
+  document.addEventListener("submit", function (e) {
+    var form = e.target.closest("form.search");
+    if (!form) return;
+    e.preventDefault();
+    swapOrGo("/history?" + new URLSearchParams(new FormData(form)).toString(), true);
+  });
+  window.addEventListener("popstate", function () { swapOrGo(location.href, false); });
   document.addEventListener("click", async function (e) {
     var a = e.target.closest("a.more");
     if (!a) return;
