@@ -895,7 +895,8 @@ var historyTmpl = template.Must(template.New("history").Funcs(template.FuncMap{"
   --accent:    #1ea7e0; /* controllarr blue: selection and highlights */
   --arr:       #35d0e0;
   --err:       #ff6b6b;
-  --s1: #ffd166; --s2: #35d0e0; --s3: #b98aff; --s4: #43d492;
+  /* Session segments: one blue, stepped in lightness so neighbours still part. */
+  --s1: #1ea7e0; --s2: #8fd6f6; --s3: #136f9e; --s4: #c9ecfc;
 }
 * { box-sizing: border-box; }
 body {
