@@ -461,8 +461,13 @@ func groupPlays(recs []playRecord) []*play {
 	return plays
 }
 
+// segment is one part of a progress bar: a watched session, or the rest not
+// watched yet. Pointing at any part opens the popup listing every part, with
+// that part's line highlighted.
 type segment struct {
-	Left, Width, N int
+	Left, Width, N      int
+	Rest                bool
+	When, Range, Detail string // its line in the popup
 }
 
 type sessionNote struct {
@@ -610,7 +615,6 @@ func toRow(p *play, state string) historyRow {
 		if multi {
 			n = i%4 + 1
 		}
-		row.Segments = append(row.Segments, segment{Left: from, Width: max(to-from, 1), N: n})
 		start := s.Start.Local()
 		when := start.Format("15:04")
 		if !dateOnly(start, time.Local).Equal(lastDay) {
@@ -621,9 +625,21 @@ func toRow(p *play, state string) historyRow {
 		} else {
 			when += "–" + s.Stop.Local().Format("15:04")
 		}
+		detail := "watched " + fmtRuntime(s.PlayedSec*1000)
+		// Paused: the time the sitting lasted but nothing played.
+		// The live sitting gets "paused now" instead.
+		if paused := s.Stop.Sub(s.Start) - time.Duration(s.PlayedSec)*time.Second; paused >= time.Minute && !(live && i == len(sessions)-1) {
+			detail += " · paused " + fmtRuntime(paused.Milliseconds())
+		}
+		row.Segments = append(row.Segments, segment{Left: from, Width: max(to-from, 1), N: n,
+			When: when, Range: fmt.Sprintf("%d → %d%%", from, to), Detail: detail})
 		row.Sessions = append(row.Sessions, sessionNote{
 			N: n, When: when, Range: fmt.Sprintf("%d → %d%%", from, to), Spent: fmtRuntime(s.PlayedSec * 1000),
 		})
+	}
+	if prog < 100 {
+		row.Segments = append(row.Segments, segment{Left: prog, Width: 100 - prog, Rest: true,
+			When: "Not watched yet", Range: fmt.Sprintf("%d → 100%%", prog)})
 	}
 	return row
 }
@@ -832,13 +848,16 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 				if d := time.Since(ap.stateSince); d >= time.Minute {
 					row.StateFor = fmtRuntime(d.Milliseconds())
 				}
-				// and on the current session's line in the progress hover
-				if n := len(row.Sessions); n > 0 {
-					note := state
-					if row.StateFor != "" {
-						note += " " + row.StateFor
+				// and on the current part's popup in the progress bar
+				note := state + " now"
+				if row.StateFor != "" {
+					note += " " + row.StateFor
+				}
+				for i := len(row.Segments) - 1; i >= 0; i-- {
+					if !row.Segments[i].Rest {
+						row.Segments[i].Detail += " · " + note
+						break
 					}
-					row.Sessions[n-1].When += " · " + note
 				}
 			}
 			if ap.duration > 0 {
@@ -849,6 +868,9 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 					off += time.Since(ap.offsetAt).Milliseconds()
 				}
 				row.Pos, row.Length = fmtRuntime(min(off, ap.duration)), fmtRuntime(ap.duration)
+				if n := len(row.Segments); n > 0 && row.Segments[n-1].Rest && off < ap.duration {
+					row.Segments[n-1].Detail = fmtRuntime(ap.duration-off) + " left"
+				}
 			}
 			now = append(now, row)
 		}
@@ -1178,8 +1200,6 @@ h2.now span { color: var(--text-faint); }
 .pst { display: inline-flex; align-items: center; gap: .2rem; font-size: .74rem; color: var(--plex); font-weight: 650; text-transform: capitalize; white-space: nowrap; }
 .pst em { font-style: normal; font-weight: 500; text-transform: none; opacity: .75; margin-left: .15rem; }
 .pst svg { width: .8rem; height: .8rem; }
-.nprog .pop { left: 0; right: auto; }
-.nprog:hover .pop, .nprog:focus .pop { display: grid; grid-template-columns: auto auto auto auto; gap: .3rem .8rem; align-items: center; }
 .list { background: var(--surface); border: 1px solid var(--line-soft); border-radius: 12px; }
 .row {
   display: grid; grid-template-columns: 2.4rem minmax(0, 1fr) auto 8rem; gap: 0 1rem; align-items: center;
@@ -1234,24 +1254,39 @@ a.media:hover { color: var(--accent); }
 .when { white-space: nowrap; color: var(--text-dim); font-size: .85rem; font-variant-numeric: tabular-nums; text-align: right; line-height: 1.3; }
 .when small { display: block; color: var(--text-faint); font-size: .7rem; white-space: nowrap; }
 
-/* progress + per-session popover */
+/* progress bar: one part per session, plus what is not watched yet */
 .prog { position: relative; outline: none; cursor: default; padding: .3rem 0; }
 .dur { text-align: right; font-size: .85rem; color: var(--text-dim); font-variant-numeric: tabular-nums; }
 .track { position: relative; height: 5px; margin-top: .35rem; background: var(--surface-2); border-radius: 3px; }
 .track span { position: absolute; top: 0; height: 100%; border-radius: 3px; min-width: 3px; background: var(--c); }
 .track span + span { box-shadow: -2px 0 0 var(--surface); }
 .n1 { --c: var(--s1); } .n2 { --c: var(--s2); } .n3 { --c: var(--s3); } .n4 { --c: var(--s4); }
+/* Pointing at (or tapping) any part of the bar grows that part and opens the
+   popup listing every part, with its line highlighted; a taller invisible
+   hit area makes thin parts easy to catch. */
+.track .seg { cursor: default; outline: none; }
+.track .seg::before { content: ""; position: absolute; inset: -7px 0; }
+.track .seg.rest { background: transparent; }
+.track .seg:hover, .track .seg:focus { top: -2px; height: calc(100% + 4px); z-index: 3; }
+.track .seg.rest:hover, .track .seg.rest:focus { background: rgba(255, 255, 255, .13); }
 .pop {
   display: none; position: absolute; right: -.4rem; top: calc(100% + .35rem); z-index: 10;
   background: #20242d; border: 1px solid #323846; border-radius: 10px;
-  padding: .55rem .7rem; box-shadow: 0 12px 32px rgba(0, 0, 0, .45);
+  padding: .4rem .35rem; box-shadow: 0 12px 32px rgba(0, 0, 0, .45);
   font-size: .78rem; white-space: nowrap; font-variant-numeric: tabular-nums;
+  grid-template-columns: auto auto auto auto; row-gap: .1rem;
 }
-.prog:hover .pop, .prog:focus .pop { display: grid; grid-template-columns: auto auto auto auto; gap: .3rem .8rem; align-items: center; }
+.nprog .pop { left: 0; right: auto; }
+.prog:has(.seg:hover, .seg:focus) .pop, .nprog:has(.seg:hover, .seg:focus) .pop { display: grid; }
+.pop .pr { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; column-gap: .8rem; align-items: center; padding: .25rem .35rem; border-radius: 6px; }
+.pop .pr.hl { background: rgba(255, 255, 255, .07); }
 .pop i { width: .55rem; height: .55rem; border-radius: 2px; background: var(--c); }
-.pop .w { color: var(--text); }
-.pop .r, .pop .s { color: var(--text-faint); text-align: right; }
-.prog:hover .track, .prog:focus .track { box-shadow: 0 0 0 3px rgba(255, 255, 255, .04); }
+.pop .rest i { background: var(--surface-2); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .15); }
+.pop .w { color: var(--text-dim); }
+.pop .r, .pop .s { color: var(--text-faint); }
+.pop .r { text-align: right; }
+.pop .pr.hl .w { color: var(--text); }
+.pop .pr.hl .r, .pop .pr.hl .s { color: var(--text-dim); }
 
 .meta { color: var(--text-faint); font-size: .8rem; margin: .9rem .25rem 0; text-align: right; }
 .meta a { color: var(--text-dim); }
@@ -1287,7 +1322,6 @@ a.media:hover { color: var(--accent); }
   .prog { grid-column: 2; display: flex; align-items: center; gap: .7rem; padding: .45rem 0 0; }
   .dur { order: 2; font-size: .8rem; min-width: 3.4rem; }
   .track { flex: 1; margin: 0; }
-  .pop { left: 0; right: auto; }
 }
 ` + tabbarCSS + `</style>
 </head>
@@ -1307,10 +1341,10 @@ a.media:hover { color: var(--accent); }
 <div class="l2"><span class="tm">{{.Time}}</span><span class="d user">{{.User}}</span><span class="d" title="{{.Player}}">{{.Device}}</span>{{if .Res}}<span class="tag" title="{{.Quality}}">{{.Res}}</span>{{end}}{{if .Remote}}<span class="tag" title="{{if .IP}}{{.IP}}{{else}}remote{{end}}">remote</span>{{end}}{{if .VideoTC}}<span class="pill vtc tip" tabindex="0" data-tip="{{tip "video"}}">video transcode</span>{{else if .AudioTC}}<span class="pill atc tip" tabindex="0" data-tip="{{tip "audio"}}">audio transcode</span>{{else if .DirectStream}}<span class="pill ds tip" tabindex="0" data-tip="{{tip "direct"}}">direct stream</span>{{end}}{{if and .State (ne .State "playing")}}<span class="pill st">{{.State}}</span>{{end}}{{if .StopKey}}<button class="stop" data-session="{{.StopKey}}" data-what="{{.Media}} for {{.User}}">Stop</button>{{end}}</div>
 </div>
 <div class="when">{{.Time}}{{if gt (len .Sessions) 1}}<small>{{len .Sessions}} sessions</small>{{end}}</div>
-<div class="prog" tabindex="0">
+<div class="prog">
 <div class="dur" title="Watched (pauses not counted)">{{.Played}}</div>
-<div class="track">{{range .Segments}}<span class="n{{.N}}" style="left: {{.Left}}%; width: {{.Width}}%"></span>{{end}}</div>
-<div class="pop">{{range .Sessions}}<i class="n{{.N}}"></i><span class="w">{{.When}}</span><span class="r">{{.Range}}</span><span class="s">{{.Spent}}</span>{{end}}</div>
+<div class="track">{{range $i, $s := .Segments}}<span class="seg{{if .Rest}} rest{{else}} n{{.N}}{{end}}" data-i="{{$i}}" tabindex="0" style="left: {{.Left}}%; width: {{.Width}}%"></span>{{end}}</div>
+<div class="pop">{{range $i, $s := .Segments}}<div class="pr{{if .Rest}} rest{{else}} n{{.N}}{{end}}" data-i="{{$i}}"><i></i><span class="w">{{.When}}</span><span class="r">{{.Range}}</span><span class="s">{{.Detail}}</span></div>{{end}}</div>
 </div>
 </div>{{end}}
 {{define "nowrow"}}<div class="nrow">
@@ -1319,10 +1353,10 @@ a.media:hover { color: var(--accent); }
 <div class="l2"><span class="d user">{{.User}}</span><span class="d" title="{{.Player}}">{{.Device}}</span>{{if .Res}}<span class="tag" title="{{.Quality}}">{{.Res}}</span>{{end}}{{if .Remote}}<span class="tag" title="{{if .IP}}{{.IP}}{{else}}remote{{end}}">remote</span>{{end}}{{if .VideoTC}}<span class="pill vtc tip" tabindex="0" data-tip="{{tip "video"}}">video transcode</span>{{else if .AudioTC}}<span class="pill atc tip" tabindex="0" data-tip="{{tip "audio"}}">audio transcode</span>{{else if .DirectStream}}<span class="pill ds tip" tabindex="0" data-tip="{{tip "direct"}}">direct stream</span>{{end}}</div>
 {{if .StopKey}}<button class="stop nstop" data-session="{{.StopKey}}" data-what="{{.Media}} for {{.User}}" title="Stop this stream"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor"/></svg>Stop</button>{{end}}
 <div class="pslot">{{if and .State (ne .State "playing")}}<span class="pst"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="3.5" width="2.6" height="9" rx="1" fill="currentColor"/><rect x="9.4" y="3.5" width="2.6" height="9" rx="1" fill="currentColor"/></svg>{{.State}}{{if .StateFor}}<em>· {{.StateFor}}</em>{{end}}</span>{{end}}</div>
-<div class="nprog" tabindex="0">
-<div class="track"><i class="pos" style="width: {{.Progress}}"></i>{{range .Segments}}<span class="n{{.N}}" style="left: {{.Left}}%; width: {{.Width}}%"></span>{{end}}</div>
+<div class="nprog">
+<div class="track"><i class="pos" style="width: {{.Progress}}"></i>{{range $i, $s := .Segments}}<span class="seg{{if .Rest}} rest{{else}} n{{.N}}{{end}}" data-i="{{$i}}" tabindex="0" style="left: {{.Left}}%; width: {{.Width}}%"></span>{{end}}</div>
+<div class="pop">{{range $i, $s := .Segments}}<div class="pr{{if .Rest}} rest{{else}} n{{.N}}{{end}}" data-i="{{$i}}"><i></i><span class="w">{{.When}}</span><span class="r">{{.Range}}</span><span class="s">{{.Detail}}</span></div>{{end}}</div>
 <div class="dur">{{if .Pos}}<b>{{.Pos}}</b> / {{.Length}}{{else}}<b>{{.Progress}}</b>{{end}}{{if gt (len .Sessions) 1}} · {{len .Sessions}} sessions{{end}}</div>
-<div class="pop">{{range .Sessions}}<i class="n{{.N}}"></i><span class="w">{{.When}}</span><span class="r">{{.Range}}</span><span class="s">{{.Spent}}</span>{{end}}</div>
 </div>
 </div>{{end}}
 <div class="layout">
@@ -1378,6 +1412,15 @@ a.media:hover { color: var(--accent); }
       if (next) { document.getElementById("content").replaceWith(next); history.replaceState(null, "", a.href); }
     } catch (err) { window.location = a.href; }
   });
+  // Progress bar: highlight the popup line of the part pointed at or tapped.
+  function markPart(e) {
+    var seg = e.target.closest && e.target.closest(".seg");
+    if (!seg) return;
+    var box = seg.closest(".prog, .nprog");
+    box.querySelectorAll(".pop .pr").forEach(function (r) { r.classList.toggle("hl", r.dataset.i === seg.dataset.i); });
+  }
+  document.addEventListener("pointerover", markPart);
+  document.addEventListener("focusin", markPart);
   document.addEventListener("click", async function (e) {
     var b = e.target.closest("button.stop");
     if (!b || !confirm("Stop " + b.dataset.what + "?")) return;
