@@ -1085,6 +1085,9 @@ h2.now span { color: var(--text-faint); }
 .nprog .pos { position: absolute; left: 0; top: 0; height: 100%; border-radius: 3px; background: rgba(255, 209, 102, .35); }
 .nprog .dur { font-size: .74rem; color: var(--text-faint); text-align: left; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .nprog .dur b { color: var(--text-dim); font-weight: 550; }
+/* paused / buffering: shown where the position is, not as another pill */
+.nprog .pst { display: inline-flex; align-items: center; gap: .2rem; margin-right: .5rem; vertical-align: -.15em; color: var(--plex); font-weight: 650; text-transform: capitalize; }
+.nprog .pst svg { width: .8rem; height: .8rem; }
 .nprog .pop { left: 0; right: auto; }
 .nprog:hover .pop, .nprog:focus .pop { display: grid; grid-template-columns: auto auto auto auto; gap: .3rem .8rem; align-items: center; }
 .list { background: var(--surface); border: 1px solid var(--line-soft); border-radius: 12px; }
@@ -1221,12 +1224,12 @@ a.media:hover { color: var(--accent); }
 {{if .Poster}}<img class="poster" src="{{.Poster}}" loading="lazy" alt="">{{else}}<div class="poster"></div>{{end}}
 <div class="what">
 <div class="l1"><a class="media" href="{{.ItemURL}}">{{.Media}}</a>{{if .Title}}<span class="title">{{.Title}}</span>{{end}}</div>
-<div class="l2"><span class="d user">{{.User}}</span><span class="d" title="{{.Player}}">{{.Device}}</span>{{if .Res}}<span class="tag" title="{{.Quality}}">{{.Res}}</span>{{end}}{{if .Remote}}<span class="tag" title="{{if .IP}}{{.IP}}{{else}}remote{{end}}">remote</span>{{end}}{{if .VideoTC}}<span class="pill vtc tip" tabindex="0" data-tip="{{tip "video"}}">video transcode</span>{{else if .AudioTC}}<span class="pill atc tip" tabindex="0" data-tip="{{tip "audio"}}">audio transcode</span>{{else if .DirectStream}}<span class="pill ds tip" tabindex="0" data-tip="{{tip "direct"}}">direct stream</span>{{end}}{{if and .State (ne .State "playing")}}<span class="pill st">{{.State}}</span>{{end}}</div>
+<div class="l2"><span class="d user">{{.User}}</span><span class="d" title="{{.Player}}">{{.Device}}</span>{{if .Res}}<span class="tag" title="{{.Quality}}">{{.Res}}</span>{{end}}{{if .Remote}}<span class="tag" title="{{if .IP}}{{.IP}}{{else}}remote{{end}}">remote</span>{{end}}{{if .VideoTC}}<span class="pill vtc tip" tabindex="0" data-tip="{{tip "video"}}">video transcode</span>{{else if .AudioTC}}<span class="pill atc tip" tabindex="0" data-tip="{{tip "audio"}}">audio transcode</span>{{else if .DirectStream}}<span class="pill ds tip" tabindex="0" data-tip="{{tip "direct"}}">direct stream</span>{{end}}</div>
 </div>
 {{if .StopKey}}<button class="stop nstop" data-session="{{.StopKey}}" data-what="{{.Media}} for {{.User}}" title="Stop this stream"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor"/></svg>Stop</button>{{end}}
 <div class="nprog" tabindex="0">
 <div class="track"><i class="pos" style="width: {{.Progress}}"></i>{{range .Segments}}<span class="n{{.N}}" style="left: {{.Left}}%; width: {{.Width}}%"></span>{{end}}</div>
-<div class="dur">{{if .Pos}}<b>{{.Pos}}</b> / {{.Length}}{{else}}<b>{{.Progress}}</b>{{end}}{{if gt (len .Sessions) 1}} · {{len .Sessions}} sessions{{end}}</div>
+<div class="dur">{{if and .State (ne .State "playing")}}<span class="pst"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="3.5" width="2.6" height="9" rx="1" fill="currentColor"/><rect x="9.4" y="3.5" width="2.6" height="9" rx="1" fill="currentColor"/></svg>{{.State}}</span>{{end}}{{if .Pos}}<b>{{.Pos}}</b> / {{.Length}}{{else}}<b>{{.Progress}}</b>{{end}}{{if gt (len .Sessions) 1}} · {{len .Sessions}} sessions{{end}}</div>
 <div class="pop">{{range .Sessions}}<i class="n{{.N}}"></i><span class="w">{{.When}}</span><span class="r">{{.Range}}</span><span class="s">{{.Spent}}</span>{{end}}</div>
 </div>
 </div>{{end}}
