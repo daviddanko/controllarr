@@ -95,6 +95,7 @@ func sessionQuality(s PlexSession) string {
 	case res == "":
 	case isAllDigits(res):
 		res += "p"
+	case strings.HasSuffix(res, "p") && isAllDigits(strings.TrimSuffix(res, "p")): // Plex sometimes sends "1080p"
 	default:
 		res = strings.ToUpper(res) // 4k, sd
 	}
@@ -107,12 +108,21 @@ type activePlay struct {
 	lastPoll   time.Time
 	missed     int
 	state      string
+	stateSince time.Time // when it last changed state, for "Paused · 14m"
 	offset     int64     // playback position at offsetAt, ms
 	offsetAt   time.Time // when offset was read
 	duration   int64     // ms
 }
 
 var liveRefreshed time.Time
+
+// setState records the player state, noting when it changed.
+func (ap *activePlay) setState(state string, now time.Time) {
+	if state != ap.state || ap.stateSince.IsZero() {
+		ap.stateSince = now
+	}
+	ap.state = state
+}
 
 // refreshLive re-reads Plex's sessions when the History page loads, so a
 // pause or seek shows straight away instead of after the next 60s poll. It
@@ -134,7 +144,8 @@ func refreshLive() {
 	defer historyMu.Unlock()
 	for _, s := range sessions {
 		if ap, ok := historyActive[historyKey(s)]; ok {
-			ap.state, ap.offset, ap.duration, ap.offsetAt = s.Player.State, s.ViewOffset, s.Duration, time.Now()
+			ap.setState(s.Player.State, time.Now())
+			ap.offset, ap.duration, ap.offsetAt = s.ViewOffset, s.Duration, time.Now()
 		}
 	}
 }
@@ -181,7 +192,8 @@ func trackHistory(sessions []PlexSession, now time.Time) {
 			}
 			ap.rec.PlayedSec += int64(gap.Seconds())
 		}
-		ap.lastPoll, ap.missed, ap.state, ap.sessionKey = now, 0, s.Player.State, s.SessionKey
+		ap.lastPoll, ap.missed, ap.sessionKey = now, 0, s.SessionKey
+		ap.setState(s.Player.State, now)
 		ap.rec.Stop = now
 		ap.offset, ap.duration, ap.offsetAt = s.ViewOffset, s.Duration, now
 		if s.Duration > 0 {
@@ -435,7 +447,7 @@ type historyRow struct {
 	Device, Res, IP                                                 string
 	Remote, DirectStream, Finished, Abandoned                       bool
 	ItemURL, StopKey, Progress                                      string
-	Pos, Length                                                     string // live: playback position / runtime
+	Pos, Length, StateFor                                           string // live: position / runtime, how long paused
 	Poster                                                          string
 	VideoTC, AudioTC                                                bool
 	Segments                                                        []segment
@@ -764,6 +776,11 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 			}
 			row := toRow(p, state)
 			row.StopKey = ap.sessionKey
+			if state != "playing" {
+				if d := time.Since(ap.stateSince); d >= time.Minute {
+					row.StateFor = fmtRuntime(d.Milliseconds())
+				}
+			}
 			if ap.duration > 0 {
 				// The last poll can be up to a minute old: move on by the
 				// time since, while it is playing.
@@ -771,7 +788,7 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 				if ap.state == "playing" {
 					off += time.Since(ap.offsetAt).Milliseconds()
 				}
-				row.Pos, row.Length = fmtPlayTime(min(off, ap.duration)), fmtRuntime(ap.duration)
+				row.Pos, row.Length = fmtRuntime(min(off, ap.duration)), fmtRuntime(ap.duration)
 			}
 			now = append(now, row)
 		}
@@ -1093,6 +1110,7 @@ h2.now span { color: var(--text-faint); }
 /* paused / buffering: its own slot just above the start of the bar, next to
    the poster, kept even while playing so nothing shifts when it appears */
 .pst { display: inline-flex; align-items: center; gap: .2rem; font-size: .74rem; color: var(--plex); font-weight: 650; text-transform: capitalize; white-space: nowrap; }
+.pst em { font-style: normal; font-weight: 500; text-transform: none; opacity: .75; margin-left: .15rem; }
 .pst svg { width: .8rem; height: .8rem; }
 .nprog .pop { left: 0; right: auto; }
 .nprog:hover .pop, .nprog:focus .pop { display: grid; grid-template-columns: auto auto auto auto; gap: .3rem .8rem; align-items: center; }
@@ -1231,7 +1249,7 @@ a.media:hover { color: var(--accent); }
 <div class="l1"><a class="media" href="{{.ItemURL}}">{{.Media}}</a>{{if .Title}}<span class="title">{{.Title}}</span>{{end}}</div>
 <div class="l2"><span class="d user">{{.User}}</span><span class="d" title="{{.Player}}">{{.Device}}</span>{{if .Res}}<span class="tag" title="{{.Quality}}">{{.Res}}</span>{{end}}{{if .Remote}}<span class="tag" title="{{if .IP}}{{.IP}}{{else}}remote{{end}}">remote</span>{{end}}{{if .VideoTC}}<span class="pill vtc tip" tabindex="0" data-tip="{{tip "video"}}">video transcode</span>{{else if .AudioTC}}<span class="pill atc tip" tabindex="0" data-tip="{{tip "audio"}}">audio transcode</span>{{else if .DirectStream}}<span class="pill ds tip" tabindex="0" data-tip="{{tip "direct"}}">direct stream</span>{{end}}</div>
 {{if .StopKey}}<button class="stop nstop" data-session="{{.StopKey}}" data-what="{{.Media}} for {{.User}}" title="Stop this stream"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor"/></svg>Stop</button>{{end}}
-<div class="pslot">{{if and .State (ne .State "playing")}}<span class="pst"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="3.5" width="2.6" height="9" rx="1" fill="currentColor"/><rect x="9.4" y="3.5" width="2.6" height="9" rx="1" fill="currentColor"/></svg>{{.State}}</span>{{end}}</div>
+<div class="pslot">{{if and .State (ne .State "playing")}}<span class="pst"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="3.5" width="2.6" height="9" rx="1" fill="currentColor"/><rect x="9.4" y="3.5" width="2.6" height="9" rx="1" fill="currentColor"/></svg>{{.State}}{{if .StateFor}}<em>· {{.StateFor}}</em>{{end}}</span>{{end}}</div>
 <div class="nprog" tabindex="0">
 <div class="track"><i class="pos" style="width: {{.Progress}}"></i>{{range .Segments}}<span class="n{{.N}}" style="left: {{.Left}}%; width: {{.Width}}%"></span>{{end}}</div>
 <div class="dur">{{if .Pos}}<b>{{.Pos}}</b> / {{.Length}}{{else}}<b>{{.Progress}}</b>{{end}}{{if gt (len .Sessions) 1}} · {{len .Sessions}} sessions{{end}}</div>
