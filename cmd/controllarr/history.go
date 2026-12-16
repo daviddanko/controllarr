@@ -979,7 +979,27 @@ h2 {
 }
 main > h2:first-child { margin-top: .35rem; }
 h2 span { font-weight: 550; letter-spacing: .02em; text-transform: none; font-variant-numeric: tabular-nums; }
-h2.now { color: var(--accent); }
+/* Now playing: its own tinted box, compact rows with the bar under the pills,
+   and a line under the whole block before the history starts. */
+.nowbox {
+  margin: .35rem 0 0; padding: .75rem .9rem .3rem; border-radius: 12px;
+  background: rgba(255, 209, 102, .045); border: 1px solid rgba(255, 209, 102, .22);
+}
+.nowbox + h2, .nowbox + .meta, .nowbox + .empty { margin-top: 1.6rem; padding-top: 1.4rem; border-top: 1px solid var(--line-soft); }
+h2.now { color: var(--accent); margin: 0 0 .2rem; padding: 0; }
+h2.now span { color: var(--text-faint); }
+.nrow { display: grid; grid-template-columns: 2rem minmax(0, 1fr); gap: 0 .85rem; align-items: center; padding: .6rem 0; }
+.nrow + .nrow { border-top: 1px solid rgba(255, 209, 102, .1); }
+.nrow .poster { width: 2rem; height: 3rem; }
+.nprog { display: flex; align-items: center; gap: .65rem; margin-top: .45rem; position: relative; outline: none; }
+.nprog .track { width: 14rem; max-width: 60%; margin: 0; height: 4px; }
+.nprog .track span + span { box-shadow: -2px 0 0 #1f2128; }
+/* where playback is now; the watched sessions sit on top */
+.nprog .pos { position: absolute; left: 0; top: 0; height: 100%; border-radius: 3px; background: rgba(255, 209, 102, .35); }
+.nprog .dur { font-size: .74rem; color: var(--text-faint); text-align: left; }
+.nprog .dur b { color: var(--text-dim); font-weight: 550; }
+.nprog .pop { left: 0; right: auto; }
+.nprog:hover .pop, .nprog:focus .pop { display: grid; grid-template-columns: auto auto auto auto; gap: .3rem .8rem; align-items: center; }
 .list { background: var(--surface); border: 1px solid var(--line-soft); border-radius: 12px; }
 .row {
   display: grid; grid-template-columns: 2.4rem minmax(0, 1fr) 3.4rem 8rem; gap: 0 1rem; align-items: center;
@@ -1109,6 +1129,18 @@ a.media:hover { color: var(--accent); }
 <div class="pop">{{range .Sessions}}<i class="n{{.N}}"></i><span class="w">{{.When}}</span><span class="r">{{.Range}}</span><span class="s">{{.Spent}}</span>{{end}}</div>
 </div>
 </div>{{end}}
+{{define "nowrow"}}<div class="nrow">
+{{if .Poster}}<img class="poster" src="{{.Poster}}" loading="lazy" alt="">{{else}}<div class="poster"></div>{{end}}
+<div class="what">
+<div class="l1"><a class="media" href="{{.ItemURL}}">{{.Media}}</a>{{if .Title}}<span class="title">{{.Title}}</span>{{end}}</div>
+<div class="l2"><span class="d user">{{.User}}</span><span class="d" title="{{.Player}}">{{.Device}}</span>{{if .Res}}<span class="tag" title="{{.Quality}}">{{.Res}}</span>{{end}}{{if .Remote}}<span class="tag" title="{{if .IP}}{{.IP}}{{else}}remote{{end}}">remote</span>{{end}}{{if .VideoTC}}<span class="pill vtc tip" tabindex="0" data-tip="{{tip "video"}}">video transcode</span>{{else if .AudioTC}}<span class="pill atc tip" tabindex="0" data-tip="{{tip "audio"}}">audio transcode</span>{{else if .DirectStream}}<span class="pill ds tip" tabindex="0" data-tip="{{tip "direct"}}">direct stream</span>{{end}}{{if and .State (ne .State "playing")}}<span class="pill st">{{.State}}</span>{{end}}{{if .StopKey}}<button class="stop" data-session="{{.StopKey}}" data-what="{{.Media}} for {{.User}}">Stop</button>{{end}}</div>
+<div class="nprog" tabindex="0">
+<div class="track"><i class="pos" style="width: {{.Progress}}"></i>{{range .Segments}}<span class="n{{.N}}" style="left: {{.Left}}%; width: {{.Width}}%"></span>{{end}}</div>
+<div class="dur"><b>{{.Progress}}</b> · {{.Played}}{{if gt (len .Sessions) 1}} · {{len .Sessions}} sessions{{end}}</div>
+<div class="pop">{{range .Sessions}}<i class="n{{.N}}"></i><span class="w">{{.When}}</span><span class="r">{{.Range}}</span><span class="s">{{.Spent}}</span>{{end}}</div>
+</div>
+</div>
+</div>{{end}}
 <div class="layout">
 <aside class="side">
 <details class="filters" open>
@@ -1137,7 +1169,7 @@ a.media:hover { color: var(--accent); }
 {{if .Disabled}}
 <div class="empty">History is off — set PLEX_URL and PLEX_TOKEN (and leave PLEX_HISTORY on).</div>
 {{else}}
-{{if .Now}}<h2 class="now">Now playing</h2><div class="list">{{range .Now}}{{template "row" .}}{{end}}</div>{{end}}
+{{if .Now}}<section class="nowbox"><h2 class="now">Now playing{{if gt (len .Now) 1}}<span>{{len .Now}} streams</span>{{end}}</h2>{{range .Now}}{{template "nowrow" .}}{{end}}</section>{{end}}
 {{range .Days}}<h2>{{.Label}}</h2><div class="list">{{range .Rows}}{{template "row" .}}{{end}}</div>
 {{else}}{{if not .Now}}<div class="empty">No plays recorded{{if .Active}} matching these filters{{end}} yet.</div>{{end}}{{end}}
 {{if .Days}}<div class="meta">{{if .Truncated}}showing latest {{.Count}} of {{.Total}} · <a class="more" href="{{.MoreURL}}">show {{.More}} more</a> · {{end}}auto-refreshes every 60s</div>{{end}}
