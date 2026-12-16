@@ -993,7 +993,8 @@ h2.now { color: var(--accent); }
 a.media:hover { color: var(--accent); }
 .row.ab { opacity: .5; }
 .row.ab:hover { opacity: .85; }
-.done { color: var(--text-faint); opacity: .6; margin-left: .45rem; font-size: .68rem; font-weight: 400; }
+.done { display: inline-flex; color: var(--text-faint); opacity: .7; margin-left: .45rem; vertical-align: -.12em; }
+.done svg { width: .9rem; height: .9rem; }
 .stop {
   margin-left: .5rem; vertical-align: 1px; font: inherit; font-size: .68rem; font-weight: 650; line-height: 1;
   padding: .22rem .55rem; border-radius: 999px; cursor: pointer;
@@ -1098,7 +1099,7 @@ a.media:hover { color: var(--accent); }
 {{define "row"}}<div class="row{{if .Abandoned}} ab{{end}}"{{if .Abandoned}} title="Not finished: stopped at {{.Progress}}"{{end}}>
 {{if .Poster}}<img class="poster" src="{{.Poster}}" loading="lazy" alt="">{{else}}<div class="poster"></div>{{end}}
 <div class="what">
-<div class="l1"><a class="media" href="{{.ItemURL}}">{{.Media}}</a>{{if .Title}}<span class="title">{{.Title}}</span>{{end}}{{if .Finished}}<span class="done" title="Finished">✓</span>{{end}}</div>
+<div class="l1"><a class="media" href="{{.ItemURL}}">{{.Media}}</a>{{if .Title}}<span class="title">{{.Title}}</span>{{end}}{{if .Finished}}<span class="done" title="Finished" aria-label="Finished"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6.6"/><path d="M5.3 8.2l1.8 1.8 3.6-3.8"/></svg></span>{{end}}</div>
 <div class="l2"><span class="tm">{{.Time}}</span><span class="d user">{{.User}}</span><span class="d" title="{{.Player}}">{{.Device}}</span>{{if .Res}}<span class="tag" title="{{.Quality}}">{{.Res}}</span>{{end}}{{if .Remote}}<span class="tag" title="{{if .IP}}{{.IP}}{{else}}remote{{end}}">remote</span>{{end}}{{if .VideoTC}}<span class="pill vtc tip" tabindex="0" data-tip="{{tip "video"}}">video transcode</span>{{else if .AudioTC}}<span class="pill atc tip" tabindex="0" data-tip="{{tip "audio"}}">audio transcode</span>{{else if .DirectStream}}<span class="pill ds tip" tabindex="0" data-tip="{{tip "direct"}}">direct stream</span>{{end}}{{if and .State (ne .State "playing")}}<span class="pill st">{{.State}}</span>{{end}}{{if .StopKey}}<button class="stop" data-session="{{.StopKey}}" data-what="{{.Media}} for {{.User}}">Stop</button>{{end}}</div>
 </div>
 <div class="when">{{.Time}}{{if gt (len .Sessions) 1}}<small>{{len .Sessions}} sessions</small>{{end}}</div>
