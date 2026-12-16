@@ -702,7 +702,7 @@ main { max-width: 1200px; margin: 0 auto; }
 }
 .bar {
   display: flex; align-items: center; gap: .85rem;
-  max-width: 1200px; margin: 0 auto; padding: 0 1.25rem;
+  max-width: calc(1200px + 2.5rem); margin: 0 auto; padding: 0 1.25rem;
 }
 .titles { display: flex; flex-direction: column; gap: .12rem; margin-right: auto; position: relative; }
 .subs { display: flex; gap: .8rem; }

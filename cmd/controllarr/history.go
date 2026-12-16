@@ -22,8 +22,10 @@ import (
 //
 // A lightweight stand-in for Tautulli's history: the session poll that drives
 // the transcode alerts also follows each stream, and when it ends one line is
-// appended to plex-history.jsonl next to controllarr.log. /history reads that
-// file back. Plays are kept forever (a line is ~350 bytes).
+// appended to plex-history.jsonl (JSON Lines: one JSON object per line, so a
+// play is a cheap append) next to controllarr.log. Each line is one session;
+// /history joins sessions that resume the same item into one play. Kept
+// forever (a line is ~350 bytes).
 
 const sessionPollInterval = 60 * time.Second
 
@@ -57,7 +59,8 @@ type playRecord struct {
 	Quality   string    `json:"quality,omitempty"`  // "1080p HEVC"
 	Decision  string    `json:"decision"`           // worst seen: direct play < direct stream < transcode
 	PlayedSec int64     `json:"playedSec"`          // time actually playing, pauses excluded
-	Progress  int       `json:"progress"`           // furthest point reached, % of runtime
+	From      int       `json:"from"`               // where the session started, % of runtime
+	Progress  int       `json:"progress"`           // where it got to, % of runtime
 	Source    string    `json:"source,omitempty"`   // "tautulli" for imported plays
 }
 
@@ -130,6 +133,9 @@ func trackHistory(sessions []PlexSession, now time.Time) {
 			}
 			if s.Type == "episode" {
 				rec.Show = s.GrandparentTitle
+			}
+			if s.Duration > 0 {
+				rec.From = min(int(s.ViewOffset*100/s.Duration), 100)
 			}
 			ap = &activePlay{rec: rec, lastPoll: now}
 			historyActive[key] = ap
@@ -266,9 +272,88 @@ func setupHistory() {
 
 const historyDefaultRows = 500
 
+// A play is one or more sessions of the same item by the same user, each one
+// resuming the last (Tautulli calls this grouping). A play stays open for
+// resuming until it reaches playFinishedPct or goes quiet for playResumeWithin.
+const (
+	playFinishedPct  = 90
+	playResumeWithin = 14 * 24 * time.Hour
+)
+
+type play struct {
+	sessions []playRecord // oldest first
+}
+
+func (p *play) first() playRecord { return p.sessions[0] }
+func (p *play) last() playRecord  { return p.sessions[len(p.sessions)-1] }
+
+func (p *play) played() int64 {
+	var n int64
+	for _, s := range p.sessions {
+		n += s.PlayedSec
+	}
+	return n
+}
+
+func (p *play) progress() int {
+	m := 0
+	for _, s := range p.sessions {
+		m = max(m, s.Progress)
+	}
+	return m
+}
+
+func (p *play) decision() string {
+	d := decisionDirectPlay
+	for _, s := range p.sessions {
+		if decisionRank(s.Decision) > decisionRank(d) {
+			d = s.Decision
+		}
+	}
+	return d
+}
+
+func playItemKey(r playRecord) string {
+	if r.RatingKey != "" {
+		return strings.ToLower(r.User) + "|" + r.RatingKey
+	}
+	return strings.ToLower(r.User) + "|" + r.Media
+}
+
+// groupPlays joins each user's consecutive sessions of the same item.
+// recs must be sorted oldest first.
+func groupPlays(recs []playRecord) []*play {
+	var plays []*play
+	open := map[string]*play{} // user → their latest play
+	for _, r := range recs {
+		u := strings.ToLower(r.User)
+		if p := open[u]; p != nil && playItemKey(p.last()) == playItemKey(r) &&
+			p.progress() < playFinishedPct && r.Start.Sub(p.last().Stop) < playResumeWithin {
+			p.sessions = append(p.sessions, r)
+			continue
+		}
+		p := &play{sessions: []playRecord{r}}
+		plays = append(plays, p)
+		open[u] = p
+	}
+	return plays
+}
+
+type segment struct {
+	Left, Width, N int
+	Title          string
+}
+
+type sessionNote struct {
+	N     int
+	Label string
+}
+
 type historyRow struct {
-	Time, User, Media, Title, Player, Quality, Played, State, Decision, Where string
-	Progress                                                                  int
+	Time, User, Media, Title, Player, Quality, Played, State, Where string
+	Transcode                                                       bool
+	Segments                                                        []segment
+	Sessions                                                        []sessionNote
 }
 
 type historyDay struct {
@@ -320,31 +405,64 @@ func fmtHours(sec int64) string {
 	return fmt.Sprintf("%dh %dm", h, m)
 }
 
-func toRow(r playRecord, state string) historyRow {
-	t := r.Start.Local().Format("15:04")
-	if state == "" {
-		t += "–" + r.Stop.Local().Format("15:04")
+// sessionSpan is "18:02–19:10", with the weekday when it isn't on day.
+func sessionSpan(s playRecord, day time.Time, live bool) string {
+	start := s.Start.Local()
+	t := start.Format("15:04")
+	if !dateOnly(start, time.Local).Equal(dateOnly(day, time.Local)) {
+		t = start.Format("Mon 2 Jan") + " " + t
 	}
-	title := r.Title
-	if title == r.Media || strings.HasPrefix(r.Media, title+" (") {
+	if !live {
+		t += "–" + s.Stop.Local().Format("15:04")
+	}
+	return t
+}
+
+func toRow(p *play, state string) historyRow {
+	last := p.last()
+	live := state != ""
+	title := last.Title
+	if title == last.Media || strings.HasPrefix(last.Media, title+" (") {
 		title = ""
 	}
 	where := ""
-	if r.Location == "wan" {
+	if last.Location == "wan" {
 		where = "remote"
-		if r.IP != "" {
-			where += " " + r.IP
+		if last.IP != "" {
+			where += " " + last.IP
 		}
 	}
-	decision := r.Decision
-	if decision == decisionDirectPlay {
-		decision = ""
+	quality := ""
+	for _, s := range p.sessions {
+		if s.Quality != "" {
+			quality = s.Quality
+		}
 	}
-	return historyRow{
-		Time: t, User: r.User, Media: r.Media, Title: title, Player: r.Player,
-		Quality: r.Quality, Played: fmtPlayTime(r.PlayedSec * 1000), Progress: r.Progress,
-		Decision: decision, Where: where, State: state,
+	row := historyRow{
+		Time: sessionSpan(playRecord{Start: p.first().Start, Stop: last.Stop}, last.Start, live), User: last.User, Media: last.Media, Title: title,
+		Player: last.Player, Quality: quality, Played: fmtPlayTime(p.played() * 1000),
+		Transcode: p.decision() == decisionTranscode, Where: where, State: state,
 	}
+	multi := len(p.sessions) > 1
+	for i, s := range p.sessions {
+		from, to := s.From, s.Progress
+		if to < from {
+			from = to
+		}
+		span := sessionSpan(s, last.Start, live && i == len(p.sessions)-1)
+		n := 0
+		if multi {
+			n = i%4 + 1
+		}
+		row.Segments = append(row.Segments, segment{
+			Left: from, Width: max(to-from, 1), N: n,
+			Title: fmt.Sprintf("%s · %d–%d%% · %s", span, from, to, fmtPlayTime(s.PlayedSec*1000)),
+		})
+		if multi {
+			row.Sessions = append(row.Sessions, sessionNote{N: n, Label: fmt.Sprintf("%s · %d→%d%%", span, from, to)})
+		}
+	}
+	return row
 }
 
 func dayLabel(t time.Time) string {
@@ -394,6 +512,16 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	qs := r.URL.Query()
+
+	if qs.Get("format") == "json" {
+		if recs == nil {
+			recs = []playRecord{}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(recs)
+		return
+	}
+
 	user := strings.TrimSpace(qs.Get("user"))
 	player := strings.TrimSpace(qs.Get("player"))
 	typ := strings.TrimSpace(qs.Get("type"))
@@ -405,75 +533,89 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 	if days > 0 {
 		since = dateOnly(time.Now(), time.Local).AddDate(0, 0, -(days - 1))
 	}
-	// matchExceptUser lets the per-user totals honour every other filter.
-	matchExceptUser := func(p playRecord) bool {
-		switch {
-		case player != "" && p.Player != player,
-			typ != "" && p.Type != typ,
-			decision != "" && p.Decision != decision,
-			!since.IsZero() && p.Start.Before(since):
+	// A play matches on its latest session's day and on any session's player
+	// or text. matchExceptUser lets the per-user totals honour every other
+	// filter.
+	matchExceptUser := func(p *play) bool {
+		last := p.last()
+		if typ != "" && last.Type != typ ||
+			decision != "" && p.decision() != decision ||
+			!since.IsZero() && last.Start.Before(since) {
 			return false
-		case qLower != "":
-			hay := strings.ToLower(p.Media + " " + p.Title + " " + p.Show + " " + p.Library + " " + p.Player + " " + p.IP)
-			return strings.Contains(hay, qLower)
 		}
-		return true
+		okPlayer, okQ := player == "", qLower == ""
+		for _, s := range p.sessions {
+			okPlayer = okPlayer || s.Player == player
+			if !okQ {
+				hay := strings.ToLower(s.Media + " " + s.Title + " " + s.Show + " " + s.Library + " " + s.Player + " " + s.IP)
+				okQ = strings.Contains(hay, qLower)
+			}
+		}
+		return okPlayer && okQ
 	}
-	match := func(p playRecord) bool {
-		return (user == "" || strings.EqualFold(p.User, user)) && matchExceptUser(p)
+	match := func(p *play) bool {
+		return (user == "" || strings.EqualFold(p.last().User, user)) && matchExceptUser(p)
 	}
 
+	sort.SliceStable(recs, func(i, j int) bool { return recs[i].Start.Before(recs[j].Start) })
+	plays := groupPlays(recs)
+
 	users, players, types := map[string]bool{}, map[string]bool{}, map[string]bool{}
-	var filtered []playRecord
-	var playedTotal int64
-	perUser := map[string]*struct {
+	type tally struct {
 		sec   int64
 		plays int
-	}{}
-	for _, p := range recs {
-		users[p.User], players[p.Player], types[p.Type] = true, true, true
+	}
+	perUser := map[string]*tally{}
+	var filtered []*play
+	var playedTotal int64
+	for _, p := range plays {
+		for _, s := range p.sessions {
+			users[s.User], players[s.Player], types[s.Type] = true, true, true
+		}
 		if matchExceptUser(p) {
-			t := perUser[p.User]
+			t := perUser[p.last().User]
 			if t == nil {
-				t = &struct {
-					sec   int64
-					plays int
-				}{}
-				perUser[p.User] = t
+				t = &tally{}
+				perUser[p.last().User] = t
 			}
-			t.sec += p.PlayedSec
+			t.sec += p.played()
 			t.plays++
 		}
 		if match(p) {
 			filtered = append(filtered, p)
-			playedTotal += p.PlayedSec
+			playedTotal += p.played()
 		}
 	}
-	sort.SliceStable(filtered, func(i, j int) bool { return filtered[i].Start.After(filtered[j].Start) })
+	// Newest first, by the latest session.
+	sort.SliceStable(filtered, func(i, j int) bool { return filtered[i].last().Start.After(filtered[j].last().Start) })
 
+	// Now playing: a live stream that resumes a recent play shows its earlier
+	// sessions too.
 	var now []historyRow
 	historyMu.Lock()
 	for _, ap := range historyActive {
 		users[ap.rec.User], players[ap.rec.Player], types[ap.rec.Type] = true, true, true
-		if match(ap.rec) {
+		p := &play{sessions: []playRecord{ap.rec}}
+		for i := len(plays) - 1; i >= 0; i-- {
+			prev := plays[i]
+			if strings.EqualFold(prev.last().User, ap.rec.User) {
+				if playItemKey(prev.last()) == playItemKey(ap.rec) && prev.progress() < playFinishedPct &&
+					ap.rec.Start.Sub(prev.last().Stop) < playResumeWithin {
+					p.sessions = append(append([]playRecord{}, prev.sessions...), ap.rec)
+				}
+				break
+			}
+		}
+		if match(p) {
 			state := ap.state
 			if state == "" {
 				state = "playing"
 			}
-			now = append(now, toRow(ap.rec, state))
+			now = append(now, toRow(p, state))
 		}
 	}
 	historyMu.Unlock()
 	sort.Slice(now, func(i, j int) bool { return now[i].User < now[j].User })
-
-	if qs.Get("format") == "json" {
-		if filtered == nil {
-			filtered = []playRecord{}
-		}
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(filtered)
-		return
-	}
 
 	limit := historyDefaultRows
 	if v, err := strconv.Atoi(qs.Get("n")); err == nil && v > 0 {
@@ -488,14 +630,14 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 	var dayList []historyDay
 	var daySec []int64
 	for _, p := range filtered {
-		label := dayLabel(p.Start)
+		label := dayLabel(p.last().Start)
 		if len(dayList) == 0 || dayList[len(dayList)-1].Label != label {
 			dayList = append(dayList, historyDay{Label: label})
 			daySec = append(daySec, 0)
 		}
 		i := len(dayList) - 1
 		dayList[i].Rows = append(dayList[i].Rows, toRow(p, ""))
-		daySec[i] += p.PlayedSec
+		daySec[i] += p.played()
 	}
 	for i := range dayList {
 		dayList[i].Played = fmtHours(daySec[i])
@@ -532,7 +674,11 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 	}
 	decisions := []historyOpt{}
 	for _, d := range []string{decisionDirectPlay, decisionDirectStream, decisionTranscode} {
-		decisions = append(decisions, historyOpt{Value: d, Label: strings.ToUpper(d[:1]) + d[1:], Selected: d == decision})
+		label := strings.ToUpper(d[:1]) + d[1:]
+		if d == decisionTranscode {
+			label = "Video transcode"
+		}
+		decisions = append(decisions, historyOpt{Value: d, Label: label, Selected: d == decision})
 	}
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -575,6 +721,7 @@ var historyTmpl = template.Must(template.New("history").Parse(`<!doctype html>
   --plex:      #ffd166;
   --arr:       #35d0e0;
   --err:       #ff6b6b;
+  --s1: #ffd166; --s2: #35d0e0; --s3: #b98aff; --s4: #43d492;
 }
 * { box-sizing: border-box; }
 body {
@@ -583,7 +730,7 @@ body {
   font: 15px/1.55 ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
-main { max-width: 1000px; margin: 0 auto; }
+main { max-width: 1200px; margin: 0 auto; }
 .topbar {
   margin: 0 -1.25rem 1.25rem; padding: 1.1rem 0 .9rem;
   background: rgba(20, 22, 28, .6);
@@ -593,7 +740,7 @@ main { max-width: 1000px; margin: 0 auto; }
 }
 .bar {
   display: flex; align-items: center; gap: .85rem; flex-wrap: wrap;
-  max-width: 1000px; margin: 0 auto; padding: 0 1.25rem;
+  max-width: calc(1200px + 2.5rem); margin: 0 auto; padding: 0 1.25rem;
 }
 .titles { display: flex; flex-direction: column; gap: .12rem; margin-right: auto; position: relative; }
 h1 { margin: 0; font-size: 1.05rem; font-weight: 650; letter-spacing: -.01em; }
@@ -650,11 +797,17 @@ h2.now { color: var(--plex); }
 .detail { color: var(--text-faint); font-size: .82rem; }
 .detail .user { color: var(--text-dim); }
 .stats { text-align: right; font-variant-numeric: tabular-nums; font-size: .85rem; color: var(--text-dim); white-space: nowrap; }
-.pct { display: block; width: 5rem; height: 3px; margin: .35rem 0 0 auto; background: var(--surface-2); border-radius: 2px; }
-.pct span { display: block; height: 100%; background: var(--plex); border-radius: 2px; }
+.pct { display: block; position: relative; width: 8rem; height: 4px; margin: .4rem 0 0 auto; background: var(--surface-2); border-radius: 2px; }
+.pct span { position: absolute; top: 0; height: 100%; background: var(--plex); border-radius: 2px; min-width: 2px; }
+.pct span.n2, .sess .n2 { --c: var(--s2); }
+.pct span.n1, .sess .n1 { --c: var(--s1); }
+.pct span.n3, .sess .n3 { --c: var(--s3); }
+.pct span.n4, .sess .n4 { --c: var(--s4); }
+.pct span[class^=n] { background: var(--c); }
+.sess { display: flex; flex-wrap: wrap; gap: .1rem .9rem; margin-top: .15rem; font-size: .76rem; color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.sess span::before { content: ""; display: inline-block; width: .5rem; height: .5rem; border-radius: 2px; margin-right: .35rem; background: var(--c); vertical-align: 0; }
 .tag { font-size: .7rem; font-weight: 650; padding: .05rem .4rem; border-radius: 5px; margin-left: .35rem; vertical-align: 1px; border: 1px solid currentColor; white-space: nowrap; }
-.tag.transcode { color: var(--err); }
-.tag.direct { color: var(--arr); }
+.tc { font-size: .72rem; color: rgba(255, 107, 107, .7); margin-left: .45rem; white-space: nowrap; }
 .tag.st { color: var(--plex); }
 .meta { color: var(--text-faint); font-size: .8rem; margin: .8rem 0 0; text-align: right; }
 .meta a { color: var(--text-dim); }
@@ -670,6 +823,7 @@ h2.now { color: var(--plex); }
   form.filters { width: 100%; }
   form.filters select, form.filters input[type=search] { flex: 1 1 45%; max-width: none; min-width: 0; }
   .row { grid-template-columns: 1fr auto; }
+  .pct { width: 5.5rem; }
   .time { grid-column: 1 / -1; }
 }
 </style>
@@ -711,10 +865,11 @@ h2.now { color: var(--plex); }
 {{define "row"}}<div class="row">
 <div class="time">{{.Time}}</div>
 <div class="what">
-<div><span class="media">{{.Media}}</span>{{if .Title}} <span class="title">· {{.Title}}</span>{{end}}{{if eq .Decision "transcode"}}<span class="tag transcode">transcode</span>{{else if .Decision}}<span class="tag direct">{{.Decision}}</span>{{end}}{{if and .State (ne .State "playing")}}<span class="tag st">{{.State}}</span>{{end}}</div>
-<div class="detail"><span class="user">{{.User}}</span> · {{.Player}}{{if .Quality}} · {{.Quality}}{{end}}{{if .Where}} · {{.Where}}{{end}}</div>
+<div><span class="media">{{.Media}}</span>{{if .Title}} <span class="title">· {{.Title}}</span>{{end}}{{if and .State (ne .State "playing")}}<span class="tag st">{{.State}}</span>{{end}}</div>
+<div class="detail"><span class="user">{{.User}}</span> · {{.Player}}{{if .Quality}} · {{.Quality}}{{end}}{{if .Where}} · {{.Where}}{{end}}{{if .Transcode}}<span class="tc">video transcode</span>{{end}}</div>
+{{if .Sessions}}<div class="sess">{{range .Sessions}}<span class="n{{.N}}">{{.Label}}</span>{{end}}</div>{{end}}
 </div>
-<div class="stats">{{.Played}}<span class="pct"><span style="width: {{.Progress}}%"></span></span></div>
+<div class="stats">{{.Played}}<span class="pct">{{range .Segments}}<span{{if .N}} class="n{{.N}}"{{end}} style="left: {{.Left}}%; width: {{.Width}}%" title="{{.Title}}"></span>{{end}}</span></div>
 </div>{{end}}
 {{if .Disabled}}
 <div class="empty">History is off — set PLEX_URL and PLEX_TOKEN (and leave PLEX_HISTORY on).</div>

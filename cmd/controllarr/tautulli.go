@@ -10,16 +10,19 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 )
 
 // ── Tautulli history import ───────────────────────────────────────────────────
 //
-// POST /history/import-tautulli pulls every play from Tautulli's get_history
-// API (TAUTULLI_URL + TAUTULLI_API_KEY) and merges it into plex-history.jsonl.
-// Safe to run more than once: a play already on file (same user and item,
-// started within 5 minutes) is skipped, so it also tolerates running while
-// both Tautulli and controllarr are recording.
+// POST /history/import-tautulli pulls every session from Tautulli's
+// get_history API (TAUTULLI_URL + TAUTULLI_API_KEY, ungrouped) plus each
+// session's get_stream_data for the video-only decision and quality, and
+// merges them into plex-history.jsonl. Plays imported earlier are replaced, so
+// it can be re-run; a session controllarr recorded itself (same user and item,
+// started within 5 minutes) wins over Tautulli's copy.
 
 const tautulliPage = 1000
 
@@ -43,6 +46,7 @@ func (f *flexInt) UnmarshalJSON(b []byte) error {
 }
 
 type tautulliRow struct {
+	RowID            flexInt `json:"row_id"`
 	Started          flexInt `json:"started"`
 	Stopped          flexInt `json:"stopped"`
 	Duration         flexInt `json:"duration"`
@@ -80,7 +84,7 @@ type tautulliResp struct {
 
 func fetchTautulliPage(base, key string, start int) ([]tautulliRow, int, error) {
 	q := url.Values{
-		"apikey": {key}, "cmd": {"get_history"}, "grouping": {"1"},
+		"apikey": {key}, "cmd": {"get_history"}, "grouping": {"0"},
 		"order_column": {"date"}, "order_dir": {"asc"},
 		"start": {strconv.Itoa(start)}, "length": {strconv.Itoa(tautulliPage)},
 	}
@@ -150,6 +154,55 @@ func (t tautulliRow) toRecord() playRecord {
 	return r
 }
 
+type tautulliStream struct {
+	Response struct {
+		Result string `json:"result"`
+		Data   struct {
+			VideoDecision       string `json:"video_decision"` // direct play, copy, transcode
+			VideoFullResolution string `json:"video_full_resolution"`
+			VideoResolution     string `json:"video_resolution"`
+			VideoCodec          string `json:"video_codec"`
+		} `json:"data"`
+	} `json:"response"`
+}
+
+// fetchTautulliStream returns one session's video decision and source
+// quality; ok=false when Tautulli has no stream data for it.
+func fetchTautulliStream(client *http.Client, base, key string, rowID int64) (decision, quality string, ok bool) {
+	q := url.Values{"apikey": {key}, "cmd": {"get_stream_data"}, "row_id": {strconv.FormatInt(rowID, 10)}}
+	resp, err := client.Get(base + "/api/v2?" + q.Encode())
+	if err != nil {
+		return "", "", false
+	}
+	defer resp.Body.Close()
+	var ts tautulliStream
+	if resp.StatusCode != http.StatusOK || json.NewDecoder(resp.Body).Decode(&ts) != nil || ts.Response.Result != "success" {
+		return "", "", false
+	}
+	d := ts.Response.Data
+	switch d.VideoDecision {
+	case "transcode":
+		decision = decisionTranscode
+	case "copy":
+		decision = decisionDirectStream
+	case "":
+		return "", "", false
+	default:
+		decision = decisionDirectPlay
+	}
+	res := d.VideoFullResolution
+	if res == "" && d.VideoResolution != "" {
+		res = d.VideoResolution
+		if isAllDigits(res) {
+			res += "p"
+		}
+	}
+	if strings.EqualFold(res, "4k") || strings.EqualFold(res, "sd") {
+		res = strings.ToUpper(res)
+	}
+	return decision, strings.TrimSpace(res + " " + strings.ToUpper(d.VideoCodec)), true
+}
+
 // importTautulli merges Tautulli's history into the file and returns how many
 // plays were added and how many were already present.
 func importTautulli() (added, skipped int, err error) {
@@ -171,22 +224,82 @@ func importTautulli() (added, skipped int, err error) {
 		}
 	}
 
+	imported := make([]playRecord, 0, len(rows))
+	rowIDs := make([]int64, 0, len(rows))
+	for _, row := range rows {
+		if row.Started > 0 {
+			imported = append(imported, row.toRecord())
+			rowIDs = append(rowIDs, int64(row.RowID))
+		}
+	}
+	logPlex("Plex: history — fetched %d session(s) from Tautulli, reading stream details...", len(imported))
+
+	// get_stream_data has the video-only decision (transcode_decision also
+	// counts audio) and the source quality. One call per session, 8 at once.
+	client := &http.Client{Timeout: 30 * time.Second}
+	jobs := make(chan int)
+	var wg sync.WaitGroup
+	var missing atomic.Int64
+	for w := 0; w < 8; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range jobs {
+				if d, q, ok := fetchTautulliStream(client, cfg.TautulliURL, cfg.TautulliAPIKey, rowIDs[i]); ok {
+					imported[i].Decision, imported[i].Quality = d, q
+				} else {
+					missing.Add(1)
+				}
+			}
+		}()
+	}
+	for i := range imported {
+		jobs <- i
+	}
+	close(jobs)
+	wg.Wait()
+	if n := missing.Load(); n > 0 {
+		logPlex("Plex: history — no stream details for %d session(s); kept Tautulli's overall decision", n)
+	}
+
+	// Ungrouped sessions only say where each one stopped. A session that
+	// resumes the previous one started where that one stopped.
+	sort.SliceStable(imported, func(i, j int) bool { return imported[i].Start.Before(imported[j].Start) })
+	lastOf := map[string]int{} // user → index of their previous session
+	for i := range imported {
+		r := &imported[i]
+		u := strings.ToLower(r.User)
+		if j, ok := lastOf[u]; ok {
+			prev := imported[j]
+			if playItemKey(prev) == playItemKey(*r) && prev.Progress < playFinishedPct &&
+				r.Start.Sub(prev.Stop) < playResumeWithin && prev.Progress <= r.Progress {
+				r.From = prev.Progress
+			}
+		}
+		lastOf[u] = i
+	}
+
 	historyMu.Lock()
 	defer historyMu.Unlock()
-	recs, err := readHistory()
+	all, err := readHistory()
 	if err != nil {
 		return 0, 0, err
 	}
+	// Drop what an earlier import brought in; keep controllarr's own plays.
+	var recs []playRecord
+	for _, r := range all {
+		if r.Source != "tautulli" {
+			recs = append(recs, r)
+		}
+	}
+	// Only controllarr's own sessions count as duplicates: two Tautulli
+	// sessions minutes apart (a quality restart) are both real.
 	seen := map[string][]time.Time{}
 	key := func(r playRecord) string { return strings.ToLower(r.User) + "|" + r.RatingKey + "|" + r.Media }
 	for _, r := range recs {
 		seen[key(r)] = append(seen[key(r)], r.Start)
 	}
-	for _, row := range rows {
-		if row.Started == 0 {
-			continue
-		}
-		r := row.toRecord()
+	for _, r := range imported {
 		dup := false
 		for _, t := range seen[key(r)] {
 			if d := t.Sub(r.Start); d > -5*time.Minute && d < 5*time.Minute {
@@ -198,12 +311,8 @@ func importTautulli() (added, skipped int, err error) {
 			skipped++
 			continue
 		}
-		seen[key(r)] = append(seen[key(r)], r.Start)
 		recs = append(recs, r)
 		added++
-	}
-	if added == 0 {
-		return 0, skipped, nil
 	}
 	sort.SliceStable(recs, func(i, j int) bool { return recs[i].Start.Before(recs[j].Start) })
 
@@ -232,6 +341,6 @@ func handleTautulliImport(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	logPlex("Plex: history — imported %d play(s) from Tautulli (%d already present)", added, skipped)
-	fmt.Fprintf(w, "Imported %d plays from Tautulli (%d already present)\n", added, skipped)
+	logPlex("Plex: history — imported %d session(s) from Tautulli (%d already recorded by controllarr)", added, skipped)
+	fmt.Fprintf(w, "Imported %d sessions from Tautulli (%d already recorded by controllarr)\n", added, skipped)
 }
