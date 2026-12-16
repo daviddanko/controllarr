@@ -807,9 +807,11 @@ html[data-f="tv"] .item.movie, html[data-f="movie"] .item.tv { display: none; }
 }
 .daynum .mon.at-start { display: inline; }
 /* A new month: its name, bigger, in a soft blue pill (today's is solid). */
+.daynum:has(.pill-g) { align-items: center; }
+.daynum:has(.pill-g) .dnum { align-items: center; }
 .daynum .mon.pill-g {
-  align-self: center; padding: .14rem .55rem; border-radius: 999px;
-  background: rgba(var(--today-rgb), .16); color: var(--today); font-size: .74rem; letter-spacing: .03em;
+  padding: .2rem .7rem; border-radius: 999px; line-height: 1.2;
+  background: rgba(var(--today-rgb), .16); color: var(--today); font-size: .86rem; letter-spacing: .01em;
   text-transform: none;
 }
 .daynum .wf { display: none; }
@@ -913,9 +915,10 @@ a.item:hover .cap-t { color: #fff; }
   .daynum .mon, .daynum .mon.at-start { display: none; }
   .daynum .mon.at-start { display: inline; font-size: .8rem; color: var(--text-faint); font-weight: 600; }
   .daynum .mon.pill-g:not(.pill-l) { background: none; padding: 0; }
+  .daynum:has(.pill-l), .daynum:has(.pill-l) .dnum { align-items: center; }
   .daynum .mon.pill-l {
-    display: inline; align-self: center; margin-left: .2rem; padding: .2rem .7rem; border-radius: 999px;
-    background: rgba(var(--today-rgb), .16); color: var(--today); font-size: .9rem; font-weight: 650; text-transform: none; letter-spacing: 0;
+    display: inline; margin-left: .2rem; padding: .22rem .75rem; border-radius: 999px; line-height: 1.2;
+    background: rgba(var(--today-rgb), .16); color: var(--today); font-size: .95rem; font-weight: 650; text-transform: none; letter-spacing: 0;
   }
   .daynum .ws { display: none; }
   .daynum .wf { display: inline; }
