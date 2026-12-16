@@ -1,0 +1,331 @@
+package main
+
+import (
+	"bytes"
+	"crypto/sha1"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"image"
+	"image/jpeg"
+	_ "image/png"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+)
+
+// ── /history/poster — artwork for history rows ────────────────────────────────
+//
+// Posters are saved once to <log dir>/posters (~6 KB each) and kept, so they
+// survive the item being removed from Plex. Episodes share their show's
+// poster. Lookup order: Plex (by ratingKey), then Sonarr/Radarr's lookup
+// search, which knows the TVDB/TMDB artwork even for titles no longer in the
+// library. The token and API keys never reach the browser.
+
+const (
+	posterW, posterH = 96, 144
+	posterRetryAfter = 6 * time.Hour // after a miss, don't look again for this long
+)
+
+var (
+	posterDir      string // empty = keep posters in memory only
+	posterMemMu    sync.Mutex
+	posterMem      = map[string][]byte{}    // used when there is no posterDir
+	posterMiss     = map[string]time.Time{} // recent misses
+	posterLocks    sync.Map                 // cache key → *sync.Mutex, one lookup at a time per poster
+	posterYearRe   = regexp.MustCompile(`\((\d{4})\)$`)
+	posterInFlight = make(chan struct{}, 4) // at most 4 lookups against Plex/arr at once
+)
+
+func setupPosterStore() {
+	if historyPath == "" {
+		return
+	}
+	dir := filepath.Join(filepath.Dir(historyPath), "posters")
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		logPlex("Plex: history — posters kept in memory only (%v)", err)
+		return
+	}
+	posterDir = dir
+}
+
+// posterURL is the row's poster link: the show for an episode, the film
+// (with its year) for a movie.
+func posterURL(r playRecord) string {
+	v := url.Values{}
+	if isAllDigits(r.RatingKey) {
+		v.Set("key", r.RatingKey)
+	}
+	switch r.Type {
+	case "episode":
+		show := r.Show
+		if show == "" {
+			show, _, _ = strings.Cut(r.Media, " · ")
+		}
+		v.Set("show", show)
+	case "movie":
+		v.Set("movie", r.Title)
+		if m := posterYearRe.FindStringSubmatch(r.Media); m != nil {
+			v.Set("year", m[1])
+		}
+	}
+	if len(v) == 0 {
+		return ""
+	}
+	return "/history/poster?" + v.Encode()
+}
+
+func posterCacheKey(key, show, movie, year string) string {
+	switch {
+	case show != "":
+		return "show|" + strings.ToLower(show)
+	case movie != "":
+		return "movie|" + strings.ToLower(movie) + "|" + year
+	}
+	return "key|" + key
+}
+
+func posterLoad(ck string) ([]byte, bool) {
+	if posterDir == "" {
+		posterMemMu.Lock()
+		defer posterMemMu.Unlock()
+		b, ok := posterMem[ck]
+		return b, ok
+	}
+	b, err := os.ReadFile(posterFile(ck))
+	return b, err == nil
+}
+
+func posterSave(ck string, img []byte) {
+	if posterDir == "" {
+		posterMemMu.Lock()
+		if len(posterMem) > 2000 {
+			posterMem = map[string][]byte{}
+		}
+		posterMem[ck] = img
+		posterMemMu.Unlock()
+		return
+	}
+	tmp := posterFile(ck) + ".tmp"
+	if os.WriteFile(tmp, img, 0644) == nil {
+		os.Rename(tmp, posterFile(ck))
+	}
+}
+
+func posterFile(ck string) string {
+	h := sha1.Sum([]byte(ck))
+	return filepath.Join(posterDir, hex.EncodeToString(h[:])+".jpg")
+}
+
+// shrinkPoster scales any poster down to posterW×posterH (box filter, cover
+// crop) and re-encodes it as JPEG.
+func shrinkPoster(raw []byte) ([]byte, error) {
+	src, _, err := image.Decode(bytes.NewReader(raw))
+	if err != nil {
+		return nil, err
+	}
+	b := src.Bounds()
+	sw, sh := b.Dx(), b.Dy()
+	if sw == 0 || sh == 0 {
+		return nil, fmt.Errorf("empty image")
+	}
+	// Crop to 2:3 around the centre.
+	cw, ch := sw, sw*3/2
+	if ch > sh {
+		ch, cw = sh, sh*2/3
+	}
+	x0, y0 := b.Min.X+(sw-cw)/2, b.Min.Y+(sh-ch)/2
+	dst := image.NewRGBA(image.Rect(0, 0, posterW, posterH))
+	for y := 0; y < posterH; y++ {
+		sy0, sy1 := y0+y*ch/posterH, y0+(y+1)*ch/posterH
+		for x := 0; x < posterW; x++ {
+			sx0, sx1 := x0+x*cw/posterW, x0+(x+1)*cw/posterW
+			var r, g, bl, n uint32
+			for yy := sy0; yy < max(sy1, sy0+1); yy++ {
+				for xx := sx0; xx < max(sx1, sx0+1); xx++ {
+					cr, cg, cb, _ := src.At(xx, yy).RGBA()
+					r, g, bl, n = r+cr, g+cg, bl+cb, n+1
+				}
+			}
+			i := dst.PixOffset(x, y)
+			dst.Pix[i], dst.Pix[i+1], dst.Pix[i+2], dst.Pix[i+3] = uint8(r/n>>8), uint8(g/n>>8), uint8(bl/n>>8), 255
+		}
+	}
+	var out bytes.Buffer
+	if err := jpeg.Encode(&out, dst, &jpeg.Options{Quality: 82}); err != nil {
+		return nil, err
+	}
+	return out.Bytes(), nil
+}
+
+func fetchBytes(req *http.Request) ([]byte, error) {
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("status %d", resp.StatusCode)
+	}
+	return io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+}
+
+// plexPoster asks Plex for the item's poster (its show's, for an episode).
+func plexPoster(key string) ([]byte, error) {
+	if key == "" || cfg.PlexURL == "" || cfg.PlexToken == "" {
+		return nil, fmt.Errorf("no key")
+	}
+	resp, err := plexRequest("GET", "/library/metadata/"+key)
+	if err != nil {
+		return nil, err
+	}
+	var meta struct {
+		MediaContainer struct {
+			Metadata []struct {
+				Type             string `json:"type"`
+				Thumb            string `json:"thumb"`
+				ParentThumb      string `json:"parentThumb"`
+				GrandparentThumb string `json:"grandparentThumb"`
+			} `json:"Metadata"`
+		} `json:"MediaContainer"`
+	}
+	err = json.NewDecoder(resp.Body).Decode(&meta)
+	resp.Body.Close()
+	if err != nil || resp.StatusCode != http.StatusOK || len(meta.MediaContainer.Metadata) == 0 {
+		return nil, fmt.Errorf("not in Plex (status %d)", resp.StatusCode)
+	}
+	m := meta.MediaContainer.Metadata[0]
+	thumb := m.Thumb
+	switch {
+	case m.Type == "episode" && m.GrandparentThumb != "":
+		thumb = m.GrandparentThumb
+	case m.Type == "track" && m.ParentThumb != "":
+		thumb = m.ParentThumb
+	}
+	if thumb == "" {
+		return nil, fmt.Errorf("no artwork")
+	}
+	req, _ := http.NewRequest("GET", fmt.Sprintf("%s/photo/:/transcode?width=%d&height=%d&minSize=1&upscale=1&url=%s",
+		cfg.PlexURL, posterW, posterH, url.QueryEscape(thumb)), nil)
+	req.Header.Set("X-Plex-Token", cfg.PlexToken)
+	return fetchBytes(req)
+}
+
+type arrLookup struct {
+	Title        string `json:"title"`
+	Year         int    `json:"year"`
+	RemotePoster string `json:"remotePoster"`
+	Images       []struct {
+		CoverType string `json:"coverType"`
+		RemoteURL string `json:"remoteUrl"`
+	} `json:"images"`
+}
+
+// arrPoster finds the poster through Sonarr's or Radarr's lookup search (the
+// same one their "add new" screen uses), so it works for anything TVDB/TMDB
+// know, in the library or not.
+func arrPoster(show, movie, year string) ([]byte, error) {
+	base, key, term := cfg.SonarrURL, cfg.SonarrAPIKey, show
+	path := "/api/v3/series/lookup?term="
+	if show == "" {
+		base, key, term = cfg.RadarrURL, cfg.RadarrAPIKey, strings.TrimSpace(movie+" "+year)
+		path = "/api/v3/movie/lookup?term="
+	}
+	if base == "" || strings.TrimSpace(term) == "" {
+		return nil, fmt.Errorf("no arr configured")
+	}
+	resp, err := arrRequest(base, key, path+url.QueryEscape(term))
+	if err != nil {
+		return nil, err
+	}
+	var results []arrLookup
+	err = json.NewDecoder(resp.Body).Decode(&results)
+	resp.Body.Close()
+	if err != nil || len(results) == 0 {
+		return nil, fmt.Errorf("no lookup result")
+	}
+	pick := results[0]
+	name := strings.ToLower(show + movie)
+	for _, r := range results { // prefer an exact title (and year) match
+		if strings.ToLower(r.Title) == name && (year == "" || fmt.Sprint(r.Year) == year) {
+			pick = r
+			break
+		}
+	}
+	src := pick.RemotePoster
+	for _, im := range pick.Images {
+		if src == "" && im.CoverType == "poster" {
+			src = im.RemoteURL
+		}
+	}
+	if src == "" {
+		return nil, fmt.Errorf("no poster")
+	}
+	src = strings.Replace(src, "/t/p/original/", "/t/p/w185/", 1) // TMDB: ask for a small one
+	req, err := http.NewRequest("GET", src, nil)
+	if err != nil {
+		return nil, err
+	}
+	return fetchBytes(req)
+}
+
+func findPoster(key, show, movie, year string) ([]byte, error) {
+	raw, err := plexPoster(key)
+	if err != nil {
+		raw, err = arrPoster(show, movie, year)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return shrinkPoster(raw)
+}
+
+func handleHistoryPoster(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	key, show, movie, year := q.Get("key"), q.Get("show"), q.Get("movie"), q.Get("year")
+	if (key != "" && !isAllDigits(key)) || (year != "" && !isAllDigits(year)) || (key == "" && show == "" && movie == "") {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	ck := posterCacheKey(key, show, movie, year)
+	img, ok := posterLoad(ck)
+	if !ok {
+		mu, _ := posterLocks.LoadOrStore(ck, &sync.Mutex{})
+		mu.(*sync.Mutex).Lock()
+		if img, ok = posterLoad(ck); !ok {
+			posterMemMu.Lock()
+			missed, recent := posterMiss[ck]
+			posterMemMu.Unlock()
+			if !recent || time.Since(missed) > posterRetryAfter {
+				posterInFlight <- struct{}{}
+				found, err := findPoster(key, show, movie, year)
+				<-posterInFlight
+				if err == nil {
+					posterSave(ck, found)
+					img, ok = found, true
+				} else {
+					logPlexDebug("Plex: history — no poster for %s: %v", ck, err)
+					posterMemMu.Lock()
+					posterMiss[ck] = time.Now()
+					posterMemMu.Unlock()
+				}
+			}
+		}
+		mu.(*sync.Mutex).Unlock()
+	}
+	if ok {
+		w.Header().Set("Content-Type", http.DetectContentType(img))
+		w.Header().Set("Cache-Control", "public, max-age=2592000")
+		w.Write(img)
+		return
+	}
+	w.Header().Set("Content-Type", "image/svg+xml")
+	w.Header().Set("Cache-Control", "public, max-age=600")
+	w.Write([]byte(posterPlaceholder))
+}

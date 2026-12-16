@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"html/template"
-	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"os"
@@ -269,13 +269,49 @@ func setupHistory() {
 		return
 	}
 	historyPath = filepath.Join(filepath.Dir(logFilePath), "plex-history.jsonl")
+	setupPosterStore()
 	recs, _ := readHistory()
 	logPlex("Plex: history — %d play(s) in %s, viewable at /history", len(recs), historyPath)
 }
 
 // ── /history page ─────────────────────────────────────────────────────────────
 
-const historyDefaultRows = 500
+// historyDefaultRows is the page length unless the sidebar's "Rows" setting
+// (a cookie) says otherwise; 0 there means all.
+const historyDefaultRows = 100
+
+var historyRowChoices = []int{50, 100, 250, 500, 0}
+
+func historyRowLimit(r *http.Request) int {
+	if v, err := strconv.Atoi(r.URL.Query().Get("n")); err == nil && v > 0 {
+		return v
+	}
+	if c, err := r.Cookie("history_rows"); err == nil {
+		if v, err := strconv.Atoi(c.Value); err == nil && v >= 0 {
+			if v == 0 {
+				return math.MaxInt
+			}
+			return v
+		}
+	}
+	return historyDefaultRows
+}
+
+// handleHistoryRows saves the default page length and goes back:
+// GET /history/rows?n=100&back=/history?user=x
+func handleHistoryRows(w http.ResponseWriter, r *http.Request) {
+	n, err := strconv.Atoi(r.URL.Query().Get("n"))
+	if err != nil || n < 0 {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	http.SetCookie(w, &http.Cookie{Name: "history_rows", Value: strconv.Itoa(n), Path: "/", MaxAge: 10 * 365 * 24 * 3600, SameSite: http.SameSiteLaxMode})
+	back := r.URL.Query().Get("back")
+	if back != "/history" && !strings.HasPrefix(back, "/history?") {
+		back = "/history"
+	}
+	http.Redirect(w, r, back, http.StatusSeeOther)
+}
 
 // A play is one or more sessions of the same item by the same user, each one
 // resuming the last (Tautulli calls this grouping). A play stays open for
@@ -364,6 +400,8 @@ type sessionNote struct {
 
 type historyRow struct {
 	Time, User, Media, Title, Player, Quality, Played, State, Where string
+	Device, Res, IP                                                 string
+	Remote                                                          bool
 	Poster                                                          string
 	VideoTC, AudioTC                                                bool
 	Segments                                                        []segment
@@ -409,6 +447,8 @@ type historyView struct {
 	Played    string
 	Truncated bool
 	MoreURL   template.URL
+	More      int
+	Rows      []navItem
 	Disabled  bool
 }
 
@@ -451,9 +491,10 @@ func toRow(p *play, state string) historyRow {
 		Player: last.Player, Quality: quality, Played: fmtPlayTime(p.played() * 1000),
 		VideoTC: videoTC, AudioTC: !videoTC && p.audioTranscode(), Where: where, State: state,
 	}
-	if last.RatingKey != "" && isAllDigits(last.RatingKey) {
-		row.Poster = "/history/poster?key=" + last.RatingKey
-	}
+	row.Poster = posterURL(last)
+	row.Device = shortDevice(last.Player)
+	row.Res, _, _ = strings.Cut(quality, " ")
+	row.Remote, row.IP = last.Location == "wan", last.IP
 	multi := len(p.sessions) > 1
 	lastDay := dateOnly(last.Start, time.Local)
 	for i, s := range p.sessions {
@@ -481,6 +522,21 @@ func toRow(p *play, state string) historyRow {
 		})
 	}
 	return row
+}
+
+// shortDevice turns "Davids-MacBook-Air.local (Plex for Mac)" into "Mac" and
+// "Living Room (Plex for Apple TV)" into "Apple TV"; the full label goes in
+// the tooltip.
+func shortDevice(player string) string {
+	name, product := player, ""
+	if i := strings.LastIndex(player, " ("); i > 0 && strings.HasSuffix(player, ")") {
+		name, product = player[:i], player[i+2:len(player)-1]
+	}
+	product = strings.TrimPrefix(strings.TrimPrefix(product, "Plex for "), "Plex ")
+	if product != "" {
+		return product
+	}
+	return strings.TrimSuffix(name, ".local")
 }
 
 func dayLabel(t time.Time) string {
@@ -554,7 +610,7 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 		}
 		okPlayer, okQ := player == "", qLower == ""
 		for _, s := range p.sessions {
-			okPlayer = okPlayer || s.Player == player
+			okPlayer = okPlayer || strings.Contains(strings.ToLower(s.Player), strings.ToLower(player))
 			if !okQ {
 				hay := strings.ToLower(s.Media + " " + s.Title + " " + s.Show + " " + s.Library + " " + s.Player + " " + s.IP)
 				okQ = strings.Contains(hay, qLower)
@@ -624,10 +680,7 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 	historyMu.Unlock()
 	sort.Slice(now, func(i, j int) bool { return now[i].User < now[j].User })
 
-	limit := historyDefaultRows
-	if v, err := strconv.Atoi(qs.Get("n")); err == nil && v > 0 {
-		limit = v
-	}
+	limit := historyRowLimit(r)
 	total := len(filtered)
 	truncated := total > limit
 	if truncated {
@@ -745,11 +798,39 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 		active = append(active, "“"+q+"”")
 	}
 
+	moreN := min(total-len(filtered), max(limit, 1))
 	more := url.Values{}
 	for k, vals := range qs {
 		more[k] = vals
 	}
-	more.Set("n", "100000")
+	more.Set("n", strconv.Itoa(len(filtered)+moreN))
+
+	// Rows setting: link back to this view without an explicit ?n=.
+	backV := url.Values{}
+	for k, vals := range qs {
+		if k != "n" {
+			backV[k] = vals
+		}
+	}
+	back := "/history"
+	if len(backV) > 0 {
+		back += "?" + backV.Encode()
+	}
+	cur := historyDefaultRows
+	if c, err := r.Cookie("history_rows"); err == nil {
+		if v, err := strconv.Atoi(c.Value); err == nil && v >= 0 {
+			cur = v
+		}
+	}
+	var rowsNav []navItem
+	for _, n := range historyRowChoices {
+		label := strconv.Itoa(n)
+		if n == 0 {
+			label = "All"
+		}
+		rowsNav = append(rowsNav, navItem{Label: label, On: n == cur,
+			URL: template.URL("/history/rows?" + url.Values{"n": {strconv.Itoa(n)}, "back": {back}}.Encode())})
+	}
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := historyTmpl.Execute(w, historyView{
@@ -758,107 +839,11 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 		Players: playerOpts, Player: player, Keep: keep("player"), KeepNoQ: keep("q"),
 		Query: q, Active: active,
 		Count: len(filtered), Total: total, Played: fmtHours(playedTotal),
-		Truncated: truncated, MoreURL: template.URL("/history?" + more.Encode()),
+		Truncated: truncated, MoreURL: template.URL("/history?" + more.Encode()), More: moreN, Rows: rowsNav,
 		Disabled: cfg.PlexURL == "" || cfg.PlexToken == "" || !cfg.PlexHistory,
 	}); err != nil {
 		logError("Plex: ERROR rendering history page: %v", err)
 	}
-}
-
-// ── /history/poster — Plex artwork, proxied so the token stays server-side ───
-
-const historyPosterMax = 2000 // cached images; ~6 KB each at this size
-
-var (
-	historyPosterMu    sync.Mutex
-	historyPosterCache = map[string]posterEntry{} // ratingKey → image; empty body = Plex had none
-)
-
-// fetchPlexPoster finds the item's poster (the show's, for an episode) and
-// has Plex scale it down.
-func fetchPlexPoster(key string) (posterEntry, error) {
-	resp, err := plexRequest("GET", "/library/metadata/"+key)
-	if err != nil {
-		return posterEntry{}, err
-	}
-	var meta struct {
-		MediaContainer struct {
-			Metadata []struct {
-				Type             string `json:"type"`
-				Thumb            string `json:"thumb"`
-				ParentThumb      string `json:"parentThumb"`
-				GrandparentThumb string `json:"grandparentThumb"`
-			} `json:"Metadata"`
-		} `json:"MediaContainer"`
-	}
-	err = json.NewDecoder(resp.Body).Decode(&meta)
-	resp.Body.Close()
-	if resp.StatusCode == http.StatusNotFound || (err == nil && len(meta.MediaContainer.Metadata) == 0) {
-		return posterEntry{at: time.Now()}, nil // gone from the library
-	}
-	if err != nil || resp.StatusCode != http.StatusOK {
-		return posterEntry{}, fmt.Errorf("metadata: status %d", resp.StatusCode)
-	}
-	m := meta.MediaContainer.Metadata[0]
-	thumb := m.Thumb
-	switch {
-	case m.Type == "episode" && m.GrandparentThumb != "":
-		thumb = m.GrandparentThumb
-	case m.Type == "track" && m.ParentThumb != "":
-		thumb = m.ParentThumb
-	}
-	if thumb == "" {
-		return posterEntry{at: time.Now()}, nil
-	}
-	img, err := plexRequest("GET", "/photo/:/transcode?width=96&height=144&minSize=1&upscale=1&url="+url.QueryEscape(thumb))
-	if err != nil {
-		return posterEntry{}, err
-	}
-	defer img.Body.Close()
-	if img.StatusCode != http.StatusOK {
-		return posterEntry{}, fmt.Errorf("transcode: status %d", img.StatusCode)
-	}
-	body, err := io.ReadAll(io.LimitReader(img.Body, 2<<20))
-	if err != nil {
-		return posterEntry{}, err
-	}
-	ct := img.Header.Get("Content-Type")
-	if ct == "" {
-		ct = "image/jpeg"
-	}
-	return posterEntry{body: body, ct: ct, at: time.Now()}, nil
-}
-
-func handleHistoryPoster(w http.ResponseWriter, r *http.Request) {
-	key := r.URL.Query().Get("key")
-	if !isAllDigits(key) || cfg.PlexURL == "" || cfg.PlexToken == "" {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	historyPosterMu.Lock()
-	e, ok := historyPosterCache[key]
-	historyPosterMu.Unlock()
-	if !ok || time.Since(e.at) > 24*time.Hour {
-		fresh, err := fetchPlexPoster(key)
-		if err == nil {
-			e, ok = fresh, true
-			historyPosterMu.Lock()
-			if len(historyPosterCache) >= historyPosterMax {
-				historyPosterCache = map[string]posterEntry{}
-			}
-			historyPosterCache[key] = e
-			historyPosterMu.Unlock()
-		}
-	}
-	if ok && len(e.body) > 0 {
-		w.Header().Set("Content-Type", e.ct)
-		w.Header().Set("Cache-Control", "public, max-age=604800")
-		w.Write(e.body)
-		return
-	}
-	w.Header().Set("Content-Type", "image/svg+xml")
-	w.Header().Set("Cache-Control", "public, max-age=3600")
-	w.Write([]byte(posterPlaceholder))
 }
 
 var historyTmpl = template.Must(template.New("history").Funcs(template.FuncMap{"join": strings.Join}).Parse(`<!doctype html>
@@ -933,7 +918,9 @@ h1 a:hover { color: var(--text-dim); }
   width: 100%; background: var(--surface); border: 1px solid var(--line-soft); border-radius: 9px;
   color: var(--text); padding: .45rem .7rem; font-size: .85rem;
 }
-.search input:focus { outline: none; border-color: var(--arr); }
+.search input:focus, .side input:focus { outline: none; border-color: var(--arr); }
+.side input::placeholder { color: var(--text-faint); opacity: .55; }
+.side input.on { border-color: rgba(255, 209, 102, .45); color: var(--plex); }
 .side h3 {
   margin: 1.35rem 0 .4rem; padding: 0 .1rem;
   font-size: .68rem; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--text-faint);
@@ -945,20 +932,22 @@ h1 a:hover { color: var(--text-dim); }
 }
 .opts a small { color: var(--text-faint); font-size: .75rem; font-variant-numeric: tabular-nums; }
 .opts a:hover { background: var(--surface); color: var(--text); }
-.opts a.on { background: var(--surface-2); color: var(--text); font-weight: 550; }
-.opts a.on small { color: var(--plex); }
+.opts a.on { background: rgba(255, 209, 102, .1); color: var(--plex); font-weight: 550; }
+.opts a.on small { color: var(--plex); opacity: .8; }
 .chips { display: flex; flex-wrap: wrap; gap: .3rem; }
 .chips a {
   padding: .2rem .6rem; border-radius: 999px; border: 1px solid var(--line-soft);
   text-decoration: none; font-size: .8rem; color: var(--text-dim);
 }
 .chips a:hover { color: var(--text); border-color: var(--text-faint); }
-.chips a.on { background: var(--surface-2); border-color: var(--surface-2); color: var(--text); }
-.side select {
+.chips a.on { background: rgba(255, 209, 102, .1); border-color: rgba(255, 209, 102, .45); color: var(--plex); }
+.side input.player {
   width: 100%; background: var(--surface); border: 1px solid var(--line-soft); border-radius: 9px;
-  color: var(--text-dim); padding: .4rem .55rem; font-size: .85rem;
+  color: var(--text); padding: .45rem .7rem; font-size: .85rem;
 }
-.side select.on { color: var(--text); border-color: var(--text-faint); }
+.side input.player.on { border-color: rgba(255, 209, 102, .45); color: var(--plex); }
+.side .rows { margin-top: 1.6rem; padding-top: 1rem; border-top: 1px solid var(--line-soft); }
+.side .rows h3 { margin-top: 0; }
 .clear { display: inline-block; margin-top: 1.25rem; font-size: .8rem; color: var(--text-faint); }
 .clear:hover { color: var(--arr); }
 
@@ -987,9 +976,10 @@ h2.now { color: var(--plex); }
 .l2 .d + .d::before { content: "·"; margin: 0 .4rem; }
 .l2 .user { color: var(--text-dim); }
 .l2 .tm { display: none; }
+.tag { display: inline-block; vertical-align: 1px; margin-left: .5rem; font-size: .66rem; font-weight: 600; line-height: 1; letter-spacing: .03em; padding: .2rem .35rem; border-radius: 4px; background: var(--surface-2); color: var(--text-dim); }
 .pill { display: inline-block; vertical-align: 1px; margin-left: .5rem; font-size: .68rem; font-weight: 650; line-height: 1; padding: .2rem .45rem; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
 .pill.vtc { color: var(--err); }
-.pill.atc { color: var(--text-faint); border-color: var(--surface-2); font-weight: 550; }
+.pill.atc { color: rgba(110, 168, 255, .8); border-color: rgba(110, 168, 255, .35); font-weight: 600; }
 .pill.st { color: var(--plex); }
 .when { color: var(--text-dim); font-size: .85rem; font-variant-numeric: tabular-nums; text-align: right; line-height: 1.3; }
 .when small { display: block; color: var(--text-faint); font-size: .7rem; white-space: nowrap; }
@@ -1061,7 +1051,7 @@ h2.now { color: var(--plex); }
 {{if .Poster}}<img class="poster" src="{{.Poster}}" loading="lazy" alt="">{{else}}<div class="poster"></div>{{end}}
 <div class="what">
 <div class="l1"><span class="media">{{.Media}}</span>{{if .Title}}<span class="title">{{.Title}}</span>{{end}}</div>
-<div class="l2"><span class="tm">{{.Time}}</span><span class="d user">{{.User}}</span><span class="d">{{.Player}}</span>{{if .Quality}}<span class="d">{{.Quality}}</span>{{end}}{{if .Where}}<span class="d">{{.Where}}</span>{{end}}{{if .VideoTC}}<span class="pill vtc">video transcode</span>{{else if .AudioTC}}<span class="pill atc">audio transcode</span>{{end}}{{if and .State (ne .State "playing")}}<span class="pill st">{{.State}}</span>{{end}}</div>
+<div class="l2"><span class="tm">{{.Time}}</span><span class="d user">{{.User}}</span><span class="d" title="{{.Player}}">{{.Device}}</span>{{if .Res}}<span class="tag" title="{{.Quality}}">{{.Res}}</span>{{end}}{{if .Remote}}<span class="tag" title="{{if .IP}}{{.IP}}{{else}}remote{{end}}">remote</span>{{end}}{{if .VideoTC}}<span class="pill vtc">video transcode</span>{{else if .AudioTC}}<span class="pill atc">audio transcode</span>{{end}}{{if and .State (ne .State "playing")}}<span class="pill st">{{.State}}</span>{{end}}</div>
 </div>
 <div class="when">{{.Time}}{{if gt (len .Sessions) 1}}<small>{{len .Sessions}} sessions</small>{{end}}</div>
 <div class="prog" tabindex="0">
@@ -1077,7 +1067,7 @@ h2.now { color: var(--plex); }
 <div class="stat"><div><b>{{.Total}}</b><span>plays</span></div><div><b>{{.Played}}</b><span>watched</span></div></div>
 <form class="search" method="get" action="/history">
 {{range .KeepNoQ}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
-<input type="search" name="q" value="{{.Query}}" placeholder="Search title, library, IP…" autocomplete="off">
+<input type="search" name="q" value="{{.Query}}"{{if .Query}} class="on"{{end}} placeholder="Search title, library, IP…" autocomplete="off">
 </form>
 <h3>Users</h3>
 <nav class="opts">{{range .Users}}<a{{if .On}} class="on"{{end}} href="{{.URL}}"><span>{{.Label}}</span><small>{{.Note}}</small></a>{{end}}</nav>
@@ -1090,12 +1080,14 @@ h2.now { color: var(--plex); }
 <h3>Player</h3>
 <form method="get" action="/history">
 {{range .Keep}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
-<select name="player" onchange="this.form.submit()"{{if .Player}} class="on"{{end}}>
-<option value="">All players</option>
-{{range .Players}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
-</select>
+<input class="player{{if .Player}} on{{end}}" type="search" name="player" list="players" value="{{.Player}}" placeholder="All players — type to search" autocomplete="off" onchange="this.form.submit()">
+<datalist id="players">{{range .Players}}<option value="{{.Value}}"></option>{{end}}</datalist>
 </form>
 {{if .Active}}<a class="clear" href="/history">Clear all filters</a>{{end}}
+<div class="rows">
+<h3>Rows per page</h3>
+<nav class="chips">{{range .Rows}}<a{{if .On}} class="on"{{end}} href="{{.URL}}">{{.Label}}</a>{{end}}</nav>
+</div>
 </details>
 </aside>
 <main id="content">
@@ -1105,7 +1097,7 @@ h2.now { color: var(--plex); }
 {{if .Now}}<h2 class="now">Now playing</h2><div class="list">{{range .Now}}{{template "row" .}}{{end}}</div>{{end}}
 {{range .Days}}<h2>{{.Label}}<span>{{.Played}}</span></h2><div class="list">{{range .Rows}}{{template "row" .}}{{end}}</div>
 {{else}}{{if not .Now}}<div class="empty">No plays recorded{{if .Active}} matching these filters{{end}} yet.</div>{{end}}{{end}}
-{{if .Days}}<div class="meta">{{if .Truncated}}showing latest {{.Count}} of {{.Total}} · <a href="{{.MoreURL}}">show all</a> · {{end}}auto-refreshes every 60s</div>{{end}}
+{{if .Days}}<div class="meta">{{if .Truncated}}showing latest {{.Count}} of {{.Total}} · <a href="{{.MoreURL}}">show {{.More}} more</a> · {{end}}auto-refreshes every 60s</div>{{end}}
 {{end}}
 </main>
 </div>
