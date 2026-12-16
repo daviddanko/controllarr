@@ -465,9 +465,10 @@ func groupPlays(recs []playRecord) []*play {
 // watched yet. Pointing at any part opens the popup listing every part, with
 // that part's line highlighted.
 type segment struct {
-	Left, Width, N      int
-	Rest                bool
-	When, Range, Detail string // its line in the popup
+	Left, Width, N  int
+	Rest            bool
+	When, Range     string // its line in the popup
+	Watched, Paused string
 }
 
 type sessionNote struct {
@@ -625,14 +626,14 @@ func toRow(p *play, state string) historyRow {
 		} else {
 			when += "–" + s.Stop.Local().Format("15:04")
 		}
-		detail := "watched " + fmtRuntime(s.PlayedSec*1000)
-		// Paused: the time the sitting lasted but nothing played.
-		// The live sitting gets "paused now" instead.
-		if paused := s.Stop.Sub(s.Start) - time.Duration(s.PlayedSec)*time.Second; paused >= time.Minute && !(live && i == len(sessions)-1) {
-			detail += " · paused " + fmtRuntime(paused.Milliseconds())
+		// Paused: the time the sitting lasted but nothing played. The live
+		// sitting gets "paused now" instead.
+		paused := ""
+		if d := s.Stop.Sub(s.Start) - time.Duration(s.PlayedSec)*time.Second; d >= time.Minute && !(live && i == len(sessions)-1) {
+			paused = fmtRuntime(d.Milliseconds()) + " paused"
 		}
 		row.Segments = append(row.Segments, segment{Left: from, Width: max(to-from, 1), N: n,
-			When: when, Range: fmt.Sprintf("%d → %d%%", from, to), Detail: detail})
+			When: when, Range: fmt.Sprintf("%d → %d%%", from, to), Watched: fmtRuntime(s.PlayedSec*1000) + " watched", Paused: paused})
 		row.Sessions = append(row.Sessions, sessionNote{
 			N: n, When: when, Range: fmt.Sprintf("%d → %d%%", from, to), Spent: fmtRuntime(s.PlayedSec * 1000),
 		})
@@ -851,11 +852,11 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 				// and on the current part's popup in the progress bar
 				note := state + " now"
 				if row.StateFor != "" {
-					note += " " + row.StateFor
+					note = row.StateFor + " " + note
 				}
 				for i := len(row.Segments) - 1; i >= 0; i-- {
 					if !row.Segments[i].Rest {
-						row.Segments[i].Detail += " · " + note
+						row.Segments[i].Paused = note
 						break
 					}
 				}
@@ -869,7 +870,7 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 				}
 				row.Pos, row.Length = fmtRuntime(min(off, ap.duration)), fmtRuntime(ap.duration)
 				if n := len(row.Segments); n > 0 && row.Segments[n-1].Rest && off < ap.duration {
-					row.Segments[n-1].Detail = fmtRuntime(ap.duration-off) + " left"
+					row.Segments[n-1].Watched = fmtRuntime(ap.duration-off) + " left"
 				}
 			}
 			now = append(now, row)
@@ -1261,32 +1262,31 @@ a.media:hover { color: var(--accent); }
 .track span { position: absolute; top: 0; height: 100%; border-radius: 3px; min-width: 3px; background: var(--c); }
 .track span + span { box-shadow: -2px 0 0 var(--surface); }
 .n1 { --c: var(--s1); } .n2 { --c: var(--s2); } .n3 { --c: var(--s3); } .n4 { --c: var(--s4); }
-/* Pointing at (or tapping) any part of the bar grows that part and opens the
-   popup listing every part, with its line highlighted; a taller invisible
-   hit area makes thin parts easy to catch. */
-.track .seg { cursor: default; outline: none; }
+/* Pointing at (or tapping) any part of the bar opens the popup listing every
+   part; that part and its line stay bright while the rest fade. A taller
+   invisible hit area makes thin parts easy to catch. */
+.track .seg { cursor: default; outline: none; transition: opacity .12s; }
 .track .seg::before { content: ""; position: absolute; inset: -7px 0; }
-.track .seg.rest { background: transparent; }
-.track .seg:hover, .track .seg:focus { top: -2px; height: calc(100% + 4px); z-index: 3; }
-.track .seg.rest:hover, .track .seg.rest:focus { background: rgba(255, 255, 255, .13); }
+.track .seg.rest { background: transparent; box-shadow: none; }
+.track:has(.seg:hover, .seg:focus) .seg:not(:hover):not(:focus) { opacity: .35; }
+.track .seg.rest:hover, .track .seg.rest:focus { background: rgba(255, 255, 255, .12); }
 .pop {
-  display: none; position: absolute; right: -.4rem; top: calc(100% + .35rem); z-index: 10;
-  background: #20242d; border: 1px solid #323846; border-radius: 10px;
-  padding: .4rem .35rem; box-shadow: 0 12px 32px rgba(0, 0, 0, .45);
-  font-size: .78rem; white-space: nowrap; font-variant-numeric: tabular-nums;
-  grid-template-columns: auto auto auto auto; row-gap: .1rem;
+  display: none; position: absolute; right: -.4rem; top: calc(100% + .45rem); z-index: 10;
+  background: #1d2129; border: 1px solid #2c313c; border-radius: 10px;
+  padding: .55rem .75rem; box-shadow: 0 14px 34px rgba(0, 0, 0, .5);
+  font-size: .76rem; white-space: nowrap; font-variant-numeric: tabular-nums;
+  grid-template-columns: auto auto auto auto auto; gap: .45rem .9rem; align-items: center;
 }
 .nprog .pop { left: 0; right: auto; }
 .prog:has(.seg:hover, .seg:focus) .pop, .nprog:has(.seg:hover, .seg:focus) .pop { display: grid; }
-.pop .pr { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; column-gap: .8rem; align-items: center; padding: .25rem .35rem; border-radius: 6px; }
-.pop .pr.hl { background: rgba(255, 255, 255, .07); }
-.pop i { width: .55rem; height: .55rem; border-radius: 2px; background: var(--c); }
-.pop .rest i { background: var(--surface-2); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .15); }
-.pop .w { color: var(--text-dim); }
-.pop .r, .pop .s { color: var(--text-faint); }
-.pop .r { text-align: right; }
-.pop .pr.hl .w { color: var(--text); }
-.pop .pr.hl .r, .pop .pr.hl .s { color: var(--text-dim); }
+.pop .pr { display: contents; }
+.pop .pr > * { opacity: .45; transition: opacity .12s; }
+.pop .pr.hl > * { opacity: 1; }
+.pop i { width: .9rem; height: .3rem; border-radius: 2px; background: var(--c); }
+.pop .rest i { background: none; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25); }
+.pop .w { color: var(--text); }
+.pop .r { color: var(--text-dim); text-align: right; }
+.pop .s { color: var(--text-dim); }
 
 .meta { color: var(--text-faint); font-size: .8rem; margin: .9rem .25rem 0; text-align: right; }
 .meta a { color: var(--text-dim); }
@@ -1344,7 +1344,7 @@ a.media:hover { color: var(--accent); }
 <div class="prog">
 <div class="dur" title="Watched (pauses not counted)">{{.Played}}</div>
 <div class="track">{{range $i, $s := .Segments}}<span class="seg{{if .Rest}} rest{{else}} n{{.N}}{{end}}" data-i="{{$i}}" tabindex="0" style="left: {{.Left}}%; width: {{.Width}}%"></span>{{end}}</div>
-<div class="pop">{{range $i, $s := .Segments}}<div class="pr{{if .Rest}} rest{{else}} n{{.N}}{{end}}" data-i="{{$i}}"><i></i><span class="w">{{.When}}</span><span class="r">{{.Range}}</span><span class="s">{{.Detail}}</span></div>{{end}}</div>
+<div class="pop">{{range $i, $s := .Segments}}<div class="pr{{if .Rest}} rest{{else}} n{{.N}}{{end}}" data-i="{{$i}}"><i></i><span class="w">{{.When}}</span><span class="r">{{.Range}}</span><span class="s">{{.Watched}}</span><span class="s">{{.Paused}}</span></div>{{end}}</div>
 </div>
 </div>{{end}}
 {{define "nowrow"}}<div class="nrow">
@@ -1355,7 +1355,7 @@ a.media:hover { color: var(--accent); }
 <div class="pslot">{{if and .State (ne .State "playing")}}<span class="pst"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="3.5" width="2.6" height="9" rx="1" fill="currentColor"/><rect x="9.4" y="3.5" width="2.6" height="9" rx="1" fill="currentColor"/></svg>{{.State}}{{if .StateFor}}<em>· {{.StateFor}}</em>{{end}}</span>{{end}}</div>
 <div class="nprog">
 <div class="track"><i class="pos" style="width: {{.Progress}}"></i>{{range $i, $s := .Segments}}<span class="seg{{if .Rest}} rest{{else}} n{{.N}}{{end}}" data-i="{{$i}}" tabindex="0" style="left: {{.Left}}%; width: {{.Width}}%"></span>{{end}}</div>
-<div class="pop">{{range $i, $s := .Segments}}<div class="pr{{if .Rest}} rest{{else}} n{{.N}}{{end}}" data-i="{{$i}}"><i></i><span class="w">{{.When}}</span><span class="r">{{.Range}}</span><span class="s">{{.Detail}}</span></div>{{end}}</div>
+<div class="pop">{{range $i, $s := .Segments}}<div class="pr{{if .Rest}} rest{{else}} n{{.N}}{{end}}" data-i="{{$i}}"><i></i><span class="w">{{.When}}</span><span class="r">{{.Range}}</span><span class="s">{{.Watched}}</span><span class="s">{{.Paused}}</span></div>{{end}}</div>
 <div class="dur">{{if .Pos}}<b>{{.Pos}}</b> / {{.Length}}{{else}}<b>{{.Progress}}</b>{{end}}{{if gt (len .Sessions) 1}} · {{len .Sessions}} sessions{{end}}</div>
 </div>
 </div>{{end}}
