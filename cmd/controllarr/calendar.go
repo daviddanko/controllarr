@@ -958,7 +958,7 @@ a.item:hover .cap-t { color: #fff; }
   html { font-size: 17px; }
   body { font-size: 16px; }
 }
-</style>
+` + tabbarCSS + `</style>
 </head>
 <body>
 <div class="topbar"><div class="bar">
@@ -1026,5 +1026,5 @@ a.item:hover .cap-t { color: #fff; }
   if (t) t.scrollIntoView({ block: 'start' });
 })();
 </script>
-</body>
+` + tabbarHTML("/calendar") + `</body>
 </html>`))

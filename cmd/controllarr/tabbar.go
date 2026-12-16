@@ -1,0 +1,53 @@
+package main
+
+import "strings"
+
+// ── Phone tab bar ─────────────────────────────────────────────────────────────
+//
+// Calendar, History and Logs share one bottom bar on phones (≤760px); on wider
+// screens each page header links to the other two instead. tabbarCSS goes at
+// the end of each page's <style> (so it wins), tabbarHTML(page) before </body>.
+
+const tabbarCSS = `
+.tabbar { display: none; }
+@media (max-width: 760px) {
+  body { padding-bottom: calc(5.75rem + env(safe-area-inset-bottom)); }
+  .subs, .swap { display: none !important; }
+  .tabbar {
+    display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
+    padding: .35rem .5rem calc(.35rem + env(safe-area-inset-bottom));
+    background: rgba(20, 22, 28, .82);
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    border-top: 1px solid #262a35;
+  }
+  .tabbar a {
+    flex: 1; display: flex; flex-direction: column; align-items: center; gap: .15rem;
+    padding: .3rem 0; text-decoration: none; color: #6b7280;
+    font-size: .68rem; font-weight: 600; letter-spacing: .02em;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .tabbar a svg { width: 1.35rem; height: 1.35rem; }
+  .tabbar a.on { color: #ffd166; }
+}
+`
+
+var tabbarPages = []struct{ path, label, icon string }{
+	{"/calendar", "Calendar", `<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>`},
+	{"/history", "History", `<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>`},
+	{"/logs", "Logs", `<path d="M5 6.5h14M5 12h14M5 17.5h9"/>`},
+}
+
+func tabbarHTML(active string) string {
+	var b strings.Builder
+	b.WriteString(`<nav class="tabbar">`)
+	for _, p := range tabbarPages {
+		cls := ""
+		if p.path == active {
+			cls = ` class="on" aria-current="page"`
+		}
+		b.WriteString(`<a href="` + p.path + `"` + cls + `><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">` + p.icon + `</svg>` + p.label + `</a>`)
+	}
+	b.WriteString(`</nav>`)
+	return b.String()
+}

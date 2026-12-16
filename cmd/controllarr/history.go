@@ -401,7 +401,7 @@ type sessionNote struct {
 type historyRow struct {
 	Time, User, Media, Title, Player, Quality, Played, State, Where string
 	Device, Res, IP                                                 string
-	Remote                                                          bool
+	Remote, DirectStream                                            bool
 	Poster                                                          string
 	VideoTC, AudioTC                                                bool
 	Segments                                                        []segment
@@ -417,9 +417,9 @@ type historyDay struct {
 // navItem is one choice in the sidebar: a link that sets one filter and
 // keeps the rest.
 type navItem struct {
-	Label, Note string
-	URL         template.URL
-	On          bool
+	Label, Note, Tip string
+	URL              template.URL
+	On               bool
 }
 
 type historyOpt struct {
@@ -490,6 +490,7 @@ func toRow(p *play, state string) historyRow {
 		Time: last.Start.Local().Format("15:04"), User: last.User, Media: last.Media, Title: title,
 		Player: last.Player, Quality: quality, Played: fmtPlayTime(p.played() * 1000),
 		VideoTC: videoTC, AudioTC: !videoTC && p.audioTranscode(), Where: where, State: state,
+		DirectStream: p.decision() == decisionDirectStream && !p.audioTranscode(),
 	}
 	row.Poster = posterURL(last)
 	row.Device = shortDevice(last.Player)
@@ -566,6 +567,14 @@ func typeLabel(t string) string {
 }
 
 const streamAudioTC = "audio"
+
+// What each stream type means, for the pill and sidebar tooltips.
+const (
+	tipDirectPlay   = "Direct play: the file is sent exactly as stored and the device decodes it itself. No work for the server, full quality."
+	tipDirectStream = "Direct stream: video and audio are untouched, but Plex repackages them into a container the device accepts (e.g. MKV to MP4). Very light on the server, no quality loss."
+	tipVideoTC      = "Video transcode: the server re-encodes the picture because the device can't play the codec, resolution or bitrate, or the connection is too slow. Heavy on the server and lowers quality."
+	tipAudioTC      = "Audio transcode: the picture is untouched; only the sound is converted (e.g. TrueHD or DTS to AC3/AAC) because the device or its speakers can't play it. Cheap, no picture loss."
+)
 
 func handleHistory(w http.ResponseWriter, r *http.Request) {
 	recs, err := readHistory()
@@ -758,11 +767,11 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 	}
 
 	streamsNav := []navItem{{Label: "Any", URL: link("decision", ""), On: stream == ""}}
-	for _, s := range []struct{ v, label string }{
-		{decisionDirectPlay, "Direct play"}, {decisionDirectStream, "Direct stream"},
-		{decisionTranscode, "Video transcode"}, {streamAudioTC, "Audio transcode"},
+	for _, s := range []struct{ v, label, tip string }{
+		{decisionDirectPlay, "Direct play", tipDirectPlay}, {decisionDirectStream, "Direct stream", tipDirectStream},
+		{decisionTranscode, "Video transcode", tipVideoTC}, {streamAudioTC, "Audio transcode", tipAudioTC},
 	} {
-		streamsNav = append(streamsNav, navItem{Label: s.label, URL: link("decision", s.v), On: s.v == stream})
+		streamsNav = append(streamsNav, navItem{Label: s.label, Tip: s.tip, URL: link("decision", s.v), On: s.v == stream})
 	}
 
 	periodsNav := []navItem{{Label: "All time", URL: link("days", ""), On: days <= 0}}
@@ -846,7 +855,9 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-var historyTmpl = template.Must(template.New("history").Funcs(template.FuncMap{"join": strings.Join}).Parse(`<!doctype html>
+var historyTmpl = template.Must(template.New("history").Funcs(template.FuncMap{"join": strings.Join, "tip": func(k string) string {
+	return map[string]string{"video": tipVideoTC, "audio": tipAudioTC, "direct": tipDirectStream}[k]
+}}).Parse(`<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -979,6 +990,19 @@ h2.now { color: var(--plex); }
 .tag { display: inline-block; vertical-align: 1px; margin-left: .5rem; font-size: .66rem; font-weight: 600; line-height: 1; letter-spacing: .03em; padding: .2rem .35rem; border-radius: 4px; background: var(--surface-2); color: var(--text-dim); }
 .pill { display: inline-block; vertical-align: 1px; margin-left: .5rem; font-size: .68rem; font-weight: 650; line-height: 1; padding: .2rem .45rem; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
 .pill.vtc { color: var(--err); }
+.pill.ds { color: var(--text-faint); border-color: var(--surface-2); font-weight: 600; }
+.tip { position: relative; cursor: help; outline: none; }
+.tip:hover::after, .tip:focus::after {
+  content: attr(data-tip); position: absolute; left: -.2rem; top: calc(100% + .45rem); z-index: 20;
+  width: 17rem; white-space: normal; text-align: left;
+  background: #20242d; border: 1px solid #323846; border-radius: 8px; padding: .55rem .7rem;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .45);
+  font-size: .76rem; font-weight: 450; line-height: 1.45; letter-spacing: 0; color: var(--text-dim);
+}
+.opts a small.info {
+  width: 1rem; height: 1rem; border-radius: 50%; border: 1px solid var(--line-soft);
+  display: inline-flex; align-items: center; justify-content: center; font-size: .62rem; opacity: .7;
+}
 .pill.atc { color: rgba(110, 168, 255, .8); border-color: rgba(110, 168, 255, .35); font-weight: 600; }
 .pill.st { color: var(--plex); }
 .when { color: var(--text-dim); font-size: .85rem; font-variant-numeric: tabular-nums; text-align: right; line-height: 1.3; }
@@ -1037,7 +1061,7 @@ h2.now { color: var(--plex); }
   .track { flex: 1; margin: 0; }
   .pop { left: 0; right: auto; }
 }
-</style>
+` + tabbarCSS + `</style>
 </head>
 <body>
 <div class="topbar"><div class="bar">
@@ -1051,7 +1075,7 @@ h2.now { color: var(--plex); }
 {{if .Poster}}<img class="poster" src="{{.Poster}}" loading="lazy" alt="">{{else}}<div class="poster"></div>{{end}}
 <div class="what">
 <div class="l1"><span class="media">{{.Media}}</span>{{if .Title}}<span class="title">{{.Title}}</span>{{end}}</div>
-<div class="l2"><span class="tm">{{.Time}}</span><span class="d user">{{.User}}</span><span class="d" title="{{.Player}}">{{.Device}}</span>{{if .Res}}<span class="tag" title="{{.Quality}}">{{.Res}}</span>{{end}}{{if .Remote}}<span class="tag" title="{{if .IP}}{{.IP}}{{else}}remote{{end}}">remote</span>{{end}}{{if .VideoTC}}<span class="pill vtc">video transcode</span>{{else if .AudioTC}}<span class="pill atc">audio transcode</span>{{end}}{{if and .State (ne .State "playing")}}<span class="pill st">{{.State}}</span>{{end}}</div>
+<div class="l2"><span class="tm">{{.Time}}</span><span class="d user">{{.User}}</span><span class="d" title="{{.Player}}">{{.Device}}</span>{{if .Res}}<span class="tag" title="{{.Quality}}">{{.Res}}</span>{{end}}{{if .Remote}}<span class="tag" title="{{if .IP}}{{.IP}}{{else}}remote{{end}}">remote</span>{{end}}{{if .VideoTC}}<span class="pill vtc tip" tabindex="0" data-tip="{{tip "video"}}">video transcode</span>{{else if .AudioTC}}<span class="pill atc tip" tabindex="0" data-tip="{{tip "audio"}}">audio transcode</span>{{else if .DirectStream}}<span class="pill ds tip" tabindex="0" data-tip="{{tip "direct"}}">direct stream</span>{{end}}{{if and .State (ne .State "playing")}}<span class="pill st">{{.State}}</span>{{end}}</div>
 </div>
 <div class="when">{{.Time}}{{if gt (len .Sessions) 1}}<small>{{len .Sessions}} sessions</small>{{end}}</div>
 <div class="prog" tabindex="0">
@@ -1076,7 +1100,7 @@ h2.now { color: var(--plex); }
 <h3>Period</h3>
 <nav class="chips">{{range .Periods}}<a{{if .On}} class="on"{{end}} href="{{.URL}}">{{.Label}}</a>{{end}}</nav>
 <h3>Stream</h3>
-<nav class="opts">{{range .Streams}}<a{{if .On}} class="on"{{end}} href="{{.URL}}"><span>{{.Label}}</span></a>{{end}}</nav>
+<nav class="opts">{{range .Streams}}<a{{if .On}} class="on"{{end}} href="{{.URL}}"{{if .Tip}} title="{{.Tip}}"{{end}}><span>{{.Label}}</span>{{if .Tip}}<small class="info">?</small>{{end}}</a>{{end}}</nav>
 <h3>Player</h3>
 <form method="get" action="/history">
 {{range .Keep}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
@@ -1097,12 +1121,26 @@ h2.now { color: var(--plex); }
 {{if .Now}}<h2 class="now">Now playing</h2><div class="list">{{range .Now}}{{template "row" .}}{{end}}</div>{{end}}
 {{range .Days}}<h2>{{.Label}}<span>{{.Played}}</span></h2><div class="list">{{range .Rows}}{{template "row" .}}{{end}}</div>
 {{else}}{{if not .Now}}<div class="empty">No plays recorded{{if .Active}} matching these filters{{end}} yet.</div>{{end}}{{end}}
-{{if .Days}}<div class="meta">{{if .Truncated}}showing latest {{.Count}} of {{.Total}} · <a href="{{.MoreURL}}">show {{.More}} more</a> · {{end}}auto-refreshes every 60s</div>{{end}}
+{{if .Days}}<div class="meta">{{if .Truncated}}showing latest {{.Count}} of {{.Total}} · <a class="more" href="{{.MoreURL}}">show {{.More}} more</a> · {{end}}auto-refreshes every 60s</div>{{end}}
 {{end}}
 </main>
 </div>
 <script>
 (function () {
+  // "show more" grows the list in place: no navigation, so the scroll
+  // position stays put; the URL is updated so a reload keeps the length.
+  document.addEventListener("click", async function (e) {
+    var a = e.target.closest("a.more");
+    if (!a) return;
+    e.preventDefault();
+    a.textContent = "loading…";
+    try {
+      var res = await fetch(a.href);
+      var doc = new DOMParser().parseFromString(await res.text(), "text/html");
+      var next = doc.getElementById("content");
+      if (next) { document.getElementById("content").replaceWith(next); history.replaceState(null, "", a.href); }
+    } catch (err) { window.location = a.href; }
+  });
   var f = document.querySelector(".filters");
   if (f && window.matchMedia("(max-width: 900px)").matches) f.open = false;
   setInterval(async function () {
@@ -1118,5 +1156,5 @@ h2.now { color: var(--plex); }
   }, 60000);
 })();
 </script>
-</body>
+` + tabbarHTML("/history") + `</body>
 </html>`))

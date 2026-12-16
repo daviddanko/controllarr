@@ -242,7 +242,7 @@ button:hover { color: var(--arr); border-color: var(--arr); }
   body { font-size: 16px; }
   .log, pre { font-size: 13.5px; }
 }
-</style>
+` + tabbarCSS + `</style>
 </head>
 <body>
 <div class="topbar"><div class="bar">
@@ -292,5 +292,5 @@ button:hover { color: var(--arr); border-color: var(--arr); }
   setInterval(tick, EVERY);
 })();
 </script>
-</body>
+` + tabbarHTML("/logs") + `</body>
 </html>`))
