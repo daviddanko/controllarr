@@ -107,6 +107,8 @@ type activePlay struct {
 	lastPoll   time.Time
 	missed     int
 	state      string
+	offset     int64 // playback position at the last poll, ms
+	duration   int64 // ms
 }
 
 var (
@@ -153,6 +155,7 @@ func trackHistory(sessions []PlexSession, now time.Time) {
 		}
 		ap.lastPoll, ap.missed, ap.state, ap.sessionKey = now, 0, s.Player.State, s.SessionKey
 		ap.rec.Stop = now
+		ap.offset, ap.duration = s.ViewOffset, s.Duration
 		if s.Duration > 0 {
 			if p := int(s.ViewOffset * 100 / s.Duration); p > ap.rec.Progress {
 				ap.rec.Progress = min(p, 100)
@@ -404,6 +407,7 @@ type historyRow struct {
 	Device, Res, IP                                                 string
 	Remote, DirectStream, Finished, Abandoned                       bool
 	ItemURL, StopKey, Progress                                      string
+	Pos, Length                                                     string // live: playback position / runtime
 	Poster                                                          string
 	VideoTC, AudioTC                                                bool
 	Segments                                                        []segment
@@ -463,7 +467,7 @@ func fmtHours(sec int64) string {
 // pauseGap: a new Plex session on the same player within this long of the
 // last one ending is a pause (Plex often hands out a new session on resume),
 // so the page shows them as one.
-const pauseGap = 5 * time.Minute
+const pauseGap = 15 * time.Minute
 
 // mergePauses joins back-to-back sessions split only by a pause.
 func mergePauses(in []playRecord) []playRecord {
@@ -731,6 +735,15 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 			}
 			row := toRow(p, state)
 			row.StopKey = ap.sessionKey
+			if ap.duration > 0 {
+				// The last poll can be up to a minute old: move on by the
+				// time since, while it is playing.
+				off := ap.offset
+				if ap.state == "playing" {
+					off += time.Since(ap.lastPoll).Milliseconds()
+				}
+				row.Pos, row.Length = fmtPlayTime(min(off, ap.duration)), fmtPlayTime(ap.duration)
+			}
 			now = append(now, row)
 		}
 	}
@@ -1021,17 +1034,26 @@ h2.now { color: var(--accent); margin: 0 0 .55rem; }
 h2.now span { color: var(--text-faint); }
 .nowgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
 .nrow {
-  display: grid; grid-template-columns: 2rem minmax(0, 1fr); gap: 0 .85rem; align-items: center;
+  display: grid; grid-template-columns: 2rem minmax(0, 1fr) auto; gap: 0 .85rem; align-items: center;
   padding: .7rem .85rem; border-radius: 12px;
   background: rgba(255, 209, 102, .045); border: 1px solid rgba(255, 209, 102, .22);
 }
-.nrow .poster { width: 2rem; height: 3rem; }
+.nrow .poster { width: 2rem; height: 3rem; grid-row: span 2; align-self: start; }
+.nrow .nprog { grid-column: 2 / -1; }
 .nprog { display: flex; align-items: center; gap: .65rem; margin-top: .45rem; position: relative; outline: none; }
-.nprog .track { flex: 1; max-width: 14rem; margin: 0; height: 4px; }
+.nprog .track { flex: 1; margin: 0; height: 4px; }
+/* Stop: a square-cornered action button, not another status pill */
+.stop.nstop {
+  align-self: start; display: inline-flex; align-items: center; gap: .3rem; margin: 0;
+  padding: .34rem .6rem .34rem .45rem; border-radius: 7px; border: 0;
+  background: rgba(255, 107, 107, .14); color: #ff8a8a; font-size: .72rem;
+}
+.nstop svg { width: .8rem; height: .8rem; }
+.stop.nstop:hover { background: rgba(255, 107, 107, .26); color: #ffb0b0; }
 .nprog .track span + span { box-shadow: -2px 0 0 #1f2128; }
 /* where playback is now; the watched sessions sit on top */
 .nprog .pos { position: absolute; left: 0; top: 0; height: 100%; border-radius: 3px; background: rgba(255, 209, 102, .35); }
-.nprog .dur { font-size: .74rem; color: var(--text-faint); text-align: left; }
+.nprog .dur { font-size: .74rem; color: var(--text-faint); text-align: left; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .nprog .dur b { color: var(--text-dim); font-weight: 550; }
 .nprog .pop { left: 0; right: auto; }
 .nprog:hover .pop, .nprog:focus .pop { display: grid; grid-template-columns: auto auto auto auto; gap: .3rem .8rem; align-items: center; }
@@ -1169,12 +1191,13 @@ a.media:hover { color: var(--accent); }
 {{if .Poster}}<img class="poster" src="{{.Poster}}" loading="lazy" alt="">{{else}}<div class="poster"></div>{{end}}
 <div class="what">
 <div class="l1"><a class="media" href="{{.ItemURL}}">{{.Media}}</a>{{if .Title}}<span class="title">{{.Title}}</span>{{end}}</div>
-<div class="l2"><span class="d user">{{.User}}</span><span class="d" title="{{.Player}}">{{.Device}}</span>{{if .Res}}<span class="tag" title="{{.Quality}}">{{.Res}}</span>{{end}}{{if .Remote}}<span class="tag" title="{{if .IP}}{{.IP}}{{else}}remote{{end}}">remote</span>{{end}}{{if .VideoTC}}<span class="pill vtc tip" tabindex="0" data-tip="{{tip "video"}}">video transcode</span>{{else if .AudioTC}}<span class="pill atc tip" tabindex="0" data-tip="{{tip "audio"}}">audio transcode</span>{{else if .DirectStream}}<span class="pill ds tip" tabindex="0" data-tip="{{tip "direct"}}">direct stream</span>{{end}}{{if and .State (ne .State "playing")}}<span class="pill st">{{.State}}</span>{{end}}{{if .StopKey}}<button class="stop" data-session="{{.StopKey}}" data-what="{{.Media}} for {{.User}}">Stop</button>{{end}}</div>
+<div class="l2"><span class="d user">{{.User}}</span><span class="d" title="{{.Player}}">{{.Device}}</span>{{if .Res}}<span class="tag" title="{{.Quality}}">{{.Res}}</span>{{end}}{{if .Remote}}<span class="tag" title="{{if .IP}}{{.IP}}{{else}}remote{{end}}">remote</span>{{end}}{{if .VideoTC}}<span class="pill vtc tip" tabindex="0" data-tip="{{tip "video"}}">video transcode</span>{{else if .AudioTC}}<span class="pill atc tip" tabindex="0" data-tip="{{tip "audio"}}">audio transcode</span>{{else if .DirectStream}}<span class="pill ds tip" tabindex="0" data-tip="{{tip "direct"}}">direct stream</span>{{end}}{{if and .State (ne .State "playing")}}<span class="pill st">{{.State}}</span>{{end}}</div>
+</div>
+{{if .StopKey}}<button class="stop nstop" data-session="{{.StopKey}}" data-what="{{.Media}} for {{.User}}" title="Stop this stream"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor"/></svg>Stop</button>{{end}}
 <div class="nprog" tabindex="0">
 <div class="track"><i class="pos" style="width: {{.Progress}}"></i>{{range .Segments}}<span class="n{{.N}}" style="left: {{.Left}}%; width: {{.Width}}%"></span>{{end}}</div>
-<div class="dur"><b>{{.Progress}}</b> · {{.Played}}{{if gt (len .Sessions) 1}} · {{len .Sessions}} sessions{{end}}</div>
+<div class="dur">{{if .Pos}}<b>{{.Pos}}</b> / {{.Length}}{{else}}<b>{{.Progress}}</b>{{end}}{{if gt (len .Sessions) 1}} · {{len .Sessions}} sessions{{end}}</div>
 <div class="pop">{{range .Sessions}}<i class="n{{.N}}"></i><span class="w">{{.When}}</span><span class="r">{{.Range}}</span><span class="s">{{.Spent}}</span>{{end}}</div>
-</div>
 </div>
 </div>{{end}}
 <div class="layout">
