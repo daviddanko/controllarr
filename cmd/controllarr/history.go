@@ -1284,7 +1284,7 @@ a.media:hover { color: var(--accent); }
 .track .seg { cursor: default; outline: none; transition: opacity .12s; }
 .track .seg.rest { background: transparent; }
 .track .seg.on { top: -1.5px; height: calc(100% + 3px); }
-.track:has(.seg.on) .seg:not(.on) { opacity: .35; }
+.track:has(.seg.on) .seg:not(.on) { opacity: .5; }
 .track .seg.rest.on { background: rgba(255, 255, 255, .12); }
 .pop {
   display: none; position: absolute; right: -.4rem; top: calc(100% + .5rem); z-index: 10; min-width: 15rem;
@@ -1294,11 +1294,12 @@ a.media:hover { color: var(--accent); }
   grid-template-columns: auto 1fr auto; column-gap: .65rem; row-gap: .1rem;
 }
 .nprog .pop { left: 0; right: auto; }
+.pop.up { top: auto; bottom: calc(100% + .5rem); }
 .prog.open .pop, .nprog.open .pop { display: grid; }
 /* lift the row whose popup is open above the rows after it */
 .row:has(.open), .nrow:has(.open) { position: relative; z-index: 5; }
 .pop .pr { display: contents; }
-.pop .pr > * { opacity: .42; transition: opacity .12s; }
+.pop .pr > * { opacity: .62; transition: opacity .12s; }
 .pop .pr.hl > * { opacity: 1; }
 .pop i { grid-column: 1; grid-row: span 2; align-self: start; margin-top: .45em; width: .85rem; height: .3rem; border-radius: 2px; background: var(--c); }
 .pop .rest i { background: none; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .3); }
@@ -1438,8 +1439,42 @@ a.media:hover { color: var(--accent); }
     if (!box) return;
     box.querySelectorAll(".seg").forEach(function (s) { s.classList.toggle("on", s.dataset.i === i); });
     box.querySelectorAll(".pop .pr").forEach(function (r) { r.classList.toggle("hl", r.dataset.i === i); });
+    var wasOpen = box.classList.contains("open");
     box.classList.toggle("open", i != null);
+    if (i != null && !wasOpen) fitPop(box.querySelector(".pop"));
   }
+  // Keep the popup on screen. On a phone it is pinned to the screen, full
+  // width, just below the bar, or above it when there's no room (the tab
+  // bar counts); on a wider screen it is shifted sideways off an edge.
+  function fitPop(pop) {
+    if (!pop) return;
+    pop.style.cssText = ""; pop.classList.remove("up");
+    var m = 8, phone = window.innerWidth <= 900;
+    // Pin it first on a phone: while it sticks out past the edge the page is
+    // wider, and the tab bar would measure lower than it is.
+    if (phone) pop.style.cssText = "position: fixed; left: " + m + "px; right: " + m + "px; min-width: 0; white-space: normal;";
+    var tab = document.querySelector(".tabbar"), floor = window.innerHeight - m;
+    if (tab && getComputedStyle(tab).display !== "none") floor = tab.getBoundingClientRect().top - m;
+    if (phone) {
+      var bar = pop.parentElement.querySelector(".track").getBoundingClientRect();
+      var h = pop.getBoundingClientRect().height, top = bar.bottom + m;
+      if (top + h > floor && bar.top - m - h >= m) top = bar.top - m - h;
+      pop.style.top = Math.max(m, top) + "px"; pop.style.bottom = "auto";
+      return;
+    }
+    var r = pop.getBoundingClientRect(), dx = 0;
+    if (r.right > window.innerWidth - m) dx = window.innerWidth - m - r.right;
+    if (r.left + dx < m) dx = m - r.left;
+    if (dx) pop.style.transform = "translateX(" + dx + "px)";
+    if (r.bottom > floor) {
+      pop.classList.add("up");
+      if (pop.getBoundingClientRect().top < m) pop.classList.remove("up"); // no room above either
+    }
+  }
+  // A popup pinned to a phone screen would float away from its bar.
+  window.addEventListener("scroll", function () {
+    if (window.innerWidth <= 900) document.querySelectorAll(".prog.open, .nprog.open").forEach(function (b) { setPart(b, null); });
+  }, { passive: true });
   function partAt(track, x) {
     var r = track.getBoundingClientRect(), pct = (x - r.left) / r.width * 100, best = null, bd = 1e9, bw = 1e9;
     track.querySelectorAll(".seg").forEach(function (s) {
