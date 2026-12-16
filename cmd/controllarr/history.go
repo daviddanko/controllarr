@@ -107,8 +107,36 @@ type activePlay struct {
 	lastPoll   time.Time
 	missed     int
 	state      string
-	offset     int64 // playback position at the last poll, ms
-	duration   int64 // ms
+	offset     int64     // playback position at offsetAt, ms
+	offsetAt   time.Time // when offset was read
+	duration   int64     // ms
+}
+
+var liveRefreshed time.Time
+
+// refreshLive re-reads Plex's sessions when the History page loads, so a
+// pause or seek shows straight away instead of after the next 60s poll. It
+// only updates state and position of streams already tracked; starting and
+// ending plays stays with the poller. At most once every 5s.
+func refreshLive() {
+	historyMu.Lock()
+	if len(historyActive) == 0 || time.Since(liveRefreshed) < 5*time.Second {
+		historyMu.Unlock()
+		return
+	}
+	liveRefreshed = time.Now()
+	historyMu.Unlock()
+	sessions, err := getPlexSessions()
+	if err != nil {
+		return
+	}
+	historyMu.Lock()
+	defer historyMu.Unlock()
+	for _, s := range sessions {
+		if ap, ok := historyActive[historyKey(s)]; ok {
+			ap.state, ap.offset, ap.duration, ap.offsetAt = s.Player.State, s.ViewOffset, s.Duration, time.Now()
+		}
+	}
 }
 
 var (
@@ -155,7 +183,7 @@ func trackHistory(sessions []PlexSession, now time.Time) {
 		}
 		ap.lastPoll, ap.missed, ap.state, ap.sessionKey = now, 0, s.Player.State, s.SessionKey
 		ap.rec.Stop = now
-		ap.offset, ap.duration = s.ViewOffset, s.Duration
+		ap.offset, ap.duration, ap.offsetAt = s.ViewOffset, s.Duration, now
 		if s.Duration > 0 {
 			if p := int(s.ViewOffset * 100 / s.Duration); p > ap.rec.Progress {
 				ap.rec.Progress = min(p, 100)
@@ -708,6 +736,7 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 
 	// Now playing: a live stream that resumes a recent play shows its earlier
 	// sessions too.
+	refreshLive()
 	var now []historyRow
 	resumed := map[*play]bool{} // shown inside Now playing, so not again below
 	historyMu.Lock()
@@ -740,7 +769,7 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 				// time since, while it is playing.
 				off := ap.offset
 				if ap.state == "playing" {
-					off += time.Since(ap.lastPoll).Milliseconds()
+					off += time.Since(ap.offsetAt).Milliseconds()
 				}
 				row.Pos, row.Length = fmtPlayTime(min(off, ap.duration)), fmtPlayTime(ap.duration)
 			}
@@ -1034,12 +1063,15 @@ h2.now { color: var(--accent); margin: 0 0 .55rem; }
 h2.now span { color: var(--text-faint); }
 .nowgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
 .nrow {
-  display: grid; grid-template-columns: 2rem minmax(0, 1fr) auto; gap: 0 .85rem; align-items: center;
-  padding: .7rem .85rem; border-radius: 12px;
+  display: grid; grid-template-columns: 3.3rem minmax(0, 1fr) auto; gap: 0 .85rem; align-items: center;
+  padding: 0 .85rem 0 0; border-radius: 12px; overflow: hidden;
   background: rgba(255, 209, 102, .045); border: 1px solid rgba(255, 209, 102, .22);
 }
-.nrow .poster { width: 2rem; height: 3rem; grid-row: span 2; align-self: start; }
-.nrow .nprog { grid-column: 2 / -1; }
+/* poster fills the card's left edge, top to bottom; the bar starts beside it */
+.nrow .poster { grid-row: 1 / span 2; align-self: stretch; width: 100%; height: 100%; min-height: 5rem; border-radius: 0; }
+.nrow .what { padding-top: .7rem; }
+.nrow .stop.nstop { margin-top: .7rem; }
+.nrow .nprog { grid-column: 2 / -1; padding-bottom: .75rem; }
 .nprog { display: flex; align-items: center; gap: .65rem; margin-top: .45rem; position: relative; outline: none; }
 .nprog .track { flex: 1; margin: 0; height: 4px; }
 /* Stop: a square-cornered action button, not another status pill */
@@ -1231,7 +1263,7 @@ a.media:hover { color: var(--accent); }
 {{if .Now}}<section class="nowbox"><h2 class="now">Now playing{{if gt (len .Now) 1}}<span>{{len .Now}} streams</span>{{end}}</h2><div class="nowgrid">{{range .Now}}{{template "nowrow" .}}{{end}}</div></section>{{end}}
 {{range .Days}}<h2>{{.Label}}</h2><div class="list">{{range .Rows}}{{template "row" .}}{{end}}</div>
 {{else}}{{if not .Now}}<div class="empty">No plays recorded{{if .Active}} matching these filters{{end}} yet.</div>{{end}}{{end}}
-{{if .Days}}<div class="meta">{{if .Truncated}}showing latest {{.Count}} of {{.Total}} · <a class="more" href="{{.MoreURL}}">show {{.More}} more</a> · {{end}}auto-refreshes every 60s</div>{{end}}
+{{if .Days}}<div class="meta">{{if .Truncated}}showing latest {{.Count}} of {{.Total}} · <a class="more" href="{{.MoreURL}}">show {{.More}} more</a> · {{end}}auto-refreshes every {{if .Now}}15{{else}}60{{end}}s</div>{{end}}
 {{end}}
 </main>
 </div>
@@ -1263,9 +1295,14 @@ a.media:hover { color: var(--accent); }
   });
   var f = document.querySelector(".filters");
   if (f && window.matchMedia("(max-width: 900px)").matches) f.open = false;
+  // Every 15s while something is playing (so pause/position keep up), else 60s.
+  var lastRefresh = Date.now();
   setInterval(async function () {
+    var wait = document.querySelector(".nowbox") ? 15000 : 60000;
+    if (Date.now() - lastRefresh < wait - 500) return;
+    lastRefresh = Date.now();
     var a = document.activeElement;
-    if (a && (a.form || a.closest(".prog")) || document.querySelector(".prog:hover")) return;
+    if (a && (a.form || a.closest(".prog, .nprog")) || document.querySelector(".prog:hover, .nprog:hover")) return;
     try {
       var res = await fetch(window.location.href);
       if (!res.ok) return;
@@ -1273,7 +1310,7 @@ a.media:hover { color: var(--accent); }
       var next = doc.getElementById("content");
       if (next) document.getElementById("content").replaceWith(next);
     } catch (e) { /* keep trying */ }
-  }, 60000);
+  }, 5000);
 })();
 </script>
 ` + tabbarHTML("/history") + `</body>
