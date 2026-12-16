@@ -504,6 +504,7 @@ type historyView struct {
 	Types     []navItem
 	Streams   []navItem
 	Periods   []navItem
+	Progress  []navItem
 	KeepNoQ   []hiddenField // other filters, carried by the search form
 	Query     string
 	Active    []string // short labels of the filters in use, for the phone summary
@@ -616,7 +617,7 @@ func toRow(p *play, state string) historyRow {
 			when = start.Format("Mon 2 Jan") + " · " + when
 		}
 		if live && i == len(sessions)-1 {
-			when += " – now"
+			when += "–now"
 		} else {
 			when += "–" + s.Stop.Local().Format("15:04")
 		}
@@ -730,6 +731,7 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 	item := strings.TrimSpace(qs.Get("item"))
 	typ := strings.TrimSpace(qs.Get("type"))
 	stream := strings.TrimSpace(qs.Get("decision"))
+	done := strings.TrimSpace(qs.Get("done")) // "no": started but not finished, "yes": finished
 	q := strings.TrimSpace(qs.Get("q"))
 	qLower := strings.ToLower(q)
 	days, _ := strconv.Atoi(qs.Get("days"))
@@ -748,7 +750,9 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 			typ != "" && last.Type != typ,
 			!since.IsZero() && last.Start.Before(since),
 			stream == streamAudioTC && (!p.audioTranscode() || p.decision() == decisionTranscode),
-			stream != "" && stream != streamAudioTC && p.decision() != stream:
+			stream != "" && stream != streamAudioTC && p.decision() != stream,
+			done == "no" && p.progress() >= playFinishedPct,
+			done == "yes" && p.progress() < playFinishedPct:
 			return false
 		}
 		okQ := qLower == ""
@@ -828,6 +832,14 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 				if d := time.Since(ap.stateSince); d >= time.Minute {
 					row.StateFor = fmtRuntime(d.Milliseconds())
 				}
+				// and on the current session's line in the progress hover
+				if n := len(row.Sessions); n > 0 {
+					note := state
+					if row.StateFor != "" {
+						note += " " + row.StateFor
+					}
+					row.Sessions[n-1].When += " · " + note
+				}
 			}
 			if ap.duration > 0 {
 				// The last poll can be up to a minute old: move on by the
@@ -889,7 +901,7 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 	}
 	keep := func(skip string) []hiddenField {
 		var f []hiddenField
-		for _, k := range []string{"user", "show", "item", "type", "decision", "days", "q"} {
+		for _, k := range []string{"user", "show", "item", "type", "decision", "days", "done", "q"} {
 			if k != skip && qs.Get(k) != "" {
 				f = append(f, hiddenField{k, qs.Get(k)})
 			}
@@ -940,6 +952,12 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 		periodsNav = append(periodsNav, navItem{Label: d.label, URL: link("days", strconv.Itoa(d.v)), On: d.v == days})
 	}
 
+	progressNav := []navItem{
+		{Label: "All", URL: link("done", ""), On: done == ""},
+		{Label: "Unfinished", URL: link("done", "no"), On: done == "no"},
+		{Label: "Finished", URL: link("done", "yes"), On: done == "yes"},
+	}
+
 	var active []string
 	focus, focusClear := show, link("show", "")
 	if item != "" {
@@ -948,7 +966,7 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 	if focus != "" {
 		active = append(active, focus)
 	}
-	for _, nav := range [][]navItem{usersNav[1:], typesNav[1:], streamsNav[1:], periodsNav[1:]} {
+	for _, nav := range [][]navItem{usersNav[1:], typesNav[1:], progressNav[1:], streamsNav[1:], periodsNav[1:]} {
 		for _, n := range nav {
 			if n.On {
 				active = append(active, n.Label)
@@ -996,7 +1014,7 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := historyTmpl.Execute(w, historyView{
 		Now: now, Days: dayList,
-		Users: usersNav, Types: typesNav, Streams: streamsNav, Periods: periodsNav,
+		Users: usersNav, Types: typesNav, Streams: streamsNav, Periods: periodsNav, Progress: progressNav,
 		KeepNoQ: keep("q"),
 		Query:   q, Active: active,
 		Count: len(filtered), Total: total, Played: fmtHours(playedTotal),
@@ -1192,8 +1210,11 @@ a.media:hover { color: var(--accent); }
 .focus a { text-decoration: none; font-size: 1.1rem; line-height: 1; padding: 0 .3rem; color: var(--accent); }
 .title { color: var(--text-dim); }
 .title::before { content: "·"; margin: 0 .4rem; color: var(--text-faint); }
-.l2 { margin-top: .2rem; font-size: .8rem; line-height: 1.55; color: var(--text-faint); }
-.l2 .d + .d::before { content: "·"; margin: 0 .4rem; }
+/* Details wrap as a flex row with fixed gaps, so a tag or pill that wraps
+   starts flush left with even space above and below it. */
+.l2 { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; margin-top: .2rem; font-size: .8rem; line-height: 1.55; color: var(--text-faint); }
+.l2 .tag, .l2 .pill { margin-left: 0; vertical-align: 0; }
+.l2 .d + .d::before { content: "·"; margin: 0 .5rem 0 0; }
 .l2 .user { color: var(--text-dim); }
 .l2 .tm { display: none; }
 .tag { display: inline-block; vertical-align: 1px; margin-left: .5rem; font-size: .66rem; font-weight: 600; line-height: 1; letter-spacing: .03em; padding: .2rem .35rem; border-radius: 4px; background: var(--surface-2); color: var(--text-dim); }
@@ -1262,7 +1283,7 @@ a.media:hover { color: var(--accent); }
   .when { display: none; }
   .l1 { white-space: normal; line-height: 1.35; }
   .l2 .tm { display: inline; color: var(--text-dim); }
-  .l2 .tm::after { content: "·"; margin: 0 .4rem; color: var(--text-faint); }
+  .l2 .tm::after { content: "·"; margin: 0 0 0 .5rem; color: var(--text-faint); }
   .prog { grid-column: 2; display: flex; align-items: center; gap: .7rem; padding: .45rem 0 0; }
   .dur { order: 2; font-size: .8rem; min-width: 3.4rem; }
   .track { flex: 1; margin: 0; }
@@ -1317,6 +1338,8 @@ a.media:hover { color: var(--accent); }
 <nav class="opts">{{range .Users}}<a{{if .On}} class="on"{{end}} href="{{.URL}}"><span>{{.Label}}</span><small>{{.Note}}</small></a>{{end}}</nav>
 <h3>Media</h3>
 <nav class="chips">{{range .Types}}<a{{if .On}} class="on"{{end}} href="{{.URL}}">{{.Label}}</a>{{end}}</nav>
+<h3>Progress</h3>
+<nav class="chips">{{range .Progress}}<a{{if .On}} class="on"{{end}} href="{{.URL}}">{{.Label}}</a>{{end}}</nav>
 <h3>Period</h3>
 <nav class="chips">{{range .Periods}}<a{{if .On}} class="on"{{end}} href="{{.URL}}">{{.Label}}</a>{{end}}</nav>
 <h3>Stream</h3>
