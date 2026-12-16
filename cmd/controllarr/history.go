@@ -895,8 +895,9 @@ var historyTmpl = template.Must(template.New("history").Funcs(template.FuncMap{"
   --accent:    #1ea7e0; /* controllarr blue: selection and highlights */
   --arr:       #35d0e0;
   --err:       #ff6b6b;
-  /* Session segments: one blue, stepped in lightness so neighbours still part. */
-  --s1: #1ea7e0; --s2: #8fd6f6; --s3: #136f9e; --s4: #c9ecfc;
+  /* Session segments: blue, white, slate, light blue — far apart in lightness,
+     and split by a 2px notch where they meet. */
+  --s1: #1ea7e0; --s2: #e6e8ee; --s3: #6b7a93; --s4: #9bdcf7;
 }
 * { box-sizing: border-box; }
 body {
@@ -1034,6 +1035,7 @@ a.media:hover { color: var(--accent); }
 .dur { text-align: right; font-size: .85rem; color: var(--text-dim); font-variant-numeric: tabular-nums; }
 .track { position: relative; height: 5px; margin-top: .35rem; background: var(--surface-2); border-radius: 3px; }
 .track span { position: absolute; top: 0; height: 100%; border-radius: 3px; min-width: 3px; background: var(--c); }
+.track span + span { box-shadow: -2px 0 0 var(--surface); }
 .n1 { --c: var(--s1); } .n2 { --c: var(--s2); } .n3 { --c: var(--s3); } .n4 { --c: var(--s4); }
 .pop {
   display: none; position: absolute; right: -.4rem; top: calc(100% + .35rem); z-index: 10;

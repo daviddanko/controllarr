@@ -384,6 +384,8 @@ type calCell struct {
 	WeekdayFull string
 	Month       string
 	MonStart    bool // first day of a calendar month — desktop grid shows the month name here
+	MonthPill   bool // the 1st: the grid shows the month as a pill
+	ListPill    bool // first day the phone list shows in a new month: pill in its header
 	Today       bool
 	Past        bool
 	OtherMonth  bool // leading/trailing day from an adjacent month
@@ -488,6 +490,7 @@ func handleCalendar(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
+	prevShown := time.Month(0) // month of the last day the phone list shows
 	for wk := 0; wk < nWeeks; wk++ {
 		week := make([]calCell, 0, 7)
 		for d := 0; d < 7; d++ {
@@ -507,6 +510,7 @@ func handleCalendar(w http.ResponseWriter, r *http.Request) {
 				WeekdayFull: day.Format("Monday"),
 				Month:       day.Format("January"),
 				MonStart:    wk == 0 && d == 0 || day.Day() == 1,
+				MonthPill:   day.Day() == 1,
 				Today:       day.Equal(today),
 				Past:        day.Before(today),
 				OtherMonth:  offset != 0 && day.Month() != viewMonth.Month(),
@@ -514,6 +518,13 @@ func handleCalendar(w http.ResponseWriter, r *http.Request) {
 				HasMovie:    hasMovie,
 				Items:       items,
 			})
+			// The phone list shows today and days with items (not past ones
+			// in the rolling view); the first of those in a new month gets a pill.
+			c := &week[len(week)-1]
+			if c.Today || len(items) > 0 && !(c.Past && offset == 0) {
+				c.ListPill = prevShown != 0 && day.Month() != prevShown
+				prevShown = day.Month()
+			}
 		}
 		view.Weeks = append(view.Weeks, week)
 	}
@@ -795,6 +806,12 @@ html[data-f="tv"] .item.movie, html[data-f="movie"] .item.tv { display: none; }
   color: var(--text-dim); display: none;
 }
 .daynum .mon.at-start { display: inline; }
+/* A new month: its name, bigger, in a neutral pill. */
+.daynum .mon.pill-g {
+  align-self: center; padding: .14rem .55rem; border-radius: 999px;
+  background: #323846; color: var(--text); font-size: .74rem; letter-spacing: .03em;
+  text-transform: none;
+}
 .daynum .wf { display: none; }
 .daynum .wd {
   font-size: .63rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
@@ -895,6 +912,11 @@ a.item:hover .cap-t { color: #fff; }
   .daynum .dnum { gap: .4rem; align-items: baseline; }
   .daynum .mon, .daynum .mon.at-start { display: none; }
   .daynum .mon.at-start { display: inline; font-size: .8rem; color: var(--text-faint); font-weight: 600; }
+  .daynum .mon.pill-g:not(.pill-l) { background: none; padding: 0; }
+  .daynum .mon.pill-l {
+    display: inline; align-self: center; margin-left: .2rem; padding: .2rem .7rem; border-radius: 999px;
+    background: #323846; color: var(--text); font-size: .9rem; font-weight: 650; text-transform: none; letter-spacing: 0;
+  }
   .daynum .ws { display: none; }
   .daynum .wf { display: inline; }
   .daynum .wd { font-size: 1rem; font-weight: 650; color: var(--text); text-transform: none; letter-spacing: 0; }
@@ -988,7 +1010,7 @@ a.item:hover .cap-t { color: #fff; }
 <div class="cal-grid{{if .Rolling}} rolling{{end}}">
 {{range .Weeks}}<div class="week">
 {{range .}}<div class="cell{{if .Items}} has-items{{else}} empty{{end}}{{if .HasTV}} has-tv{{end}}{{if .HasMovie}} has-movie{{end}}{{if .Today}} today{{end}}{{if .Past}} past{{end}}{{if .OtherMonth}} other-month{{end}}">
-<span class="daynum"><span class="dnum"><span class="wd"><span class="ws">{{.Weekday}}</span><span class="wf">{{.WeekdayFull}}</span></span><span class="n">{{.DayNum}}</span></span><span class="mon{{if .MonStart}} at-start{{end}}">{{.Month}}</span></span>
+<span class="daynum"><span class="dnum"><span class="wd"><span class="ws">{{.Weekday}}</span><span class="wf">{{.WeekdayFull}}</span></span><span class="n">{{.DayNum}}</span></span><span class="mon{{if .MonStart}} at-start{{end}}{{if .MonthPill}} pill-g{{end}}{{if .ListPill}} pill-l{{end}}">{{.Month}}</span></span>
 {{if .Items}}<div class="items">
 {{range .Items}}<a class="item {{.Source}}{{if .HasFile}} done{{end}}" title="{{.Title}}{{if .Code}} {{.Code}}{{if .CodeLast}}–{{.CodeLast}}{{end}}{{end}}{{if .EpTitle}} · {{.EpTitle}}{{end}}{{if .Badge}} · {{.Badge}}{{end}}{{if .Badge2}} · {{.Badge2}}{{end}}"{{if .Link}} href="{{.Link}}" target="_blank" rel="noopener noreferrer"{{end}}>
 <span class="pw">{{if .PosterURL}}<img class="poster" src="{{.PosterURL}}" alt="{{.Title}}" loading="lazy">{{else}}<span class="poster"></span>{{end}}{{if .HasFile}}<span class="check"></span>{{end}}</span>
