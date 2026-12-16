@@ -1063,13 +1063,17 @@ h2.now { color: var(--accent); margin: 0 0 .55rem; }
 h2.now span { color: var(--text-faint); }
 .nowgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
 .nrow {
-  display: grid; grid-template-columns: 3rem minmax(0, 1fr) auto; gap: 0 .85rem; align-items: center;
-  padding: .7rem .85rem .7rem .7rem; border-radius: 12px;
+  display: grid; grid-template-columns: 3.7rem minmax(0, 1fr) auto; grid-template-rows: auto 1fr auto;
+  gap: .2rem .9rem; padding: .7rem .85rem .7rem .7rem; border-radius: 12px;
   background: rgba(255, 209, 102, .045); border: 1px solid rgba(255, 209, 102, .22);
 }
-/* poster runs the height of the card's content; the bar starts beside it */
-.nrow .poster { grid-row: 1 / span 2; align-self: stretch; width: 100%; height: 100%; min-height: 4.4rem; border-radius: 6px; object-fit: cover; }
-.nrow .nprog { grid-column: 2 / -1; }
+/* Fixed slots, so nothing moves when a stream pauses: poster down the left,
+   title + Stop, details + state (right, just above the bar), then the bar. */
+.nrow .poster { grid-column: 1; grid-row: 1 / -1; width: 3.7rem; height: 5.55rem; align-self: center; border-radius: 6px; object-fit: cover; }
+.nrow .l1 { grid-column: 2; grid-row: 1; align-self: center; }
+.nrow .stop.nstop { grid-column: 3; grid-row: 1; justify-self: end; }
+.nrow .l2 { grid-column: 2 / -1; grid-row: 2; align-self: start; margin: 0; }
+.nrow .nprog { grid-column: 2 / -1; grid-row: 3; margin-top: .3rem; }
 .nprog { display: flex; align-items: center; gap: .65rem; margin-top: .45rem; position: relative; outline: none; }
 .nprog .track { flex: 1; margin: 0; height: 4px; }
 /* Stop: a square-cornered action button, not another status pill */
@@ -1086,8 +1090,11 @@ h2.now span { color: var(--text-faint); }
 .nprog .dur { font-size: .74rem; color: var(--text-faint); text-align: left; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .nprog .dur b { color: var(--text-dim); font-weight: 550; }
 /* paused / buffering: shown where the position is, not as another pill */
-.nprog .pst { display: inline-flex; align-items: center; gap: .2rem; margin-right: .5rem; vertical-align: -.15em; color: var(--plex); font-weight: 650; text-transform: capitalize; }
-.nprog .pst svg { width: .8rem; height: .8rem; }
+.nprog .dur { position: relative; }
+/* paused / buffering: floats just above the time, so it takes no space and
+   nothing shifts when it appears */
+.pst { position: absolute; right: 0; bottom: calc(100% + .3rem); display: inline-flex; align-items: center; gap: .2rem; font-size: .74rem; color: var(--plex); font-weight: 650; text-transform: capitalize; white-space: nowrap; }
+.pst svg { width: .8rem; height: .8rem; }
 .nprog .pop { left: 0; right: auto; }
 .nprog:hover .pop, .nprog:focus .pop { display: grid; grid-template-columns: auto auto auto auto; gap: .3rem .8rem; align-items: center; }
 .list { background: var(--surface); border: 1px solid var(--line-soft); border-radius: 12px; }
@@ -1222,10 +1229,8 @@ a.media:hover { color: var(--accent); }
 </div>{{end}}
 {{define "nowrow"}}<div class="nrow">
 {{if .Poster}}<img class="poster" src="{{.Poster}}" loading="lazy" alt="">{{else}}<div class="poster"></div>{{end}}
-<div class="what">
 <div class="l1"><a class="media" href="{{.ItemURL}}">{{.Media}}</a>{{if .Title}}<span class="title">{{.Title}}</span>{{end}}</div>
 <div class="l2"><span class="d user">{{.User}}</span><span class="d" title="{{.Player}}">{{.Device}}</span>{{if .Res}}<span class="tag" title="{{.Quality}}">{{.Res}}</span>{{end}}{{if .Remote}}<span class="tag" title="{{if .IP}}{{.IP}}{{else}}remote{{end}}">remote</span>{{end}}{{if .VideoTC}}<span class="pill vtc tip" tabindex="0" data-tip="{{tip "video"}}">video transcode</span>{{else if .AudioTC}}<span class="pill atc tip" tabindex="0" data-tip="{{tip "audio"}}">audio transcode</span>{{else if .DirectStream}}<span class="pill ds tip" tabindex="0" data-tip="{{tip "direct"}}">direct stream</span>{{end}}</div>
-</div>
 {{if .StopKey}}<button class="stop nstop" data-session="{{.StopKey}}" data-what="{{.Media}} for {{.User}}" title="Stop this stream"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor"/></svg>Stop</button>{{end}}
 <div class="nprog" tabindex="0">
 <div class="track"><i class="pos" style="width: {{.Progress}}"></i>{{range .Segments}}<span class="n{{.N}}" style="left: {{.Left}}%; width: {{.Width}}%"></span>{{end}}</div>
