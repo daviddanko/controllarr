@@ -60,8 +60,6 @@ type playRecord struct {
 	Quality   string    `json:"quality,omitempty"`  // "1080p HEVC"
 	Decision  string    `json:"decision"`           // video, worst seen: direct play < direct stream < transcode
 	AudioTC   bool      `json:"audioTranscode,omitempty"`
-	AudioFrom string    `json:"audioFrom,omitempty"` // codec in and out of the audio transcode
-	AudioTo   string    `json:"audioTo,omitempty"`
 	PlayedSec int64     `json:"playedSec"`        // time actually playing, pauses excluded
 	From      int       `json:"from"`             // where the session started, % of runtime
 	Progress  int       `json:"progress"`         // where it got to, % of runtime
@@ -194,11 +192,8 @@ func trackHistory(sessions []PlexSession, now time.Time) {
 		if d := sessionDecision(s); decisionRank(d) > decisionRank(ap.rec.Decision) {
 			ap.rec.Decision = d
 		}
-		if t := s.TranscodeSession; t != nil && t.AudioDecision == "transcode" {
+		if s.TranscodeSession != nil && s.TranscodeSession.AudioDecision == "transcode" {
 			ap.rec.AudioTC = true
-			if t.SourceAudioCodec != "" {
-				ap.rec.AudioFrom, ap.rec.AudioTo = t.SourceAudioCodec, t.AudioCodec
-			}
 		}
 		if q := sessionQuality(s); q != "" && ap.rec.Quality == "" {
 			ap.rec.Quality = q
@@ -391,26 +386,6 @@ func (p *play) decision() string {
 	return d
 }
 
-// audioWhy explains an audio transcode from the codecs seen: a short label for
-// the pill and a sentence for its tooltip. Plex doesn't report the reason, so
-// the same codec in and out is read as processing: volume leveling.
-func (p *play) audioWhy() (short, long string) {
-	from, to := "", ""
-	for _, s := range p.sessions {
-		if s.AudioFrom != "" {
-			from, to = strings.ToUpper(s.AudioFrom), strings.ToUpper(s.AudioTo)
-		}
-	}
-	switch {
-	case from == "":
-		return "", ""
-	case from == to || to == "":
-		return "leveling", fmt.Sprintf("%s in and %s out, so the format is fine and Plex is processing the sound. That's almost always the player's volume leveling (loudness normalization); Boost Voices or an audio offset do the same. Turn it off in the player's audio settings to direct play.", from, from)
-	default:
-		return from + "→" + to, fmt.Sprintf("The device can't play %s, so Plex converts it to %s.", from, to)
-	}
-}
-
 func (p *play) audioTranscode() bool {
 	for _, s := range p.sessions {
 		if s.AudioTC {
@@ -463,7 +438,6 @@ type historyRow struct {
 	Pos, Length                                                     string // live: playback position / runtime
 	Poster                                                          string
 	VideoTC, AudioTC                                                bool
-	AudioWhy, AudioTip                                              string // pill label suffix / tooltip
 	Segments                                                        []segment
 	Sessions                                                        []sessionNote
 }
@@ -566,13 +540,6 @@ func toRow(p *play, state string) historyRow {
 		Player: last.Player, Quality: quality, Played: fmtPlayTime(p.played() * 1000),
 		VideoTC: videoTC, AudioTC: !videoTC && p.audioTranscode(), Where: where, State: state,
 		DirectStream: p.decision() == decisionDirectStream && !p.audioTranscode(),
-	}
-	if row.AudioTC {
-		why, long := p.audioWhy()
-		row.AudioWhy, row.AudioTip = why, tipAudioTC
-		if long != "" {
-			row.AudioTip = "Audio transcode: the picture is untouched; only the sound is converted. " + long
-		}
 	}
 	row.Poster = posterURL(last)
 	row.ItemURL = itemURL(last)
@@ -1096,7 +1063,7 @@ h2.now { color: var(--accent); margin: 0 0 .55rem; }
 h2.now span { color: var(--text-faint); }
 .nowgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
 .nrow {
-  display: grid; grid-template-columns: 3.7rem minmax(0, 1fr) auto; grid-template-rows: auto 1fr auto;
+  display: grid; grid-template-columns: 3.7rem minmax(0, 1fr) auto; grid-template-rows: auto auto 1fr auto;
   gap: .2rem .9rem; padding: .7rem .85rem .7rem .7rem; border-radius: 12px;
   background: rgba(255, 209, 102, .045); border: 1px solid rgba(255, 209, 102, .22);
 }
@@ -1106,7 +1073,8 @@ h2.now span { color: var(--text-faint); }
 .nrow .l1 { grid-column: 2; grid-row: 1; align-self: center; }
 .nrow .stop.nstop { grid-column: 3; grid-row: 1; justify-self: end; }
 .nrow .l2 { grid-column: 2 / -1; grid-row: 2; align-self: start; margin: 0; }
-.nrow .nprog { grid-column: 2 / -1; grid-row: 3; margin-top: .3rem; }
+.nrow .pslot { grid-column: 2 / -1; grid-row: 3; align-self: end; min-height: 1.1rem; display: flex; align-items: center; }
+.nrow .nprog { grid-column: 2 / -1; grid-row: 4; margin-top: .3rem; }
 .nprog { display: flex; align-items: center; gap: .65rem; margin-top: .45rem; position: relative; outline: none; }
 .nprog .track { flex: 1; margin: 0; height: 8px; border-radius: 4px; }
 /* Stop: a square-cornered action button, not another status pill */
@@ -1122,9 +1090,9 @@ h2.now span { color: var(--text-faint); }
 .nprog .pos { position: absolute; left: 0; top: 0; height: 100%; border-radius: 4px; background: rgba(255, 209, 102, .35); }
 .nprog .dur { font-size: .74rem; color: var(--text-faint); text-align: left; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .nprog .dur b { color: var(--text-dim); font-weight: 550; }
-/* paused / buffering: floats just above the start of the bar, next to the
-   poster, so it takes no space and nothing shifts when it appears */
-.pst { position: absolute; left: 0; bottom: calc(100% + .35rem); display: inline-flex; align-items: center; gap: .2rem; font-size: .74rem; color: var(--plex); font-weight: 650; text-transform: capitalize; white-space: nowrap; }
+/* paused / buffering: its own slot just above the start of the bar, next to
+   the poster, kept even while playing so nothing shifts when it appears */
+.pst { display: inline-flex; align-items: center; gap: .2rem; font-size: .74rem; color: var(--plex); font-weight: 650; text-transform: capitalize; white-space: nowrap; }
 .pst svg { width: .8rem; height: .8rem; }
 .nprog .pop { left: 0; right: auto; }
 .nprog:hover .pop, .nprog:focus .pop { display: grid; grid-template-columns: auto auto auto auto; gap: .3rem .8rem; align-items: center; }
@@ -1174,7 +1142,6 @@ a.media:hover { color: var(--accent); }
   box-shadow: 0 12px 32px rgba(0, 0, 0, .45);
   font-size: .76rem; font-weight: 450; line-height: 1.45; letter-spacing: 0; color: var(--text-dim);
 }
-.pill.atc em { font-style: normal; font-weight: 500; opacity: .85; }
 .pill.atc { color: rgba(110, 168, 255, .8); border-color: rgba(110, 168, 255, .35); font-weight: 600; }
 .pill.st { color: var(--plex); }
 .when { color: var(--text-dim); font-size: .85rem; font-variant-numeric: tabular-nums; text-align: right; line-height: 1.3; }
@@ -1250,7 +1217,7 @@ a.media:hover { color: var(--accent); }
 {{if .Poster}}<img class="poster" src="{{.Poster}}" loading="lazy" alt="">{{else}}<div class="poster"></div>{{end}}
 <div class="what">
 <div class="l1"><a class="media" href="{{.ItemURL}}">{{.Media}}</a>{{if .Title}}<span class="title">{{.Title}}</span>{{end}}{{if .Finished}}<span class="done" title="Finished" aria-label="Finished"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6.6"/><path d="M5.3 8.2l1.8 1.8 3.6-3.8"/></svg></span>{{end}}</div>
-<div class="l2"><span class="tm">{{.Time}}</span><span class="d user">{{.User}}</span><span class="d" title="{{.Player}}">{{.Device}}</span>{{if .Res}}<span class="tag" title="{{.Quality}}">{{.Res}}</span>{{end}}{{if .Remote}}<span class="tag" title="{{if .IP}}{{.IP}}{{else}}remote{{end}}">remote</span>{{end}}{{if .VideoTC}}<span class="pill vtc tip" tabindex="0" data-tip="{{tip "video"}}">video transcode</span>{{else if .AudioTC}}<span class="pill atc tip" tabindex="0" data-tip="{{.AudioTip}}">audio transcode{{if .AudioWhy}}<em> · {{.AudioWhy}}</em>{{end}}</span>{{else if .DirectStream}}<span class="pill ds tip" tabindex="0" data-tip="{{tip "direct"}}">direct stream</span>{{end}}{{if and .State (ne .State "playing")}}<span class="pill st">{{.State}}</span>{{end}}{{if .StopKey}}<button class="stop" data-session="{{.StopKey}}" data-what="{{.Media}} for {{.User}}">Stop</button>{{end}}</div>
+<div class="l2"><span class="tm">{{.Time}}</span><span class="d user">{{.User}}</span><span class="d" title="{{.Player}}">{{.Device}}</span>{{if .Res}}<span class="tag" title="{{.Quality}}">{{.Res}}</span>{{end}}{{if .Remote}}<span class="tag" title="{{if .IP}}{{.IP}}{{else}}remote{{end}}">remote</span>{{end}}{{if .VideoTC}}<span class="pill vtc tip" tabindex="0" data-tip="{{tip "video"}}">video transcode</span>{{else if .AudioTC}}<span class="pill atc tip" tabindex="0" data-tip="{{tip "audio"}}">audio transcode</span>{{else if .DirectStream}}<span class="pill ds tip" tabindex="0" data-tip="{{tip "direct"}}">direct stream</span>{{end}}{{if and .State (ne .State "playing")}}<span class="pill st">{{.State}}</span>{{end}}{{if .StopKey}}<button class="stop" data-session="{{.StopKey}}" data-what="{{.Media}} for {{.User}}">Stop</button>{{end}}</div>
 </div>
 <div class="when">{{.Time}}{{if gt (len .Sessions) 1}}<small>{{len .Sessions}} sessions</small>{{end}}</div>
 <div class="prog" tabindex="0">
@@ -1262,11 +1229,11 @@ a.media:hover { color: var(--accent); }
 {{define "nowrow"}}<div class="nrow">
 {{if .Poster}}<img class="poster" src="{{.Poster}}" loading="lazy" alt="">{{else}}<div class="poster"></div>{{end}}
 <div class="l1"><a class="media" href="{{.ItemURL}}">{{.Media}}</a>{{if .Title}}<span class="title">{{.Title}}</span>{{end}}</div>
-<div class="l2"><span class="d user">{{.User}}</span><span class="d" title="{{.Player}}">{{.Device}}</span>{{if .Res}}<span class="tag" title="{{.Quality}}">{{.Res}}</span>{{end}}{{if .Remote}}<span class="tag" title="{{if .IP}}{{.IP}}{{else}}remote{{end}}">remote</span>{{end}}{{if .VideoTC}}<span class="pill vtc tip" tabindex="0" data-tip="{{tip "video"}}">video transcode</span>{{else if .AudioTC}}<span class="pill atc tip" tabindex="0" data-tip="{{.AudioTip}}">audio transcode{{if .AudioWhy}}<em> · {{.AudioWhy}}</em>{{end}}</span>{{else if .DirectStream}}<span class="pill ds tip" tabindex="0" data-tip="{{tip "direct"}}">direct stream</span>{{end}}</div>
+<div class="l2"><span class="d user">{{.User}}</span><span class="d" title="{{.Player}}">{{.Device}}</span>{{if .Res}}<span class="tag" title="{{.Quality}}">{{.Res}}</span>{{end}}{{if .Remote}}<span class="tag" title="{{if .IP}}{{.IP}}{{else}}remote{{end}}">remote</span>{{end}}{{if .VideoTC}}<span class="pill vtc tip" tabindex="0" data-tip="{{tip "video"}}">video transcode</span>{{else if .AudioTC}}<span class="pill atc tip" tabindex="0" data-tip="{{tip "audio"}}">audio transcode</span>{{else if .DirectStream}}<span class="pill ds tip" tabindex="0" data-tip="{{tip "direct"}}">direct stream</span>{{end}}</div>
 {{if .StopKey}}<button class="stop nstop" data-session="{{.StopKey}}" data-what="{{.Media}} for {{.User}}" title="Stop this stream"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor"/></svg>Stop</button>{{end}}
+<div class="pslot">{{if and .State (ne .State "playing")}}<span class="pst"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="3.5" width="2.6" height="9" rx="1" fill="currentColor"/><rect x="9.4" y="3.5" width="2.6" height="9" rx="1" fill="currentColor"/></svg>{{.State}}</span>{{end}}</div>
 <div class="nprog" tabindex="0">
 <div class="track"><i class="pos" style="width: {{.Progress}}"></i>{{range .Segments}}<span class="n{{.N}}" style="left: {{.Left}}%; width: {{.Width}}%"></span>{{end}}</div>
-{{if and .State (ne .State "playing")}}<span class="pst"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="3.5" width="2.6" height="9" rx="1" fill="currentColor"/><rect x="9.4" y="3.5" width="2.6" height="9" rx="1" fill="currentColor"/></svg>{{.State}}</span>{{end}}
 <div class="dur">{{if .Pos}}<b>{{.Pos}}</b> / {{.Length}}{{else}}<b>{{.Progress}}</b>{{end}}{{if gt (len .Sessions) 1}} · {{len .Sessions}} sessions{{end}}</div>
 <div class="pop">{{range .Sessions}}<i class="n{{.N}}"></i><span class="w">{{.When}}</span><span class="r">{{.Range}}</span><span class="s">{{.Spent}}</span>{{end}}</div>
 </div>
