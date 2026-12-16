@@ -595,11 +595,14 @@ main { max-width: 1000px; margin: 0 auto; }
   display: flex; align-items: center; gap: .85rem; flex-wrap: wrap;
   max-width: 1000px; margin: 0 auto; padding: 0 1.25rem;
 }
-.titles { display: flex; flex-direction: column; gap: .12rem; margin-right: auto; }
+.titles { display: flex; flex-direction: column; gap: .12rem; margin-right: auto; position: relative; }
 h1 { margin: 0; font-size: 1.05rem; font-weight: 650; letter-spacing: -.01em; }
 h1 a { color: inherit; text-decoration: none; }
 h1 a:hover { color: var(--text-dim); }
 .subs { display: flex; gap: .8rem; }
+/* Phone only: the whole title block steps to the next page, rotating
+   Calendar → History → Logs (desktop shows both other pages as links). */
+.swap { display: none; }
 .sub {
   font-size: .72rem; font-weight: 600; letter-spacing: .02em;
   color: var(--text-faint); text-decoration: none; transition: color .12s ease;
@@ -662,8 +665,8 @@ h2.now { color: var(--plex); }
 @media (max-width: 760px) {
   html { font-size: 17px; }
   body { font-size: 16px; }
-  .subs { gap: 1.1rem; }
-  .sub { padding: .2rem 0; }
+  .sub + .sub { display: none; }
+  .swap { display: block; position: absolute; inset: -.4rem -.6rem; -webkit-tap-highlight-color: transparent; }
   form.filters { width: 100%; }
   form.filters select, form.filters input[type=search] { flex: 1 1 45%; max-width: none; min-width: 0; }
   .row { grid-template-columns: 1fr auto; }
@@ -675,7 +678,8 @@ h2.now { color: var(--plex); }
 <div class="topbar"><div class="bar">
 <div class="titles">
 <h1><a href="/history">History</a></h1>
-<div class="subs"><a class="sub" href="/calendar">Calendar</a><a class="sub" href="/logs">Logs</a></div>
+<div class="subs"><a class="sub" href="/logs">Logs</a><a class="sub" href="/calendar">Calendar</a></div>
+<a class="swap" href="/logs" aria-hidden="true" tabindex="-1"></a>
 </div>
 <form class="filters" method="get" action="/history">
 <select name="user" onchange="this.form.submit()"{{if .Users}}{{range .Users}}{{if .Selected}} class="on"{{end}}{{end}}{{end}}>

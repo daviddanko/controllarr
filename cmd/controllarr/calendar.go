@@ -706,6 +706,9 @@ main { max-width: 1200px; margin: 0 auto; }
 }
 .titles { display: flex; flex-direction: column; gap: .12rem; margin-right: auto; position: relative; }
 .subs { display: flex; gap: .8rem; }
+/* Phone only: the whole title block steps to the next page, rotating
+   Calendar → History → Logs (desktop shows both other pages as links). */
+.swap { display: none; }
 h1 {
   margin: 0; font-size: 1.05rem; font-weight: 650; letter-spacing: -.01em;
   color: var(--text);
@@ -848,8 +851,8 @@ a.item:hover .pw { transform: translateY(-3px) scale(1.04); }
 a.item:hover .cap-t { color: #fff; }
 
 @media (max-width: 760px) {
-  .subs { gap: 1.1rem; }
-  .sub { padding: .2rem 0; }
+  .sub + .sub { display: none; }
+  .swap { display: block; position: absolute; inset: -.4rem -.6rem; -webkit-tap-highlight-color: transparent; }
   body { padding: 0 .9rem calc(4rem + env(safe-area-inset-bottom)); }
   .topbar { position: sticky; top: 0; z-index: 50; margin: 0 -.9rem .5rem; padding: calc(.7rem + env(safe-area-inset-top)) 0 .7rem; }
   .bar { padding: 0 .9rem; gap: .6rem; }
@@ -962,6 +965,7 @@ a.item:hover .cap-t { color: #fff; }
 <div class="titles">
 <h1><a href="/calendar">Calendar</a>{{if .MonthLabel}}<span class="mlabel">{{.MonthLabel}}</span>{{end}}</h1>
 <div class="subs"><a class="sub" href="/history">History</a><a class="sub" href="/logs">Logs</a></div>
+<a class="swap" href="/history" aria-hidden="true" tabindex="-1"></a>
 </div>
 <span class="nav">
 <button type="button" class="cycle" aria-label="Change filter"><span class="cl cl-all">All</span><span class="cl cl-movie">Movies</span><span class="cl cl-tv">Shows</span><span class="dots"><i></i><i></i><i></i></span></button>

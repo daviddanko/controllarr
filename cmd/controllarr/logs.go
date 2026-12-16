@@ -188,6 +188,9 @@ main { max-width: 1200px; margin: 0 auto; }
 }
 .titles { display: flex; flex-direction: column; gap: .12rem; margin-right: auto; position: relative; }
 .subs { display: flex; gap: .8rem; }
+/* Phone only: the whole title block steps to the next page, rotating
+   Calendar → History → Logs (desktop shows both other pages as links). */
+.swap { display: none; }
 h1 { margin: 0; font-size: 1.05rem; font-weight: 650; letter-spacing: -.01em; }
 h1 a { color: inherit; text-decoration: none; }
 h1 a:hover { color: var(--text-dim); }
@@ -233,8 +236,8 @@ button:hover { color: var(--arr); border-color: var(--arr); }
   border: 1px dashed var(--line-soft); border-radius: 12px; font-size: .9rem;
 }
 @media (max-width: 760px) {
-  .subs { gap: 1.1rem; }
-  .sub { padding: .2rem 0; }
+  .sub + .sub { display: none; }
+  .swap { display: block; position: absolute; inset: -.4rem -.6rem; -webkit-tap-highlight-color: transparent; }
   html { font-size: 17px; }
   body { font-size: 16px; }
   .log, pre { font-size: 13.5px; }
@@ -246,6 +249,7 @@ button:hover { color: var(--arr); border-color: var(--arr); }
 <div class="titles">
 <h1><a href="/logs">Logs</a></h1>
 <div class="subs"><a class="sub" href="/calendar">Calendar</a><a class="sub" href="/history">History</a></div>
+<a class="swap" href="/calendar" aria-hidden="true" tabindex="-1"></a>
 </div>
 <form method="get" action="/logs">
 <input type="search" name="q" value="{{.Query}}" placeholder="filter…" autocomplete="off">
