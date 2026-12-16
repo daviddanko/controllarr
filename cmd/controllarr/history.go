@@ -895,9 +895,9 @@ var historyTmpl = template.Must(template.New("history").Funcs(template.FuncMap{"
   --accent:    var(--plex); /* Plex yellow: selection and highlights */
   --arr:       #35d0e0;
   --err:       #ff6b6b;
-  /* Session segments: Plex yellow first, then light/dark in turn (slate, white,
-     dark gold) so neighbours part, plus a 2px notch where they meet. */
-  --s1: #ffd166; --s2: #6b7a93; --s3: #e6e8ee; --s4: #a77b2a;
+  /* Session segments: warm steps from Plex yellow (orange, cream, rust), each
+     lighter or darker than its neighbour, plus a 2px notch where they meet. */
+  --s1: #ffd166; --s2: #ef8a3c; --s3: #fff0c4; --s4: #b9532b;
 }
 * { box-sizing: border-box; }
 body {
