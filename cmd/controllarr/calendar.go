@@ -384,8 +384,6 @@ type calCell struct {
 	WeekdayFull string
 	Month       string
 	MonStart    bool // first day of a calendar month — desktop grid shows the month name here
-	MonthFirst  bool // the 1st of a month: highlighted as a month break
-	MonthHead   bool // …and the phone list shows a month heading (items follow)
 	Today       bool
 	Past        bool
 	OtherMonth  bool // leading/trailing day from an adjacent month
@@ -489,11 +487,6 @@ func handleCalendar(w http.ResponseWriter, r *http.Request) {
 			HasFile:   e.HasFile,
 		})
 	}
-	// The phone list only heads a month when something follows it.
-	lastItemDay := ""
-	for k := range byDay {
-		lastItemDay = max(lastItemDay, k)
-	}
 
 	for wk := 0; wk < nWeeks; wk++ {
 		week := make([]calCell, 0, 7)
@@ -514,8 +507,6 @@ func handleCalendar(w http.ResponseWriter, r *http.Request) {
 				WeekdayFull: day.Format("Monday"),
 				Month:       day.Format("January"),
 				MonStart:    wk == 0 && d == 0 || day.Day() == 1,
-				MonthFirst:  day.Day() == 1,
-				MonthHead:   day.Day() == 1 && day.Format("2006-01-02") <= lastItemDay,
 				Today:       day.Equal(today),
 				Past:        day.Before(today),
 				OtherMonth:  offset != 0 && day.Month() != viewMonth.Month(),
@@ -787,9 +778,6 @@ html[data-f="tv"] .item.movie, html[data-f="movie"] .item.tv { display: none; }
 .cell.past .poster { opacity: .7; }
 .cell.other-month .daynum { opacity: .45; }
 .cell.other-month .poster { opacity: .82; }
-/* Month break: the 1st gets a blue edge and its month name in blue. */
-.cell.month-first { border-color: rgba(var(--today-rgb), .5); box-shadow: inset 3px 0 0 var(--today); }
-.cell.month-first .daynum .mon { color: var(--today); font-weight: 750; }
 .cell.today {
   border-color: rgba(var(--today-rgb), .55);
   background: linear-gradient(180deg, rgba(var(--today-rgb), .10), transparent 60%), var(--surface);
@@ -891,18 +879,10 @@ a.item:hover .cap-t { color: #fff; }
   .cal-grid { display: block; }
   .week { display: block; }
   .cell { display: none; }
-  .cell.has-items, .cell.today, .cell[data-month] {
+  .cell.has-items, .cell.today {
     display: block; background: none; border: none; border-radius: 0;
     min-height: 0; padding: 0; margin: 0; box-shadow: none;
   }
-  /* Phone list: a month heading before the 1st, shown even if nothing airs. */
-  .cell[data-month]::before {
-    content: attr(data-month); display: block; text-align: left;
-    margin: .9rem 0 .2rem; padding: .7rem 0 .1rem;
-    border-top: 1px solid rgba(var(--today-rgb), .4);
-    font-size: 1.05rem; font-weight: 750; letter-spacing: -.01em; color: var(--today);
-  }
-  .cell[data-month].empty:not(.today) .daynum { display: none; }
   .cell.past .poster { opacity: 1; }
   .cal-grid.rolling .cell.past.has-items { display: none; }
   .daynum {
@@ -1007,7 +987,7 @@ a.item:hover .cap-t { color: #fff; }
 {{else}}
 <div class="cal-grid{{if .Rolling}} rolling{{end}}">
 {{range .Weeks}}<div class="week">
-{{range .}}<div class="cell{{if .Items}} has-items{{else}} empty{{end}}{{if .HasTV}} has-tv{{end}}{{if .HasMovie}} has-movie{{end}}{{if .Today}} today{{end}}{{if .Past}} past{{end}}{{if .OtherMonth}} other-month{{end}}{{if .MonthFirst}} month-first{{end}}"{{if .MonthHead}} data-month="{{.Month}}"{{end}}>
+{{range .}}<div class="cell{{if .Items}} has-items{{else}} empty{{end}}{{if .HasTV}} has-tv{{end}}{{if .HasMovie}} has-movie{{end}}{{if .Today}} today{{end}}{{if .Past}} past{{end}}{{if .OtherMonth}} other-month{{end}}">
 <span class="daynum"><span class="dnum"><span class="wd"><span class="ws">{{.Weekday}}</span><span class="wf">{{.WeekdayFull}}</span></span><span class="n">{{.DayNum}}</span></span><span class="mon{{if .MonStart}} at-start{{end}}">{{.Month}}</span></span>
 {{if .Items}}<div class="items">
 {{range .Items}}<a class="item {{.Source}}{{if .HasFile}} done{{end}}" title="{{.Title}}{{if .Code}} {{.Code}}{{if .CodeLast}}–{{.CodeLast}}{{end}}{{end}}{{if .EpTitle}} · {{.EpTitle}}{{end}}{{if .Badge}} · {{.Badge}}{{end}}{{if .Badge2}} · {{.Badge2}}{{end}}"{{if .Link}} href="{{.Link}}" target="_blank" rel="noopener noreferrer"{{end}}>
