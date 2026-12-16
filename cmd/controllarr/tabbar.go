@@ -9,6 +9,12 @@ import "strings"
 // the end of each page's <style> (so it wins), tabbarHTML(page) before </body>.
 
 const tabbarCSS = `
+/* No white flash between pages: dark from the first paint, and a short
+   cross-fade (Safari 18.2+, Chrome) with the tab bar held in place. */
+html { background: #14161c; color-scheme: dark; }
+@view-transition { navigation: auto; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .15s; }
+.tabbar { view-transition-name: tabbar; }
 /* Same header height on every page, whatever sits in it. */
 .topbar .bar { min-height: 2.85rem; }
 .tabbar { display: none; }
@@ -34,7 +40,7 @@ const tabbarCSS = `
     -webkit-tap-highlight-color: transparent;
   }
   .tabbar a svg { width: 1.35rem; height: 1.35rem; }
-  .tabbar a.on { color: #ffd166; }
+  .tabbar a.on { color: #1ea7e0; }
 }
 `
 
@@ -55,5 +61,8 @@ func tabbarHTML(active string) string {
 		b.WriteString(`<a href="` + p.path + `"` + cls + `><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">` + p.icon + `</svg>` + p.label + `</a>`)
 	}
 	b.WriteString(`</nav>`)
+	// Fetch the other two pages in the background so a tap shows them at once
+	// (Chrome; other browsers ignore it).
+	b.WriteString(`<script type="speculationrules">{"prefetch":[{"source":"list","urls":["/calendar","/history","/logs"]}]}</script>`)
 	return b.String()
 }
