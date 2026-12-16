@@ -411,9 +411,8 @@ type historyRow struct {
 }
 
 type historyDay struct {
-	Label  string
-	Played string
-	Rows   []historyRow
+	Label string
+	Rows  []historyRow
 }
 
 // navItem is one choice in the sidebar: a link that sets one filter and
@@ -422,11 +421,6 @@ type navItem struct {
 	Label, Note, Tip string
 	URL              template.URL
 	On               bool
-}
-
-type historyOpt struct {
-	Value, Label string
-	Selected     bool
 }
 
 type hiddenField struct{ Name, Value string }
@@ -438,10 +432,7 @@ type historyView struct {
 	Types     []navItem
 	Streams   []navItem
 	Periods   []navItem
-	Players   []historyOpt
-	Player    string
-	Keep      []hiddenField // other filters, carried by the search / player forms
-	KeepNoQ   []hiddenField
+	KeepNoQ   []hiddenField // other filters, carried by the search form
 	Query     string
 	Active    []string // short labels of the filters in use, for the phone summary
 	Count     int
@@ -543,6 +534,12 @@ func shortDevice(player string) string {
 		name, product = player[:i], player[i+2:len(player)-1]
 	}
 	product = strings.TrimPrefix(strings.TrimPrefix(product, "Plex for "), "Plex ")
+	switch product {
+	case "Samsung", "LG", "Vizio", "Hisense", "Sony", "Philips", "Panasonic", "TCL", "Android TV":
+		if !strings.HasSuffix(product, "TV") {
+			product += " TV"
+		}
+	}
 	if product != "" {
 		return product
 	}
@@ -619,7 +616,6 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 	user := strings.TrimSpace(qs.Get("user"))
 	show := strings.TrimSpace(qs.Get("show"))
 	item := strings.TrimSpace(qs.Get("item"))
-	player := strings.TrimSpace(qs.Get("player"))
 	typ := strings.TrimSpace(qs.Get("type"))
 	stream := strings.TrimSpace(qs.Get("decision"))
 	q := strings.TrimSpace(qs.Get("q"))
@@ -643,15 +639,14 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 			stream != "" && stream != streamAudioTC && p.decision() != stream:
 			return false
 		}
-		okPlayer, okQ := player == "", qLower == ""
+		okQ := qLower == ""
 		for _, s := range p.sessions {
-			okPlayer = okPlayer || strings.Contains(strings.ToLower(s.Player), strings.ToLower(player))
 			if !okQ {
 				hay := strings.ToLower(s.Media + " " + s.Title + " " + s.Show + " " + s.Library + " " + s.Player + " " + s.IP)
 				okQ = strings.Contains(hay, qLower)
 			}
 		}
-		return okPlayer && okQ
+		return okQ
 	}
 	match := func(p *play) bool {
 		return (user == "" || strings.EqualFold(p.last().User, user)) && matchExceptUser(p)
@@ -660,14 +655,14 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 	sort.SliceStable(recs, func(i, j int) bool { return recs[i].Start.Before(recs[j].Start) })
 	plays := groupPlays(recs)
 
-	players, types := map[string]bool{}, map[string]bool{}
+	types := map[string]bool{}
 	userSec := map[string]int64{}
 	var allUsersSec int64
 	var filtered []*play
 	var playedTotal int64
 	for _, p := range plays {
 		for _, s := range p.sessions {
-			players[s.Player], types[s.Type] = true, true
+			types[s.Type] = true
 		}
 		if _, ok := userSec[p.last().User]; !ok {
 			userSec[p.last().User] = 0
@@ -689,7 +684,7 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 	var now []historyRow
 	historyMu.Lock()
 	for _, ap := range historyActive {
-		players[ap.rec.Player], types[ap.rec.Type] = true, true
+		types[ap.rec.Type] = true
 		if _, ok := userSec[ap.rec.User]; !ok {
 			userSec[ap.rec.User] = 0
 		}
@@ -725,19 +720,13 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var dayList []historyDay
-	var daySec []int64
 	for _, p := range filtered {
 		label := dayLabel(p.last().Start)
 		if len(dayList) == 0 || dayList[len(dayList)-1].Label != label {
 			dayList = append(dayList, historyDay{Label: label})
-			daySec = append(daySec, 0)
 		}
 		i := len(dayList) - 1
 		dayList[i].Rows = append(dayList[i].Rows, toRow(p, ""))
-		daySec[i] += p.played()
-	}
-	for i := range dayList {
-		dayList[i].Played = fmtHours(daySec[i])
 	}
 
 	// link returns this page's URL with one filter changed (and the row
@@ -759,7 +748,7 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 	}
 	keep := func(skip string) []hiddenField {
 		var f []hiddenField
-		for _, k := range []string{"user", "show", "item", "type", "decision", "days", "player", "q"} {
+		for _, k := range []string{"user", "show", "item", "type", "decision", "days", "q"} {
 			if k != skip && qs.Get(k) != "" {
 				f = append(f, hiddenField{k, qs.Get(k)})
 			}
@@ -810,16 +799,6 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 		periodsNav = append(periodsNav, navItem{Label: d.label, URL: link("days", strconv.Itoa(d.v)), On: d.v == days})
 	}
 
-	playerOpts := make([]historyOpt, 0, len(players))
-	for p := range players {
-		if p != "" {
-			playerOpts = append(playerOpts, historyOpt{Value: p, Label: p, Selected: p == player})
-		}
-	}
-	sort.Slice(playerOpts, func(i, j int) bool {
-		return strings.ToLower(playerOpts[i].Label) < strings.ToLower(playerOpts[j].Label)
-	})
-
 	var active []string
 	focus, focusClear := show, link("show", "")
 	if item != "" {
@@ -834,9 +813,6 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 				active = append(active, n.Label)
 			}
 		}
-	}
-	if player != "" {
-		active = append(active, player)
 	}
 	if q != "" {
 		active = append(active, "“"+q+"”")
@@ -880,8 +856,8 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 	if err := historyTmpl.Execute(w, historyView{
 		Now: now, Days: dayList,
 		Users: usersNav, Types: typesNav, Streams: streamsNav, Periods: periodsNav,
-		Players: playerOpts, Player: player, Keep: keep("player"), KeepNoQ: keep("q"),
-		Query: q, Active: active,
+		KeepNoQ: keep("q"),
+		Query:   q, Active: active,
 		Count: len(filtered), Total: total, Played: fmtHours(playedTotal),
 		Truncated: truncated, MoreURL: template.URL("/history?" + more.Encode()), More: moreN, Rows: rowsNav, Focus: focus, FocusURL: focusClear,
 		Disabled: cfg.PlexURL == "" || cfg.PlexToken == "" || !cfg.PlexHistory,
@@ -987,11 +963,6 @@ h1 a:hover { color: var(--text-dim); }
 }
 .chips a:hover { color: var(--text); border-color: var(--text-faint); }
 .chips a.on { background: rgba(255, 209, 102, .1); border-color: rgba(255, 209, 102, .45); color: var(--plex); }
-.side input.player {
-  width: 100%; background: var(--surface); border: 1px solid var(--line-soft); border-radius: 9px;
-  color: var(--text); padding: .45rem .7rem; font-size: .85rem;
-}
-.side input.player.on { border-color: rgba(255, 209, 102, .45); color: var(--plex); }
 .side .rows { margin-top: 1.6rem; padding-top: 1rem; border-top: 1px solid var(--line-soft); }
 .side .rows h3 { margin-top: 0; }
 .clear { display: inline-block; margin-top: 1.25rem; font-size: .8rem; color: var(--text-faint); }
@@ -1019,7 +990,7 @@ h2.now { color: var(--plex); }
 a.media:hover { color: var(--plex); }
 .row.ab { opacity: .5; }
 .row.ab:hover { opacity: .85; }
-.done { color: var(--s4); margin-right: .4rem; font-size: .8rem; }
+.done { color: var(--text-faint); margin-right: .35rem; font-size: .7rem; vertical-align: 1px; }
 .stop {
   margin-left: .5rem; vertical-align: 1px; font: inherit; font-size: .68rem; font-weight: 650; line-height: 1;
   padding: .22rem .55rem; border-radius: 999px; cursor: pointer;
@@ -1050,10 +1021,6 @@ a.media:hover { color: var(--plex); }
   background: #20242d; border: 1px solid #323846; border-radius: 8px; padding: .55rem .7rem;
   box-shadow: 0 12px 32px rgba(0, 0, 0, .45);
   font-size: .76rem; font-weight: 450; line-height: 1.45; letter-spacing: 0; color: var(--text-dim);
-}
-.opts a small.info {
-  width: 1rem; height: 1rem; border-radius: 50%; border: 1px solid var(--line-soft);
-  display: inline-flex; align-items: center; justify-content: center; font-size: .62rem; opacity: .7;
 }
 .pill.atc { color: rgba(110, 168, 255, .8); border-color: rgba(110, 168, 255, .35); font-weight: 600; }
 .pill.st { color: var(--plex); }
@@ -1153,13 +1120,7 @@ a.media:hover { color: var(--plex); }
 <h3>Period</h3>
 <nav class="chips">{{range .Periods}}<a{{if .On}} class="on"{{end}} href="{{.URL}}">{{.Label}}</a>{{end}}</nav>
 <h3>Stream</h3>
-<nav class="opts">{{range .Streams}}<a{{if .On}} class="on"{{end}} href="{{.URL}}"{{if .Tip}} title="{{.Tip}}"{{end}}><span>{{.Label}}</span>{{if .Tip}}<small class="info">?</small>{{end}}</a>{{end}}</nav>
-<h3>Player</h3>
-<form method="get" action="/history">
-{{range .Keep}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
-<input class="player{{if .Player}} on{{end}}" type="search" name="player" list="players" value="{{.Player}}" placeholder="All players — type to search" autocomplete="off" onchange="this.form.submit()">
-<datalist id="players">{{range .Players}}<option value="{{.Value}}"></option>{{end}}</datalist>
-</form>
+<nav class="opts">{{range .Streams}}<a{{if .On}} class="on"{{end}} href="{{.URL}}"{{if .Tip}} title="{{.Tip}}"{{end}}><span>{{.Label}}</span></a>{{end}}</nav>
 {{if .Active}}<a class="clear" href="/history">Clear all filters</a>{{end}}
 <div class="rows">
 <h3>Rows per page</h3>
@@ -1172,7 +1133,7 @@ a.media:hover { color: var(--plex); }
 <div class="empty">History is off — set PLEX_URL and PLEX_TOKEN (and leave PLEX_HISTORY on).</div>
 {{else}}
 {{if .Now}}<h2 class="now">Now playing</h2><div class="list">{{range .Now}}{{template "row" .}}{{end}}</div>{{end}}
-{{range .Days}}<h2>{{.Label}}<span>{{.Played}}</span></h2><div class="list">{{range .Rows}}{{template "row" .}}{{end}}</div>
+{{range .Days}}<h2>{{.Label}}</h2><div class="list">{{range .Rows}}{{template "row" .}}{{end}}</div>
 {{else}}{{if not .Now}}<div class="empty">No plays recorded{{if .Active}} matching these filters{{end}} yet.</div>{{end}}{{end}}
 {{if .Days}}<div class="meta">{{if .Truncated}}showing latest {{.Count}} of {{.Total}} · <a class="more" href="{{.MoreURL}}">show {{.More}} more</a> · {{end}}auto-refreshes every 60s</div>{{end}}
 {{end}}
