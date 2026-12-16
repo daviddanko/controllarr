@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="cmd/controllarr/assets/icon.png" width="140" alt="Controllarr Logo" />
+  <img src="cmd/controllarr/assets/favicon.png" width="140" alt="Controllarr Logo" />
 </p>
 
 <h1 align="center">Controllarr<br><br></h1>
@@ -10,10 +10,6 @@
 
 <p align="center">
   Controllarr ties Prowlarr, Sonarr, Radarr, Plex, and qBittorrent together and handles the recurring jobs between them — on-demand indexer windows, upgrade notifications, scheduled Plex session kills, torrent maintenance, and an upcoming-releases calendar.
-</p>
-
-<p align="center">
-  <sub>Fully vibecoded</sub>
 </p>
 
 ---
@@ -192,3 +188,9 @@ Upgrades are filtered server-side — only `isUpgrade: true` events send an ntfy
 | Variable | Description |
 |---|---|
 | `TZ` | Timezone for Plex stop times and calendar day/airtime grouping (e.g. `Europe/London`) |
+
+---
+
+<p align="center">
+  <sub>Fully vibecoded</sub>
+</p>

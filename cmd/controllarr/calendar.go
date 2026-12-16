@@ -789,10 +789,11 @@ html[data-f="tv"] .item.movie, html[data-f="movie"] .item.tv { display: none; }
 .cell.past .poster { opacity: .7; }
 .cell.other-month .daynum { opacity: .45; }
 .cell.other-month .poster { opacity: .82; }
+/* Today: one even, faint blue tint and a single border; the solid day pill
+   does the rest. */
 .cell.today {
-  border-color: rgba(var(--today-rgb), .55);
-  background: linear-gradient(180deg, rgba(var(--today-rgb), .10), transparent 60%), var(--surface);
-  box-shadow: 0 0 0 1px rgba(var(--today-rgb), .28), 0 8px 24px -12px rgba(var(--today-rgb), .4);
+  border-color: rgba(var(--today-rgb), .5);
+  background: linear-gradient(rgba(var(--today-rgb), .05), rgba(var(--today-rgb), .05)), var(--surface);
 }
 
 .daynum {
