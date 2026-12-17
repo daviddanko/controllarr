@@ -230,7 +230,8 @@ button:hover { color: var(--arr); border-color: var(--arr); }
 .ln.calendar { color: var(--calendar); }
 .ln.ntfy     { color: var(--ntfy); }
 .ln.info     { color: var(--info); }
-.ln.sep      { color: var(--text-faint); opacity: .6; }
+/* the startup divider: a real rule, so it never wraps into broken dashes */
+.ln.sep      { height: 0; margin: .75rem 0; border-top: 1px solid var(--line-soft); font-size: 0; overflow: hidden; }
 .empty {
   color: var(--text-faint); padding: 3rem 1rem; text-align: center;
   border: 1px dashed var(--line-soft); border-radius: 12px; font-size: .9rem;
@@ -240,7 +241,11 @@ button:hover { color: var(--arr); border-color: var(--arr); }
   .swap { display: block; position: absolute; inset: -.4rem -.6rem; -webkit-tap-highlight-color: transparent; }
   html { font-size: 17px; }
   body { font-size: 16px; }
-  .log, pre { font-size: 13.5px; }
+  .log, pre { font-size: 13px; }
+  /* timestamp on its own small line, so the message gets the full width */
+  .log { padding: .8rem .85rem; line-height: 1.45; }
+  .ln:not(.sep) + .ln:not(.sep) { margin-top: .6rem; }
+  .ln .ts { display: block; margin: 0 0 .05rem; font-size: 11px; }
 }
 ` + tabbarCSS + `</style>
 </head>
