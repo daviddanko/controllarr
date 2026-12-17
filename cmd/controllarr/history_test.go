@@ -99,3 +99,18 @@ func TestLivePlayNotRoundedUp(t *testing.T) {
 		t.Errorf("done: %+v", done)
 	}
 }
+
+// Stopped at 92% (a server restart ends the session) and picked up there: the
+// same play, not a new one that is only the last few percent. Starting again
+// from the top after finishing is a new play.
+func TestResumeInCredits(t *testing.T) {
+	at := time.Date(2026, 12, 17, 18, 0, 0, 0, time.Local)
+	rec := func(h, from, to int) playRecord {
+		return playRecord{User: "u", RatingKey: "evo", Media: "Evolution", Player: "tv",
+			Start: at.Add(time.Duration(h) * time.Hour), Stop: at.Add(time.Duration(h)*time.Hour + 30*time.Minute), From: from, Progress: to, PlayedSec: 1800}
+	}
+	plays := groupPlays([]playRecord{rec(0, 0, 33), rec(3, 33, 92), rec(4, 92, 95), rec(6, 0, 10)})
+	if len(plays) != 2 || len(plays[0].sessions) != 3 || len(plays[1].sessions) != 1 {
+		t.Fatalf("got %d plays: %+v", len(plays), plays)
+	}
+}

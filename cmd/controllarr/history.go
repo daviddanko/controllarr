@@ -391,7 +391,8 @@ func handleHistoryRows(w http.ResponseWriter, r *http.Request) {
 
 // A play is one or more sessions of the same item by the same user, each one
 // resuming the last (Tautulli calls this grouping). A play stays open for
-// resuming until it reaches playFinishedPct or goes quiet for playResumeWithin.
+// resuming until it reaches playFinishedPct or goes quiet for playResumeWithin;
+// past that, only a session that starts in the last 10% still joins it.
 const (
 	playFinishedPct  = 90
 	playResumeWithin = 14 * 24 * time.Hour
@@ -461,10 +462,13 @@ func playItemKey(r playRecord) string {
 	return strings.ToLower(r.User) + "|" + r.Media
 }
 
-// resumes reports whether r carries on this play.
+// resumes reports whether r carries on this play. A session that starts in
+// the last 10% carries it on even when it already got there: watching the end
+// after a restart of the server or the player, not watching it again.
 func (p *play) resumes(r playRecord) bool {
 	return playItemKey(p.last()) == playItemKey(r) &&
-		p.progress() < playFinishedPct && r.Start.Sub(p.last().Stop) < playResumeWithin
+		(p.progress() < playFinishedPct || r.From >= playFinishedPct) &&
+		r.Start.Sub(p.last().Stop) < playResumeWithin
 }
 
 // groupPlays joins each user's sessions of the same item, also when they
