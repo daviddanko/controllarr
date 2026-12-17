@@ -1219,11 +1219,12 @@ h2.now span { color: var(--text-faint); }
   background: rgba(255, 209, 102, .045); border: 1px solid rgba(255, 209, 102, .22);
 }
 /* Fixed slots, so nothing moves when a stream pauses: poster down the left,
-   title + Stop, details + state (right, just above the bar), then the bar. */
+   title + Stop with the details right under, then at the bottom the state
+   (just above the bar) and the bar. */
 .nrow .poster { grid-column: 1; grid-row: 1 / -1; width: 4.9rem; height: 7.35rem; align-self: center; border-radius: 6px; object-fit: cover; }
 .nrow .l1 { grid-column: 2; grid-row: 1; align-self: center; }
 .nrow .stop.nstop { grid-column: 3; grid-row: 1; justify-self: end; }
-.nrow .l2 { grid-column: 2 / -1; grid-row: 2; align-self: end; margin: 0; }
+.nrow .l2 { grid-column: 2 / -1; grid-row: 2; align-self: start; margin: 0; }
 .nrow .pslot { grid-column: 2 / -1; grid-row: 3; align-self: end; min-height: 1.1rem; display: flex; align-items: center; }
 .nrow .nprog { grid-column: 2 / -1; grid-row: 4; margin-top: .3rem; }
 .nprog { display: flex; align-items: center; gap: .65rem; margin-top: .45rem; position: relative; outline: none; }
