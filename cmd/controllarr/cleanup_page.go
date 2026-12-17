@@ -58,10 +58,10 @@ type cuSel struct {
 }
 
 type cuCard struct {
-	ID, Name, Kind, Blurb, Foot string
-	Count                       int
-	Size, NextOut               string
-	Posters                     []string
+	ID, Name, Kind, Blurb string
+	Count                 int
+	Size, NextOut         string
+	Posters               []string
 }
 
 type cuPage struct {
@@ -238,7 +238,7 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 	byKey := map[string]*cleanupItem{}
 	if run != nil {
 		pg.Ran = true
-		pg.LastRun, pg.RunTook = cuClock(run.At), formatDuration(run.Duration.Round(time.Second))
+		pg.LastRun, pg.RunTook = cuClock(run.At), fmt.Sprintf("%d ms", run.Duration.Milliseconds())
 		if !run.NextRunAt.IsZero() {
 			pg.NextRun = cuClock(run.NextRunAt)
 		}
@@ -423,15 +423,12 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 			case "movies":
 				c.Kind = "Movies"
 				c.Blurb = fmt.Sprintf("Watched by whoever asked for it, or on the server for %d days.", r.MovieAgeDays)
-				c.Foot = fmt.Sprintf("Waits %d days, then deleted from Radarr", col.DeleteAfterDays)
 			case "ended":
 				c.Kind = "Seasons"
 				c.Blurb = "Watched or forgotten seasons of shows that have ended."
-				c.Foot = fmt.Sprintf("Waits %d days, then the season goes; the show once it's empty", col.DeleteAfterDays)
 			default:
 				c.Kind = "Seasons"
 				c.Blurb = "Finished seasons of shows still running."
-				c.Foot = fmt.Sprintf("Waits %d days, then the season goes; the show stays for what's next", col.DeleteAfterDays)
 			}
 			for _, row := range all {
 				if row.ColID == col.ID && len(c.Posters) < 6 {
@@ -613,7 +610,6 @@ h1 a:hover { color: var(--text-dim); }
 .rules { list-style: none; margin: 0; padding: 0 .1rem; font-size: .8rem; line-height: 1.4; color: var(--text-dim); }
 .rules li { padding: .18rem 0; }
 .rules em, .checks em { font-style: normal; font-size: .64rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--text-faint); margin-right: .35rem; }
-.rules em.and, .checks em.and { color: var(--accent); }
 .note { font-size: .76rem; color: var(--text-faint); line-height: 1.45; margin: .55rem .1rem 0; }
 .add { display: flex; flex-direction: column; gap: .4rem; }
 .add select {
@@ -710,7 +706,7 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 .phone-only { display: none; }
 
 /* ── a collection: big posters, season art for seasons ── */
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); gap: 1.4rem 1.1rem; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(13.5rem, 1fr)); gap: 1.6rem 1.2rem; }
 .tile { min-width: 0; }
 .art { position: relative; aspect-ratio: 2 / 3; border-radius: 10px; overflow: hidden; background: var(--surface-2); border: 1px solid var(--line-soft); }
 .art img { display: block; width: 100%; height: 100%; object-fit: cover; }
@@ -736,7 +732,7 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 .tile .why { margin-top: .25rem; }
 .tile .reason { font-size: .76rem; }
 .tile .pop { left: -.4rem; right: auto; }
-.grid .tile:nth-child(4n) .pop { left: auto; right: -.4rem; }
+.grid .tile:nth-child(3n) .pop { left: auto; right: -.4rem; }
 @media (hover: none) { .shade { opacity: 1; background: linear-gradient(to bottom, rgba(10, 11, 15, 0), rgba(10, 11, 15, .7)); } }
 
 /* ── overview: one big card per collection ── */
@@ -755,9 +751,10 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
   position: relative; z-index: 1; width: 5.4rem; height: 8.1rem; object-fit: cover; border-radius: 7px; margin-left: -2rem;
   box-shadow: 0 8px 22px rgba(0, 0, 0, .55); background: var(--surface-2); transition: margin .2s ease;
 }
-.ccard:hover .fan img { margin-left: -1.3rem; }
+.ccard:hover .fan img:not(:only-of-type) { margin-left: -1.3rem; }
 .fan .none { position: relative; z-index: 1; margin-left: -2rem; color: var(--text-faint); font-size: .85rem; }
-.cbody { position: relative; padding: .2rem 1.3rem 1.1rem; flex: 1; }
+.cbody { position: relative; padding: .2rem 1.3rem 1.1rem; flex: 1; display: flex; flex-direction: column; }
+.cbody .cstats { margin-top: auto; }
 .ck { font-size: .66rem; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--text-faint); }
 .ccard h3 { margin: .1rem 0 .3rem; font-size: 1.3rem; font-weight: 700; letter-spacing: -.01em; }
 .ccard:hover h3 { color: var(--accent); }
@@ -867,7 +864,7 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
       <div><b>{{.NextOut}}</b><span>Next out</span></div>
     </div>
   </div>
-  <div class="cfoot"><span>{{.Foot}}</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+  <div class="cfoot"><span>Open</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
 </a>{{end}}
 </div>
 <div class="strip">
@@ -875,7 +872,7 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 {{if .HasMaint}}{{if .MaintErr}}<span class="st"><i class="dot bad"></i>Couldn't read Maintainerr</span>
 {{else if .Ran}}{{if .Differences}}<a class="st" href="/cleanup?c=diff"><i class="dot bad"></i>{{.Differences}} not like Maintainerr</a>{{else}}<span class="st"><i class="dot ok"></i>Same as Maintainerr</span>{{end}}{{end}}{{end}}
 <a class="st" href="/cleanup?c=kept"><i class="dot"></i>Kept: {{.KeptCount}}</a>
-{{if .Ran}}<span class="faint">Last run {{.LastRun}}{{if .NextRun}} · next {{.NextRun}}{{end}}</span>{{end}}
+{{if .Ran}}<span class="faint">Last run {{.LastRun}} in {{.RunTook}}{{if .NextRun}} · next {{.NextRun}}{{end}}</span>{{end}}
 <form method="post" action="/cleanup/run"><input type="hidden" name="back" value="{{.Back}}"><button class="btn">Run now</button></form>
 </div>
 </main>
@@ -892,7 +889,7 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 {{with .Col}}
 <h3>Qualifies when</h3>
 <ol class="rules">{{range .Rules}}<li>{{if .Op}}<em class="{{.Op}}">{{.Op}}</em>{{end}}{{.Label}}</li>{{end}}</ol>
-<p class="note">Then it waits {{.Delay}}. {{.Action}}</p>
+<p class="note">Goes {{.Delay}} after it qualifies.</p>
 {{end}}
 {{if .Candidates}}<h3>Add by hand</h3>
 <form class="add" method="post" action="/cleanup/add"><input type="hidden" name="c" value="{{.Col.ID}}"><input type="hidden" name="back" value="{{.Back}}">
@@ -927,7 +924,7 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
     </div>
   </div>
   <div class="tt" title="{{.Title}}">{{.Title}}</div>
-  <div class="ts">{{if .Size}}{{.Size}} · {{end}}{{if .Manual}}added by hand{{else}}in since {{.Since}}{{end}}</div>
+  <div class="ts">{{.Size}}{{if .Manual}}{{if .Size}} · {{end}}added by hand{{end}}</div>
   {{if .Checks}}<div class="why" tabindex="0">
     <span class="reason {{if not .Match}}no{{end}}">{{.Reason}}</span>
     <div class="pop">
@@ -950,7 +947,7 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
     <div class="l1">{{.Title}}{{if .Season}}<span class="sn">{{.Season}}</span>{{end}}</div>
     <div class="l2">
       {{if and (not $p.Kept) (not $p.Diff)}}<span class="d tm {{if .Due}}due{{end}}">{{if .Due}}Due{{else}}{{.DaysLeft}}d left{{end}}</span>{{end}}
-      {{if .Note}}<span class="d">{{.Note}}</span>{{else if $p.Kept}}<span class="d">Kept since {{.Since}}</span>{{else}}{{if ne $p.Sel .ColID}}<span class="d">{{.ColName}}</span>{{end}}{{if .Size}}<span class="d">{{.Size}}</span>{{end}}<span class="d">in since {{.Since}}</span>{{end}}
+      {{if .Note}}<span class="d">{{.Note}}</span>{{else if $p.Kept}}<span class="d">Kept since {{.Since}}</span>{{else}}{{if ne $p.Sel .ColID}}<span class="d">{{.ColName}}</span>{{end}}{{if .Size}}<span class="d">{{.Size}}</span>{{end}}{{end}}
       {{if .Manual}}<span class="tag">added by hand</span>{{end}}
     </div>
   </div>

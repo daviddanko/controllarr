@@ -245,7 +245,7 @@ func runCleanup() {
 		}
 	}
 	cleanupSaveState()
-	logInfo("Cleanup: run done in %s — %d added, %d removed", formatDuration(time.Since(start).Round(time.Second)), added, removed)
+	logInfo("Cleanup: run done in %d ms — %d added, %d removed", time.Since(start).Milliseconds(), added, removed)
 }
 
 func (s *cleanupSnapshot) items(col *cleanupCollection) []*cleanupItem {

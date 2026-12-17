@@ -1261,7 +1261,7 @@ h2.now span { color: var(--text-faint); }
   padding: .6rem .9rem; border-top: 1px solid var(--line-soft);
 }
 .row:first-child { border-top: 0; }
-.poster { width: 2.4rem; height: 3.6rem; border-radius: 5px; object-fit: cover; background: var(--surface-2); display: block; }
+.poster { width: 3rem; height: 4.5rem; border-radius: 5px; object-fit: cover; background: var(--surface-2); display: block; }
 .what { min-width: 0; }
 .l1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .media { font-weight: 600; text-decoration: none; }
