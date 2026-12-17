@@ -78,3 +78,24 @@ func TestHistoryPageKeepsEarlierDay(t *testing.T) {
 		t.Errorf("days=1: %d rows, want today's only", rows(h))
 	}
 }
+
+// A play past 90% that is still going shows where it really is; once it has
+// stopped, the last bit is the credits and it counts as the whole thing.
+func TestLivePlayNotRoundedUp(t *testing.T) {
+	at := time.Date(2026, 12, 17, 18, 0, 0, 0, time.Local)
+	p := groupPlays([]playRecord{
+		{User: "u", RatingKey: "evo", Media: "Evolution", Player: "tv", Start: at, Stop: at.Add(40 * time.Minute), From: 0, Progress: 33, PlayedSec: 1900},
+		{User: "u", RatingKey: "evo", Media: "Evolution", Player: "tv", Start: at.Add(3 * time.Hour), Stop: at.Add(4 * time.Hour), From: 33, Progress: 92, PlayedSec: 3500},
+	})[0]
+	live := toRow(p, "playing")
+	if live.Finished || live.Progress != "92%" {
+		t.Errorf("live: finished %v, progress %s", live.Finished, live.Progress)
+	}
+	if n := len(live.Segments); n != 3 || !live.Segments[n-1].Rest || live.Segments[1].Range != "33 → 92%" {
+		t.Errorf("live segments: %+v", live.Segments)
+	}
+	done := toRow(p, "")
+	if !done.Finished || done.Progress != "100%" || done.Segments[len(done.Segments)-1].Rest {
+		t.Errorf("done: %+v", done)
+	}
+}

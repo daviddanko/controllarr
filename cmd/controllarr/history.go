@@ -616,7 +616,9 @@ func toRow(p *play, state string) historyRow {
 	row.Poster = posterURL(last)
 	row.ItemURL = itemURL(last)
 	reached := p.progress()
-	row.Finished = reached >= playFinishedPct
+	// Past 90% counts as finished, but not while it is still playing: the bar
+	// then shows where it really is, not the whole thing.
+	row.Finished = !live && reached >= playFinishedPct
 	prog := reached
 	if row.Finished {
 		prog = 100 // past 90% is the credits: count it as the whole thing
