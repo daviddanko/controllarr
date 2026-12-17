@@ -50,8 +50,8 @@ type Config struct {
 	SeerrURL        string
 	SeerrAPIKey     string
 	MaintainerrURL  string // shadow-mode comparison only
-	CleanupConfig   string // path to cleanup.yaml (default: next to the log)
 	CleanupInterval time.Duration
+	CleanupRules    cleanupRuleSettings
 
 	Debug bool
 }
@@ -211,7 +211,16 @@ func loadConfig() Config {
 		log.Fatal("SEERR_URL is set but SEERR_API_KEY is missing")
 	}
 	c.MaintainerrURL = strings.TrimRight(os.Getenv("MAINTAINERR_URL"), "/")
-	c.CleanupConfig = os.Getenv("CLEANUP_CONFIG")
+	c.CleanupRules = cleanupRuleSettings{
+		Owner:         strings.TrimSpace(os.Getenv("CLEANUP_OWNER")),
+		SharedUser:    strings.TrimSpace(os.Getenv("CLEANUP_SHARED_USER")),
+		AlwaysUser:    strings.TrimSpace(os.Getenv("CLEANUP_ALWAYS_USER")),
+		MovieAgeDays:  envDays("CLEANUP_MOVIE_AGE_DAYS", 30),
+		MovieDelay:    envDays("CLEANUP_MOVIE_DELAY_DAYS", 30),
+		WatchedDays:   envDays("CLEANUP_WATCHED_DAYS", 15),
+		UnwatchedDays: envDays("CLEANUP_UNWATCHED_DAYS", 20),
+		SeasonDelay:   envDays("CLEANUP_SEASON_DELAY_DAYS", 15),
+	}
 	hours := getEnvOrDefault("CLEANUP_INTERVAL_HOURS", "6")
 	if h, err := strconv.ParseFloat(hours, 64); err != nil || h <= 0 {
 		log.Fatalf("Invalid CLEANUP_INTERVAL_HOURS: %v", hours)
@@ -220,6 +229,15 @@ func loadConfig() Config {
 	}
 
 	return c
+}
+
+func envDays(key string, def int) int {
+	raw := getEnvOrDefault(key, strconv.Itoa(def))
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 0 {
+		log.Fatalf("Invalid %s: %v (whole days)", key, raw)
+	}
+	return n
 }
 
 func mustEnv(key string) string {

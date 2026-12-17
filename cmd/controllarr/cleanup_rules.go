@@ -2,28 +2,26 @@ package main
 
 import (
 	"encoding/json"
-	"fmt"
-	"os"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
-
-	"gopkg.in/yaml.v3"
 )
 
 // ── Cleanup rules ─────────────────────────────────────────────────────────────
 //
-// The rules are Maintainerr's own, in its export format, so a rule group
-// exported there can be pasted into cleanup.yaml unchanged. Evaluation copies
-// Maintainerr's rule comparator (rule.comparator.service.ts) on purpose, quirks
-// included, so the same library gives the same collections:
+// Three fixed collections, the same as a common Maintainerr setup: movies,
+// seasons of ended shows, and seasons of continuing shows. Only the day counts
+// and three user names are settings (see Config). Each rule is written as a
+// Maintainerr condition and evaluated the way Maintainerr's rule comparator
+// (rule.comparator.service.ts) does it, quirks included, so the collections
+// come out the same as Maintainerr's:
 //
-//   - A rule group is a list of sections. Inside a section the conditions run
+//   - A rule set is a list of sections. Inside a section the conditions run
 //     left to right: an OR condition adds the items it matches, an AND
-//     condition drops the ones it doesn't. The section's first condition
-//     carries the operator that joins the whole section to the result so far
-//     (OR = union, AND = intersection), again left to right.
+//     condition drops the ones it doesn't. Each section is joined to the result
+//     so far by its own operator (OR = union, AND = intersection), again left
+//     to right.
 //   - A value that is missing (null) never matches: an OR condition doesn't
 //     add the item and an AND condition drops it. NOT_EQUALS included.
 //   - A value that could not be read (Seerr has no id for it, Sonarr doesn't
@@ -31,43 +29,38 @@ import (
 //     already in the collection it stays there rather than being dropped.
 //   - Text is compared case-insensitively.
 
-type cleanupConfig struct {
-	Collections []*cleanupCollection `yaml:"collections"`
+type cleanupCollection struct {
+	ID              string // movies | ended | continuing (state key, URL filter)
+	Name            string
+	Seasons         bool
+	DeleteAfterDays int
+	Action          string // delete | delete-show-if-empty
+	sections        []ruleSection
 }
 
-type cleanupCollection struct {
-	Name            string `yaml:"name"`
-	Description     string `yaml:"description"`
-	Library         string `yaml:"library"`         // Plex library title
-	MediaType       string `yaml:"mediaType"`       // MOVIES | SEASONS
-	DeleteAfterDays int    `yaml:"deleteAfterDays"` // days an item stays in the collection
-	// Action once the days are up. Movies: delete (from Radarr, with files).
-	// Seasons: delete (unmonitor the season, delete its files) or
-	// delete-show-if-empty (the same, then remove the series from Sonarr once
-	// no season has files left).
-	Action string                  `yaml:"action"`
-	Rules  []map[string][]ruleSpec `yaml:"rules"`
-
-	sections [][]ruleSpec // Rules flattened in order
+type ruleSection struct {
+	Label string // plain words for the page
+	Op    string // OR | AND: joins the section to the result so far ("" first)
+	Rules []ruleSpec
 }
 
 type ruleSpec struct {
-	Operator    string      `yaml:"operator"` // AND | OR | "" (first rule)
-	FirstValue  string      `yaml:"firstValue"`
-	Action      string      `yaml:"action"`
-	LastValue   string      `yaml:"lastValue"`
-	CustomValue *customSpec `yaml:"customValue"`
+	Operator    string // AND | OR inside the section; ignored on its first rule
+	FirstValue  string
+	Action      string
+	LastValue   string
+	CustomValue *customSpec
 }
 
 type customSpec struct {
-	Type  string `yaml:"type"` // text | number | boolean | custom_days | date
-	Value string `yaml:"value"`
+	Type  string // text | number | boolean | custom_days
+	Value string
 }
 
-func (c *cleanupCollection) seasons() bool { return c.MediaType == "SEASONS" }
+func (c *cleanupCollection) seasons() bool { return c.Seasons }
 
-// Properties this evaluator can read, with whether each is a date (a
-// custom_days value only turns into a date against a date property).
+// Properties the rules read, with whether each is a date (a custom_days value
+// only turns into a date against a date property).
 var cleanupProps = map[string]bool{
 	"Plex.seenBy":                         false,
 	"Plex.addDate":                        true,
@@ -85,87 +78,123 @@ var cleanupProps = map[string]bool{
 	"Sonarr.unaired_episodes":             false,
 }
 
-var cleanupActions = map[string]bool{
-	"EQUALS": true, "NOT_EQUALS": true, "BIGGER": true, "SMALLER": true,
-	"CONTAINS": true, "NOT_CONTAINS": true, "CONTAINS_PARTIAL": true, "NOT_CONTAINS_PARTIAL": true,
-	"CONTAINS_ALL": true, "NOT_CONTAINS_ALL": true, "BEFORE": true, "AFTER": true,
+// cleanupRuleSettings are the knobs of the fixed rules.
+type cleanupRuleSettings struct {
+	Owner         string // the Plex account SharedUser watches on
+	SharedUser    string // Seerr user with no Plex account of their own
+	AlwaysUser    string // Seerr user whose requests go on schedule, watched or not
+	MovieAgeDays  int    // a movie qualifies once it has been on the server this long
+	MovieDelay    int
+	WatchedDays   int // a season qualifies this long after its last watch
+	UnwatchedDays int // or this long after its last episode came, if never watched
+	SeasonDelay   int
 }
 
-func loadCleanupConfig(path string) (*cleanupConfig, error) {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	return parseCleanupConfig(raw)
+func cond(op, first, action, last string, cv *customSpec) ruleSpec {
+	return ruleSpec{Operator: op, FirstValue: first, Action: action, LastValue: last, CustomValue: cv}
+}
+func days(n int) *customSpec    { return &customSpec{Type: "custom_days", Value: strconv.Itoa(n)} }
+func text(s string) *customSpec { return &customSpec{Type: "text", Value: s} }
+func num(n int) *customSpec     { return &customSpec{Type: "number", Value: strconv.Itoa(n)} }
+func boolean(b bool) *customSpec {
+	return &customSpec{Type: "boolean", Value: strconv.FormatBool(b)}
 }
 
-func parseCleanupConfig(raw []byte) (*cleanupConfig, error) {
-	var c cleanupConfig
-	if err := yaml.Unmarshal(raw, &c); err != nil {
-		return nil, err
+func cleanupCollections(s cleanupRuleSettings) []*cleanupCollection {
+	movies := &cleanupCollection{ID: "movies", Name: "Movies", DeleteAfterDays: s.MovieDelay, Action: "delete"}
+	movies.sections = append(movies.sections, ruleSection{
+		Label: "Everyone who requested it has watched it",
+		Rules: []ruleSpec{cond("", "Plex.seenBy", "CONTAINS_ALL", "Seerr.addUser", nil)},
+	})
+	if s.Owner != "" && s.SharedUser != "" {
+		movies.sections = append(movies.sections, ruleSection{
+			Label: s.SharedUser + " requested it and " + s.Owner + " has watched it", Op: "OR",
+			Rules: []ruleSpec{
+				cond("", "Plex.seenBy", "CONTAINS_PARTIAL", "", text(s.Owner)),
+				cond("AND", "Seerr.addUser", "EQUALS", "", text(s.SharedUser)),
+			},
+		})
 	}
-	if len(c.Collections) == 0 {
-		return nil, fmt.Errorf("no collections")
+	movies.sections = append(movies.sections,
+		ruleSection{
+			Label: "On the server for more than " + strconv.Itoa(s.MovieAgeDays) + " days", Op: "OR",
+			Rules: []ruleSpec{cond("", "Plex.addDate", "BEFORE", "", days(s.MovieAgeDays))},
+		},
+		ruleSection{
+			Label: "Watched after it was requested, never watched, or here for " + strconv.Itoa(s.MovieAgeDays) + "+ days", Op: "AND",
+			Rules: []ruleSpec{
+				cond("", "Plex.lastViewedAt", "AFTER", "Seerr.requestDate", nil),
+				cond("OR", "Plex.viewCount", "EQUALS", "", num(0)),
+				cond("OR", "Plex.addDate", "BEFORE", "", days(s.MovieAgeDays)),
+			},
+		})
+	if s.AlwaysUser != "" {
+		movies.sections = append(movies.sections, ruleSection{
+			Label: "Requested by " + s.AlwaysUser, Op: "OR",
+			Rules: []ruleSpec{cond("", "Seerr.addUser", "EQUALS", "", text(s.AlwaysUser))},
+		})
 	}
-	seen := map[string]bool{}
-	for _, col := range c.Collections {
-		if col.Name == "" || seen[col.Name] {
-			return nil, fmt.Errorf("every collection needs a unique name (%q)", col.Name)
+
+	seasonRules := func() []ruleSection {
+		secs := []ruleSection{
+			{Label: "Last watched more than " + strconv.Itoa(s.WatchedDays) + " days ago",
+				Rules: []ruleSpec{
+					cond("", "Plex.lastViewedAt", "BEFORE", "", days(s.WatchedDays)),
+					cond("AND", "Plex.sw_viewedEpisodes", "NOT_EQUALS", "", num(0)),
+				}},
+			{Label: "Never watched, last episode came more than " + strconv.Itoa(s.UnwatchedDays) + " days ago", Op: "OR",
+				Rules: []ruleSpec{
+					cond("", "Plex.sw_viewedEpisodes", "EQUALS", "", num(0)),
+					cond("AND", "Plex.sw_lastEpisodeAddedAt", "BEFORE", "", days(s.UnwatchedDays)),
+				}},
+			{Label: "Everyone who requested it has watched every episode", Op: "OR",
+				Rules: []ruleSpec{cond("", "Plex.sw_allEpisodesSeenBySinceAdded", "CONTAINS_ALL", "Seerr.addUser", nil)}},
 		}
-		seen[col.Name] = true
-		if col.Library == "" {
-			return nil, fmt.Errorf("%s: library is missing", col.Name)
+		if s.Owner != "" && s.SharedUser != "" {
+			secs = append(secs, ruleSection{Label: s.SharedUser + " requested it and " + s.Owner + " has watched every episode", Op: "OR",
+				Rules: []ruleSpec{
+					cond("", "Plex.sw_allEpisodesSeenBy", "CONTAINS_PARTIAL", "", text(s.Owner)),
+					cond("AND", "Seerr.addUser", "EQUALS", "", text(s.SharedUser)),
+				}})
 		}
-		col.MediaType = strings.ToUpper(col.MediaType)
-		if col.MediaType != "MOVIES" && col.MediaType != "SEASONS" {
-			return nil, fmt.Errorf("%s: mediaType must be MOVIES or SEASONS", col.Name)
-		}
-		if col.DeleteAfterDays < 0 {
-			return nil, fmt.Errorf("%s: deleteAfterDays can't be negative", col.Name)
-		}
-		switch col.Action {
-		case "delete":
-		case "delete-show-if-empty":
-			if !col.seasons() {
-				return nil, fmt.Errorf("%s: delete-show-if-empty is for SEASONS", col.Name)
-			}
-		default:
-			return nil, fmt.Errorf("%s: action must be delete or delete-show-if-empty", col.Name)
-		}
-		for i, sec := range col.Rules {
-			if len(sec) != 1 {
-				return nil, fmt.Errorf("%s: rule section %d should be one numbered list", col.Name, i)
-			}
-			for _, rules := range sec {
-				if len(rules) == 0 {
-					return nil, fmt.Errorf("%s: rule section %d is empty", col.Name, i)
-				}
-				for j, r := range rules {
-					if _, ok := cleanupProps[r.FirstValue]; !ok {
-						return nil, fmt.Errorf("%s: section %d rule %d: unsupported value %q", col.Name, i, j, r.FirstValue)
-					}
-					if !cleanupActions[r.Action] {
-						return nil, fmt.Errorf("%s: section %d rule %d: unsupported action %q", col.Name, i, j, r.Action)
-					}
-					if r.LastValue != "" {
-						if _, ok := cleanupProps[r.LastValue]; !ok {
-							return nil, fmt.Errorf("%s: section %d rule %d: unsupported value %q", col.Name, i, j, r.LastValue)
-						}
-					} else if r.CustomValue == nil {
-						return nil, fmt.Errorf("%s: section %d rule %d: needs lastValue or customValue", col.Name, i, j)
-					}
-					if (i > 0 || j > 0) && r.Operator != "AND" && r.Operator != "OR" {
-						return nil, fmt.Errorf("%s: section %d rule %d: operator must be AND or OR", col.Name, i, j)
-					}
-				}
-				col.sections = append(col.sections, rules)
-			}
-		}
-		if len(col.sections) == 0 {
-			return nil, fmt.Errorf("%s: no rules", col.Name)
-		}
+		return append(secs,
+			ruleSection{Label: "Not requested, and every episode watched", Op: "OR",
+				Rules: []ruleSpec{
+					cond("", "Seerr.isRequested", "EQUALS", "", boolean(false)),
+					cond("AND", "Plex.sw_viewedEpisodes", "EQUALS", "Plex.sw_episodes", nil),
+				}},
+			ruleSection{Label: "Watched after it was requested, never watched, or not requested", Op: "AND",
+				Rules: []ruleSpec{
+					cond("", "Plex.lastViewedAt", "AFTER", "Seerr.requestDate", nil),
+					cond("OR", "Plex.sw_viewedEpisodes", "EQUALS", "", num(0)),
+					cond("OR", "Seerr.isRequested", "EQUALS", "", boolean(false)),
+				}},
+			ruleSection{Label: "The season has finished airing", Op: "AND",
+				Rules: []ruleSpec{cond("", "Sonarr.unaired_episodes", "EQUALS", "", boolean(false))}},
+		)
 	}
-	return &c, nil
+
+	ended := &cleanupCollection{ID: "ended", Name: "Ended shows", Seasons: true, DeleteAfterDays: s.SeasonDelay, Action: "delete-show-if-empty",
+		sections: seasonRules()}
+	endedLast := ruleSection{Label: "The show has ended", Op: "AND",
+		Rules: []ruleSpec{cond("", "Sonarr.status", "EQUALS", "", text("ended"))}}
+	if s.AlwaysUser != "" {
+		endedLast.Label = "The show has ended, or " + s.AlwaysUser + " requested it"
+		endedLast.Rules = append(endedLast.Rules, cond("OR", "Seerr.addUser", "EQUALS", "", text(s.AlwaysUser)))
+	}
+	ended.sections = append(ended.sections, endedLast)
+
+	continuing := &cleanupCollection{ID: "continuing", Name: "Continuing shows", Seasons: true, DeleteAfterDays: s.SeasonDelay, Action: "delete",
+		sections: seasonRules()}
+	contLast := ruleSection{Label: "The show is still running", Op: "AND",
+		Rules: []ruleSpec{cond("", "Sonarr.status", "EQUALS", "", text("continuing"))}}
+	if s.AlwaysUser != "" {
+		contLast.Label = "The show is still running and " + s.AlwaysUser + " didn't request it"
+		contLast.Rules = append(contLast.Rules, cond("AND", "Seerr.addUser", "NOT_EQUALS", "", text(s.AlwaysUser)))
+	}
+	continuing.sections = append(continuing.sections, contLast)
+
+	return []*cleanupCollection{movies, ended, continuing}
 }
 
 // ── Values ────────────────────────────────────────────────────────────────────
@@ -318,9 +347,11 @@ type ruleTrace struct {
 }
 
 type sectionTrace struct {
-	Op     string // OR | AND (joins the section to the result so far)
-	Result bool
-	Rules  []ruleTrace
+	Label   string
+	Unknown bool   // a value couldn't be read
+	Op      string // OR | AND (joins the section to the result so far)
+	Result  bool
+	Rules   []ruleTrace
 }
 
 type evalResult struct {
@@ -332,13 +363,13 @@ type evalResult struct {
 func evalCollection(col *cleanupCollection, f *itemFacts, now time.Time) evalResult {
 	var res evalResult
 	result := false
-	for si, rules := range col.sections {
-		sec := sectionTrace{Op: "OR"}
-		if si > 0 && rules[0].Operator == "AND" {
+	for si, section := range col.sections {
+		sec := sectionTrace{Op: "OR", Label: section.Label}
+		if si > 0 && section.Op == "AND" {
 			sec.Op = "AND"
 		}
 		in := false
-		for ri, r := range rules {
+		for ri, r := range section.Rules {
 			op := r.Operator
 			if ri == 0 {
 				op = "" // the section's operator, not the condition's
@@ -354,6 +385,7 @@ func evalCollection(col *cleanupCollection, f *itemFacts, now time.Time) evalRes
 			tr.Op = op
 			if transient {
 				res.Transient = true
+				sec.Unknown = true
 			}
 			sec.Rules = append(sec.Rules, tr)
 			if isAnd {

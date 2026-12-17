@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -344,13 +343,14 @@ func sonarrAllSeries() ([]sonarrSeries, error) {
 // ── Snapshot ──────────────────────────────────────────────────────────────────
 
 type cleanupSnapshot struct {
-	Taken time.Time
-	// library title → items of each media type
-	Movies  map[string][]*cleanupItem
-	Seasons map[string][]*cleanupItem
+	Taken   time.Time
+	Movies  []*cleanupItem // every movie library
+	Seasons []*cleanupItem // every show library
 }
 
-func plexSections() (map[string]string, error) {
+type plexSection struct{ Key, Type, Title string }
+
+func plexSections() ([]plexSection, error) {
 	var secs struct {
 		MediaContainer struct {
 			Directory []struct {
@@ -363,16 +363,19 @@ func plexSections() (map[string]string, error) {
 	if err := plexGetJSON("/library/sections", &secs); err != nil {
 		return nil, err
 	}
-	out := map[string]string{}
+	var out []plexSection
 	for _, d := range secs.MediaContainer.Directory {
-		out[d.Title] = d.Key
+		out = append(out, plexSection{d.Key, d.Type, d.Title})
 	}
 	return out, nil
 }
 
-func takeCleanupSnapshot(conf *cleanupConfig, now time.Time) (*cleanupSnapshot, error) {
+func takeCleanupSnapshot(now time.Time) (*cleanupSnapshot, error) {
 	if cfg.PlexURL == "" || cfg.PlexToken == "" {
 		return nil, fmt.Errorf("PLEX_URL / PLEX_TOKEN not set")
+	}
+	if cfg.SonarrURL == "" {
+		return nil, fmt.Errorf("SONARR_URL not set")
 	}
 	names, _, err := plexUserNames()
 	if err != nil {
@@ -382,53 +385,29 @@ func takeCleanupSnapshot(conf *cleanupConfig, now time.Time) (*cleanupSnapshot, 
 	if err != nil {
 		return nil, err
 	}
-	var requests map[string][]seerrRequest
-	if cfg.SeerrURL != "" {
-		if requests, err = seerrRequests(); err != nil {
-			return nil, err
-		}
+	requests, err := seerrRequests()
+	if err != nil {
+		return nil, err
 	}
-	snap := &cleanupSnapshot{Taken: now, Movies: map[string][]*cleanupItem{}, Seasons: map[string][]*cleanupItem{}}
-
-	var series []sonarrSeries
-	needSonarr := false
-	for _, col := range conf.Collections {
-		if col.seasons() {
-			needSonarr = true
-		}
+	series, err := sonarrAllSeries()
+	if err != nil {
+		return nil, err
 	}
-	if needSonarr {
-		if cfg.SonarrURL == "" {
-			return nil, fmt.Errorf("SEASONS collections need SONARR_URL")
-		}
-		if series, err = sonarrAllSeries(); err != nil {
-			return nil, err
-		}
-	}
-
-	for _, col := range conf.Collections {
-		secKey, ok := sections[col.Library]
-		if !ok {
-			return nil, fmt.Errorf("Plex has no library called %q", col.Library)
-		}
-		if col.seasons() {
-			if _, done := snap.Seasons[col.Library]; done {
-				continue
-			}
-			items, err := snapshotSeasons(secKey, names, requests, series, cfg.SeerrURL != "")
+	snap := &cleanupSnapshot{Taken: now}
+	for _, sec := range sections {
+		switch sec.Type {
+		case "movie":
+			items, err := snapshotMovies(sec.Key, names, requests, true)
 			if err != nil {
 				return nil, err
 			}
-			snap.Seasons[col.Library] = items
-		} else {
-			if _, done := snap.Movies[col.Library]; done {
-				continue
-			}
-			items, err := snapshotMovies(secKey, names, requests, cfg.SeerrURL != "")
+			snap.Movies = append(snap.Movies, items...)
+		case "show":
+			items, err := snapshotSeasons(sec.Key, names, requests, series, true)
 			if err != nil {
 				return nil, err
 			}
-			snap.Movies[col.Library] = items
+			snap.Seasons = append(snap.Seasons, items...)
 		}
 	}
 	return snap, nil
@@ -652,10 +631,12 @@ func snapshotSeasons(secKey string, names map[int64]string, requests map[string]
 // ── Maintainerr (shadow-mode comparison) ──────────────────────────────────────
 
 type maintainerrCollection struct {
-	Title string
-	Keys  map[string]time.Time // Plex ratingKey → added
+	Keys map[string]time.Time // Plex ratingKey → added
 }
 
+// maintainerrCollections reads Maintainerr's collections and files each under
+// ours by what it holds: movies, seasons deleted with "delete show if empty"
+// (ended shows), other seasons (continuing shows).
 func maintainerrCollections() (map[string]*maintainerrCollection, error) {
 	get := func(path string, out interface{}) error {
 		resp, err := http.Get(cfg.MaintainerrURL + "/api" + path)
@@ -670,14 +651,30 @@ func maintainerrCollections() (map[string]*maintainerrCollection, error) {
 		return json.NewDecoder(resp.Body).Decode(out)
 	}
 	var cols []struct {
-		ID    int    `json:"id"`
-		Title string `json:"title"`
+		ID        int    `json:"id"`
+		Type      string `json:"type"`
+		ArrAction int    `json:"arrAction"`
+		IsActive  bool   `json:"isActive"`
 	}
 	if err := get("/collections", &cols); err != nil {
 		return nil, err
 	}
 	out := map[string]*maintainerrCollection{}
 	for _, c := range cols {
+		if !c.IsActive {
+			continue
+		}
+		id := ""
+		switch {
+		case c.Type == "movie":
+			id = "movies"
+		case c.Type == "season" && c.ArrAction == 5: // DELETE_SHOW_IF_EMPTY
+			id = "ended"
+		case c.Type == "season":
+			id = "continuing"
+		default:
+			continue
+		}
 		var page struct {
 			Items []struct {
 				MediaServerID string `json:"mediaServerId"`
@@ -687,15 +684,15 @@ func maintainerrCollections() (map[string]*maintainerrCollection, error) {
 		if err := get(fmt.Sprintf("/collections/media/%d/content/1?size=10000", c.ID), &page); err != nil {
 			return nil, err
 		}
-		mc := &maintainerrCollection{Title: c.Title, Keys: map[string]time.Time{}}
+		mc := out[id]
+		if mc == nil {
+			mc = &maintainerrCollection{Keys: map[string]time.Time{}}
+			out[id] = mc
+		}
 		for _, it := range page.Items {
 			t, _ := time.Parse(time.RFC3339, it.AddDate)
 			mc.Keys[it.MediaServerID] = t
 		}
-		out[c.Title] = mc
 	}
 	return out, nil
 }
-
-// escape for query strings in templates
-func qs(s string) string { return url.QueryEscape(s) }

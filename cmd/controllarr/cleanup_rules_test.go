@@ -5,91 +5,13 @@ import (
 	"time"
 )
 
-const testRules = `
-collections:
-  - name: Movies
-    library: Movies
-    deleteAfterDays: 30
-    action: delete
-    mediaType: MOVIES
-    rules:
-      - "0":
-          - firstValue: Plex.seenBy
-            action: CONTAINS_ALL
-            lastValue: Seerr.addUser
-      - "1":
-          - operator: OR
-            firstValue: Plex.seenBy
-            action: CONTAINS_PARTIAL
-            customValue: {type: text, value: owner}
-          - operator: AND
-            firstValue: Seerr.addUser
-            action: EQUALS
-            customValue: {type: text, value: Partner}
-      - "2":
-          - operator: OR
-            firstValue: Plex.addDate
-            action: BEFORE
-            customValue: {type: custom_days, value: "30"}
-      - "3":
-          - operator: AND
-            firstValue: Plex.lastViewedAt
-            action: AFTER
-            lastValue: Seerr.requestDate
-          - operator: OR
-            firstValue: Plex.viewCount
-            action: EQUALS
-            customValue: {type: number, value: 0}
-          - operator: OR
-            firstValue: Plex.addDate
-            action: BEFORE
-            customValue: {type: custom_days, value: "30"}
-      - "4":
-          - operator: OR
-            firstValue: Seerr.addUser
-            action: EQUALS
-            customValue: {type: text, value: friend}
-  - name: Continuing
-    library: TV Shows
-    deleteAfterDays: 15
-    action: delete
-    mediaType: SEASONS
-    rules:
-      - "0":
-          - firstValue: Seerr.isRequested
-            action: EQUALS
-            customValue: {type: boolean, value: "false"}
-          - operator: AND
-            firstValue: Plex.sw_viewedEpisodes
-            action: EQUALS
-            lastValue: Plex.sw_episodes
-      - "1":
-          - operator: AND
-            firstValue: Sonarr.unaired_episodes
-            action: EQUALS
-            customValue: {type: boolean, value: "false"}
-      - "2":
-          - operator: AND
-            firstValue: Sonarr.status
-            action: EQUALS
-            customValue: {type: text, value: continuing}
-          - operator: AND
-            firstValue: Seerr.addUser
-            action: NOT_EQUALS
-            customValue: {type: text, value: friend}
-`
-
-func testConf(t *testing.T) *cleanupConfig {
-	t.Helper()
-	c, err := parseCleanupConfig([]byte(testRules))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return c
+func testCols() []*cleanupCollection {
+	return cleanupCollections(cleanupRuleSettings{Owner: "owner", SharedUser: "Partner", AlwaysUser: "friend",
+		MovieAgeDays: 30, MovieDelay: 30, WatchedDays: 15, UnwatchedDays: 20, SeasonDelay: 15})
 }
 
 func TestCleanupMovieRules(t *testing.T) {
-	col := testConf(t).Collections[0]
+	col := testCols()[0]
 	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
 	day := 24 * time.Hour
 	cases := []struct {
@@ -129,7 +51,7 @@ func TestCleanupMovieRules(t *testing.T) {
 }
 
 func TestCleanupSeasonRules(t *testing.T) {
-	col := testConf(t).Collections[1]
+	col := testCols()[2] // continuing
 	now := time.Now()
 	base := itemFacts{Episodes: 8, ViewedEpisodes: 8, SonarrSeries: true, SonarrSeasonListed: true, SonarrStatus: "continuing"}
 	if !evalCollection(col, &base, now).Match {
@@ -187,15 +109,29 @@ func TestRuleActionQuirks(t *testing.T) {
 	}
 }
 
-func TestCleanupConfigErrors(t *testing.T) {
-	bad := []string{
-		`collections: []`,
-		"collections:\n  - name: A\n    library: L\n    mediaType: MOVIES\n    action: delete\n    rules:\n      - \"0\":\n          - firstValue: Plex.nope\n            action: EQUALS\n            customValue: {type: number, value: 1}\n",
-		"collections:\n  - name: A\n    library: L\n    mediaType: MOVIES\n    action: delete-show-if-empty\n    rules:\n      - \"0\":\n          - firstValue: Plex.viewCount\n            action: EQUALS\n            customValue: {type: number, value: 1}\n",
+func TestCleanupEndedVsContinuing(t *testing.T) {
+	cols := testCols()
+	ended, continuing := cols[1], cols[2]
+	now := time.Now()
+	f := itemFacts{Episodes: 8, ViewedEpisodes: 8, SonarrSeries: true, SonarrSeasonListed: true, SonarrStatus: "continuing",
+		Requesters: []string{"friend"}, RequestDate: now.Add(-40 * 24 * time.Hour), LastViewedAt: now.Add(-20 * 24 * time.Hour)}
+	if !evalCollection(ended, &f, now).Match || evalCollection(continuing, &f, now).Match {
+		t.Error("a continuing show the always-user requested is handled as ended")
 	}
-	for _, b := range bad {
-		if _, err := parseCleanupConfig([]byte(b)); err == nil {
-			t.Errorf("expected an error for:\n%s", b)
-		}
+	f.Requesters = []string{"bob"}
+	if evalCollection(ended, &f, now).Match || !evalCollection(continuing, &f, now).Match {
+		t.Error("anyone else's continuing show stays continuing")
+	}
+}
+
+func TestCleanupWithoutNames(t *testing.T) {
+	cols := cleanupCollections(cleanupRuleSettings{MovieAgeDays: 30, MovieDelay: 30, WatchedDays: 15, UnwatchedDays: 20, SeasonDelay: 15})
+	if n := len(cols[0].sections); n != 3 {
+		t.Errorf("movies without names: %d sections, want 3", n)
+	}
+	now := time.Now()
+	f := itemFacts{AddDate: now.Add(-40 * 24 * time.Hour)}
+	if !evalCollection(cols[0], &f, now).Match {
+		t.Error("an old movie still qualifies without any names set")
 	}
 }
