@@ -1227,7 +1227,7 @@ h2.now span { color: var(--text-faint); }
 .nrow .pslot { grid-column: 2 / -1; grid-row: 3; align-self: end; min-height: 1.1rem; display: flex; align-items: center; }
 .nrow .nprog { grid-column: 2 / -1; grid-row: 4; margin-top: .3rem; }
 .nprog { display: flex; align-items: center; gap: .65rem; margin-top: .45rem; position: relative; outline: none; }
-.nprog .track { flex: 1; margin: 0; height: 8px; border-radius: 4px; }
+.nprog .track { --notch: #1e1e1f; flex: 1; margin: 0; height: 8px; border-radius: 4px; }
 /* Stop: a square-cornered action button, not another status pill */
 .stop.nstop {
   align-self: start; display: inline-flex; align-items: center; gap: .3rem; margin: 0;
@@ -1236,8 +1236,6 @@ h2.now span { color: var(--text-faint); }
 }
 .nstop svg { width: .8rem; height: .8rem; }
 .stop.nstop:hover { background: rgba(255, 107, 107, .26); color: #ffb0b0; }
-/* where playback is now; the watched sessions sit on top */
-.nprog .pos { position: absolute; left: 0; top: 0; height: 100%; border-radius: 4px; background: rgba(255, 209, 102, .35); }
 .nprog .dur { font-size: .74rem; color: var(--text-faint); text-align: left; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .nprog .dur b { color: var(--text-dim); font-weight: 550; }
 /* paused / buffering: its own slot just above the start of the bar, next to
@@ -1302,18 +1300,22 @@ a.media:hover { color: var(--accent); }
 .prog { position: relative; outline: none; cursor: default; padding: .3rem 0; }
 .dur { text-align: right; white-space: nowrap; font-size: .85rem; color: var(--text-dim); font-variant-numeric: tabular-nums; }
 .track { position: relative; height: 5px; margin-top: .35rem; background: var(--surface-2); border-radius: 3px; }
-.track span { position: absolute; top: 0; height: 100%; border-radius: 3px; min-width: 3px; background: var(--c); }
+.track span { position: absolute; top: 0; height: 100%; min-width: 3px; background: var(--c); }
+/* One continuous pill: only its outer ends are round. Where two sessions
+   meet, a 2px notch in the card's colour separates them. */
+.track .seg:first-child { border-top-left-radius: 99px; border-bottom-left-radius: 99px; }
+.track .seg:last-child, .track .seg:has(+ .rest) { border-top-right-radius: 99px; border-bottom-right-radius: 99px; }
+.track .seg:not(.rest) + .seg:not(.rest) { box-shadow: -2px 0 0 var(--notch, var(--surface)); }
 .n1 { --c: var(--s1); } .n2 { --c: var(--s2); } .n3 { --c: var(--s3); } .n4 { --c: var(--s4); }
 /* Pointing anywhere along the bar (or tapping it) picks the part under the
    pointer, or the nearest one, so there are no blind spots between thin
-   parts; the zone reaches a little above and below. That part swells a
-   little and it and its popup line stay bright while the rest fade. Watched
-   parts are 2px short of their share, leaving a real gap between them. */
+   parts; the zone reaches a little above and below. That part and its popup
+   line stay bright while the rest fade; the bar keeps its shape. */
 .track::before { content: ""; position: absolute; inset: -9px 0; }
-.track .seg { cursor: default; outline: none; transition: opacity .12s; }
+.track .seg { cursor: default; outline: none; transition: background-color .12s; }
 .track .seg.rest { background: transparent; }
-.track .seg.on { top: -1.5px; height: calc(100% + 3px); }
-.track:has(.seg.on) .seg:not(.on) { opacity: .5; }
+/* faded by colour, not opacity, so the notches stay crisp */
+.track:has(.seg.on) .seg:not(.on):not(.rest) { background: color-mix(in srgb, var(--c) 50%, var(--surface-2)); }
 .track .seg.rest.on { background: rgba(255, 255, 255, .12); }
 .pop {
   display: none; position: absolute; right: -.4rem; top: calc(100% + .5rem); z-index: 10; min-width: 15rem;
@@ -1396,7 +1398,7 @@ a.media:hover { color: var(--accent); }
 <div class="when">{{.Time}}{{if gt (len .Sessions) 1}}<small>{{len .Sessions}} sessions</small>{{end}}</div>
 <div class="prog">
 <div class="dur" title="Watched (pauses not counted)">{{.Played}}</div>
-<div class="track">{{range $i, $s := .Segments}}<span class="seg{{if .Rest}} rest{{else}} n{{.N}}{{end}}" data-i="{{$i}}" data-l="{{.Left}}" data-w="{{.Width}}" tabindex="0" style="left: {{.Left}}%; width: {{if .Rest}}{{.Width}}%{{else}}calc({{.Width}}% - 2px){{end}}"></span>{{end}}</div>
+<div class="track">{{range $i, $s := .Segments}}<span class="seg{{if .Rest}} rest{{else}} n{{.N}}{{end}}" data-i="{{$i}}" data-l="{{.Left}}" data-w="{{.Width}}" tabindex="0" style="left: {{.Left}}%; width: {{.Width}}%"></span>{{end}}</div>
 <div class="pop">{{range $i, $s := .Segments}}<div class="pr{{if .Rest}} rest{{else}} n{{.N}}{{end}}" data-i="{{$i}}"><i></i><span class="w">{{.When}}</span><span class="r">{{.Range}}</span><span class="sub">{{.Watched}}{{if and .Watched .Paused}} · {{end}}{{.Paused}}</span></div>{{end}}</div>
 </div>
 </div>{{end}}
@@ -1407,7 +1409,7 @@ a.media:hover { color: var(--accent); }
 {{if .StopKey}}<button class="stop nstop" data-session="{{.StopKey}}" data-what="{{.Media}} for {{.User}}" title="Stop this stream"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor"/></svg>Stop</button>{{end}}
 <div class="pslot">{{if and .State (ne .State "playing")}}<span class="pst"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="3.5" width="2.6" height="9" rx="1" fill="currentColor"/><rect x="9.4" y="3.5" width="2.6" height="9" rx="1" fill="currentColor"/></svg>{{.State}}{{if .StateFor}}<em>· {{.StateFor}}</em>{{end}}</span>{{end}}</div>
 <div class="nprog">
-<div class="track"><i class="pos" style="width: {{.Progress}}"></i>{{range $i, $s := .Segments}}<span class="seg{{if .Rest}} rest{{else}} n{{.N}}{{end}}" data-i="{{$i}}" data-l="{{.Left}}" data-w="{{.Width}}" tabindex="0" style="left: {{.Left}}%; width: {{if .Rest}}{{.Width}}%{{else}}calc({{.Width}}% - 2px){{end}}"></span>{{end}}</div>
+<div class="track">{{range $i, $s := .Segments}}<span class="seg{{if .Rest}} rest{{else}} n{{.N}}{{end}}" data-i="{{$i}}" data-l="{{.Left}}" data-w="{{.Width}}" tabindex="0" style="left: {{.Left}}%; width: {{.Width}}%"></span>{{end}}</div>
 <div class="pop">{{range $i, $s := .Segments}}<div class="pr{{if .Rest}} rest{{else}} n{{.N}}{{end}}" data-i="{{$i}}"><i></i><span class="w">{{.When}}</span><span class="r">{{.Range}}</span><span class="sub">{{.Watched}}{{if and .Watched .Paused}} · {{end}}{{.Paused}}</span></div>{{end}}</div>
 <div class="dur">{{if .Pos}}<b>{{.Pos}}</b> / {{.Length}}{{else}}<b>{{.Progress}}</b>{{end}}{{if gt (len .Sessions) 1}} · {{len .Sessions}} sessions{{end}}</div>
 </div>
