@@ -1,0 +1,701 @@
+package main
+
+import (
+	"encoding/json"
+	"encoding/xml"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// ── Cleanup: reading Plex, Seerr and Sonarr ───────────────────────────────────
+//
+// One run reads everything up front: each library's items and its whole watch
+// history, every Seerr request, every Sonarr series. Any read that fails stops
+// the run (nothing is added to or dropped from a collection on partial data).
+
+type cleanupItem struct {
+	Key       string // Plex ratingKey (the season's, for seasons)
+	Kind      string // movie | season
+	Title     string // "Dune" / "The Wire"
+	Year      int
+	Season    int // seasons only
+	ShowKey   string
+	Size      int64
+	TMDB      int // the movie's, or the show's
+	TVDB      int
+	Facts     itemFacts
+	PosterKey string
+}
+
+func (it *cleanupItem) Label() string {
+	if it.Kind == "season" {
+		if it.Season == 0 {
+			return it.Title + " — Specials"
+		}
+		return fmt.Sprintf("%s — Season %d", it.Title, it.Season)
+	}
+	if it.Year > 0 {
+		return fmt.Sprintf("%s (%d)", it.Title, it.Year)
+	}
+	return it.Title
+}
+
+type plexGuid struct {
+	ID string `json:"id"`
+}
+
+type plexLibItem struct {
+	RatingKey       string     `json:"ratingKey"`
+	ParentRatingKey string     `json:"parentRatingKey"`
+	Type            string     `json:"type"`
+	Title           string     `json:"title"`
+	ParentTitle     string     `json:"parentTitle"`
+	Year            int        `json:"year"`
+	Index           int        `json:"index"`
+	AddedAt         int64      `json:"addedAt"`
+	LastViewedAt    int64      `json:"lastViewedAt"`
+	ViewCount       int        `json:"viewCount"`
+	Guid            []plexGuid `json:"Guid"`
+	PlexGUID        string     `json:"guid"` // plex://… (kept apart so it never lands in Guid)
+	Media           []struct {
+		Part []struct {
+			Size int64 `json:"size"`
+		} `json:"Part"`
+	} `json:"Media"`
+}
+
+func (p plexLibItem) size() int64 {
+	var n int64
+	for _, m := range p.Media {
+		for _, pt := range m.Part {
+			n += pt.Size
+		}
+	}
+	return n
+}
+
+func guidID(gs []plexGuid, scheme string) int {
+	for _, g := range gs {
+		if v, ok := strings.CutPrefix(g.ID, scheme+"://"); ok {
+			n, _ := strconv.Atoi(v)
+			return n
+		}
+	}
+	return 0
+}
+
+type plexHistoryRow struct {
+	RatingKey string `json:"ratingKey"`
+	ParentKey string `json:"parentKey"` // /library/metadata/<season>
+	AccountID int64  `json:"accountID"`
+	ViewedAt  int64  `json:"viewedAt"`
+}
+
+func plexGetJSON(path string, out interface{}) error {
+	resp, err := plexRequest("GET", path)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("Plex %s: status %d", strings.SplitN(path, "?", 2)[0], resp.StatusCode)
+	}
+	return json.NewDecoder(resp.Body).Decode(out)
+}
+
+// plexPaged reads every page of a Plex list.
+func plexPaged[T any](path string) ([]T, error) {
+	var all []T
+	sep := "?"
+	if strings.Contains(path, "?") {
+		sep = "&"
+	}
+	const size = 1000
+	for start := 0; ; start += size {
+		var page struct {
+			MediaContainer struct {
+				Size      int `json:"size"`
+				TotalSize int `json:"totalSize"`
+				Metadata  []T `json:"Metadata"`
+			} `json:"MediaContainer"`
+		}
+		if err := plexGetJSON(fmt.Sprintf("%s%sX-Plex-Container-Start=%d&X-Plex-Container-Size=%d", path, sep, start, size), &page); err != nil {
+			return nil, err
+		}
+		all = append(all, page.MediaContainer.Metadata...)
+		if len(page.MediaContainer.Metadata) < size || (page.MediaContainer.TotalSize > 0 && len(all) >= page.MediaContainer.TotalSize) {
+			return all, nil
+		}
+	}
+}
+
+// plexUserNames maps history accountIDs to the names Maintainerr uses: the
+// plex.tv username (which is what Seerr stores), else the server's local name.
+// The owner is account 1 on the server.
+func plexUserNames() (map[int64]string, []int64, error) {
+	var accts struct {
+		MediaContainer struct {
+			Account []struct {
+				ID   int64  `json:"id"`
+				Name string `json:"name"`
+			} `json:"Account"`
+		} `json:"MediaContainer"`
+	}
+	if err := plexGetJSON("/accounts", &accts); err != nil {
+		return nil, nil, err
+	}
+
+	req, _ := http.NewRequest("GET", "https://plex.tv/api/users", nil)
+	req.Header.Set("X-Plex-Token", cfg.PlexToken)
+	req.Header.Set("X-Plex-Client-Identifier", "controllarr")
+	body, err := fetchBytes(req)
+	if err != nil {
+		return nil, nil, fmt.Errorf("plex.tv users: %w", err)
+	}
+	var tv struct {
+		Users []struct {
+			ID       int64  `xml:"id,attr"`
+			Username string `xml:"username,attr"`
+		} `xml:"User"`
+	}
+	if err := xml.Unmarshal(body, &tv); err != nil {
+		return nil, nil, fmt.Errorf("plex.tv users: %w", err)
+	}
+
+	req, _ = http.NewRequest("GET", "https://plex.tv/api/v2/user", nil)
+	req.Header.Set("X-Plex-Token", cfg.PlexToken)
+	req.Header.Set("X-Plex-Client-Identifier", "controllarr")
+	req.Header.Set("Accept", "application/json")
+	body, err = fetchBytes(req)
+	if err != nil {
+		return nil, nil, fmt.Errorf("plex.tv owner: %w", err)
+	}
+	var owner struct {
+		Username string `json:"username"`
+	}
+	if err := json.Unmarshal(body, &owner); err != nil || owner.Username == "" {
+		return nil, nil, fmt.Errorf("plex.tv owner: %v", err)
+	}
+
+	names := map[int64]string{}
+	var order []int64
+	for _, a := range accts.MediaContainer.Account {
+		if a.ID == 0 {
+			continue
+		}
+		name := a.Name
+		if a.Name == owner.Username {
+			name = owner.Username
+		} else {
+			for _, u := range tv.Users {
+				if u.ID == a.ID && u.Username != "" {
+					name = u.Username
+				}
+			}
+		}
+		names[a.ID] = name
+		order = append(order, a.ID)
+	}
+	return names, order, nil
+}
+
+// ── Seerr ─────────────────────────────────────────────────────────────────────
+
+type seerrRequest struct {
+	ID        int    `json:"id"`
+	Type      string `json:"type"` // movie | tv
+	CreatedAt string `json:"createdAt"`
+	Media     struct {
+		TmdbID int `json:"tmdbId"`
+	} `json:"media"`
+	RequestedBy struct {
+		PlexUsername     string `json:"plexUsername"`
+		JellyfinUsername string `json:"jellyfinUsername"`
+		Username         string `json:"username"`
+	} `json:"requestedBy"`
+	Seasons []struct {
+		SeasonNumber int `json:"seasonNumber"`
+	} `json:"seasons"`
+
+	created time.Time
+}
+
+func (r seerrRequest) user() string {
+	switch {
+	case r.RequestedBy.PlexUsername != "":
+		return r.RequestedBy.PlexUsername
+	case r.RequestedBy.JellyfinUsername != "":
+		return r.RequestedBy.JellyfinUsername
+	}
+	return r.RequestedBy.Username
+}
+
+func (r seerrRequest) hasSeason(n int) bool {
+	for _, s := range r.Seasons {
+		if s.SeasonNumber == n {
+			return true
+		}
+	}
+	return false
+}
+
+func seerrGet(path string, out interface{}) error {
+	req, err := http.NewRequest("GET", cfg.SeerrURL+"/api/v1"+path, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("X-Api-Key", cfg.SeerrAPIKey)
+	req.Header.Set("Accept", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("Seerr %s: status %d", strings.SplitN(path, "?", 2)[0], resp.StatusCode)
+	}
+	return json.NewDecoder(resp.Body).Decode(out)
+}
+
+// seerrRequests returns every request, keyed "movie:<tmdb>" / "tv:<tmdb>",
+// oldest first (Maintainerr's requestDate is the oldest request's).
+func seerrRequests() (map[string][]seerrRequest, error) {
+	var all []seerrRequest
+	const take = 100
+	for skip := 0; ; skip += take {
+		var page struct {
+			PageInfo *struct {
+				Pages int `json:"pages"`
+				Page  int `json:"page"`
+			} `json:"pageInfo"`
+			Results []seerrRequest `json:"results"`
+		}
+		if err := seerrGet(fmt.Sprintf("/request?take=%d&skip=%d&filter=all", take, skip), &page); err != nil {
+			return nil, err
+		}
+		if page.PageInfo == nil {
+			return nil, fmt.Errorf("Seerr /request: no pageInfo")
+		}
+		all = append(all, page.Results...)
+		if page.PageInfo.Page >= page.PageInfo.Pages {
+			break
+		}
+	}
+	for i := range all {
+		all[i].created, _ = time.Parse(time.RFC3339, all[i].CreatedAt)
+	}
+	sort.SliceStable(all, func(i, j int) bool {
+		if !all[i].created.Equal(all[j].created) {
+			return all[i].created.Before(all[j].created)
+		}
+		return all[i].ID < all[j].ID
+	})
+	idx := map[string][]seerrRequest{}
+	for _, r := range all {
+		if r.Media.TmdbID == 0 {
+			continue
+		}
+		k := fmt.Sprintf("%s:%d", r.Type, r.Media.TmdbID)
+		idx[k] = append(idx[k], r)
+	}
+	return idx, nil
+}
+
+// ── Sonarr ────────────────────────────────────────────────────────────────────
+
+type sonarrSeries struct {
+	ID      int    `json:"id"`
+	Title   string `json:"title"`
+	Status  string `json:"status"`
+	TvdbID  int    `json:"tvdbId"`
+	TmdbID  int    `json:"tmdbId"`
+	Seasons []struct {
+		SeasonNumber int  `json:"seasonNumber"`
+		Monitored    bool `json:"monitored"`
+		Statistics   *struct {
+			NextAiring     string `json:"nextAiring"`
+			EpisodeFileCnt int    `json:"episodeFileCount"`
+		} `json:"statistics"`
+	} `json:"seasons"`
+}
+
+func sonarrAllSeries() ([]sonarrSeries, error) {
+	resp, err := arrRequest(cfg.SonarrURL, cfg.SonarrAPIKey, "/api/v3/series")
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("Sonarr /series: status %d", resp.StatusCode)
+	}
+	var out []sonarrSeries
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// ── Snapshot ──────────────────────────────────────────────────────────────────
+
+type cleanupSnapshot struct {
+	Taken time.Time
+	// library title → items of each media type
+	Movies  map[string][]*cleanupItem
+	Seasons map[string][]*cleanupItem
+}
+
+func plexSections() (map[string]string, error) {
+	var secs struct {
+		MediaContainer struct {
+			Directory []struct {
+				Key   string `json:"key"`
+				Type  string `json:"type"`
+				Title string `json:"title"`
+			} `json:"Directory"`
+		} `json:"MediaContainer"`
+	}
+	if err := plexGetJSON("/library/sections", &secs); err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	for _, d := range secs.MediaContainer.Directory {
+		out[d.Title] = d.Key
+	}
+	return out, nil
+}
+
+func takeCleanupSnapshot(conf *cleanupConfig, now time.Time) (*cleanupSnapshot, error) {
+	if cfg.PlexURL == "" || cfg.PlexToken == "" {
+		return nil, fmt.Errorf("PLEX_URL / PLEX_TOKEN not set")
+	}
+	names, _, err := plexUserNames()
+	if err != nil {
+		return nil, err
+	}
+	sections, err := plexSections()
+	if err != nil {
+		return nil, err
+	}
+	var requests map[string][]seerrRequest
+	if cfg.SeerrURL != "" {
+		if requests, err = seerrRequests(); err != nil {
+			return nil, err
+		}
+	}
+	snap := &cleanupSnapshot{Taken: now, Movies: map[string][]*cleanupItem{}, Seasons: map[string][]*cleanupItem{}}
+
+	var series []sonarrSeries
+	needSonarr := false
+	for _, col := range conf.Collections {
+		if col.seasons() {
+			needSonarr = true
+		}
+	}
+	if needSonarr {
+		if cfg.SonarrURL == "" {
+			return nil, fmt.Errorf("SEASONS collections need SONARR_URL")
+		}
+		if series, err = sonarrAllSeries(); err != nil {
+			return nil, err
+		}
+	}
+
+	for _, col := range conf.Collections {
+		secKey, ok := sections[col.Library]
+		if !ok {
+			return nil, fmt.Errorf("Plex has no library called %q", col.Library)
+		}
+		if col.seasons() {
+			if _, done := snap.Seasons[col.Library]; done {
+				continue
+			}
+			items, err := snapshotSeasons(secKey, names, requests, series, cfg.SeerrURL != "")
+			if err != nil {
+				return nil, err
+			}
+			snap.Seasons[col.Library] = items
+		} else {
+			if _, done := snap.Movies[col.Library]; done {
+				continue
+			}
+			items, err := snapshotMovies(secKey, names, requests, cfg.SeerrURL != "")
+			if err != nil {
+				return nil, err
+			}
+			snap.Movies[col.Library] = items
+		}
+	}
+	return snap, nil
+}
+
+func libraryHistory(secKey string) ([]plexHistoryRow, error) {
+	return plexPaged[plexHistoryRow]("/status/sessions/history/all?sort=viewedAt:desc&librarySectionID=" + secKey)
+}
+
+// viewerNames turns a set of account ids into names, in a stable order.
+func viewerNames(ids map[int64]bool, names map[int64]string) []string {
+	set := map[string]bool{}
+	for id := range ids {
+		if n, ok := names[id]; ok {
+			set[n] = true
+		}
+	}
+	return sortedNames(set)
+}
+
+func unixTime(s int64) time.Time {
+	if s <= 0 {
+		return time.Time{}
+	}
+	return time.Unix(s, 0)
+}
+
+func snapshotMovies(secKey string, names map[int64]string, requests map[string][]seerrRequest, seerr bool) ([]*cleanupItem, error) {
+	movies, err := plexPaged[plexLibItem]("/library/sections/" + secKey + "/all?type=1&includeGuids=1")
+	if err != nil {
+		return nil, err
+	}
+	hist, err := libraryHistory(secKey)
+	if err != nil {
+		return nil, err
+	}
+	byKey := map[string][]plexHistoryRow{}
+	for _, h := range hist {
+		if h.RatingKey != "" {
+			byKey[h.RatingKey] = append(byKey[h.RatingKey], h)
+		}
+	}
+	var out []*cleanupItem
+	for _, m := range movies {
+		it := &cleanupItem{Key: m.RatingKey, Kind: "movie", Title: m.Title, Year: m.Year, Size: m.size(),
+			TMDB: guidID(m.Guid, "tmdb"), TVDB: guidID(m.Guid, "tvdb"), PosterKey: m.RatingKey}
+		f := &it.Facts
+		f.AddDate = unixTime(m.AddedAt)
+		rows := byKey[m.RatingKey]
+		viewers := map[int64]bool{}
+		last := m.LastViewedAt
+		for _, h := range rows {
+			viewers[h.AccountID] = true
+			last = max(last, h.ViewedAt)
+		}
+		f.SeenBy = viewerNames(viewers, names)
+		f.LastViewedAt = unixTime(last)
+		f.ViewCount = max(len(rows), m.ViewCount)
+		fillSeerr(f, requests, "movie", it.TMDB, -1, seerr)
+		out = append(out, it)
+	}
+	return out, nil
+}
+
+// fillSeerr sets the request facts. season < 0 means "any" (movies).
+func fillSeerr(f *itemFacts, requests map[string][]seerrRequest, typ string, tmdb, season int, seerr bool) {
+	if !seerr || tmdb == 0 {
+		f.SeerrUnknown = true
+		return
+	}
+	set := map[string]bool{}
+	var users []string
+	for _, r := range requests[fmt.Sprintf("%s:%d", typ, tmdb)] {
+		if season >= 0 && !r.hasSeason(season) {
+			continue
+		}
+		if f.RequestDate.IsZero() {
+			f.RequestDate = r.created
+		}
+		if u := r.user(); u != "" && !set[u] {
+			set[u] = true
+			users = append(users, u)
+		}
+	}
+	f.Requesters = users
+}
+
+func snapshotSeasons(secKey string, names map[int64]string, requests map[string][]seerrRequest, series []sonarrSeries, seerr bool) ([]*cleanupItem, error) {
+	shows, err := plexPaged[plexLibItem]("/library/sections/" + secKey + "/all?type=2&includeGuids=1")
+	if err != nil {
+		return nil, err
+	}
+	seasons, err := plexPaged[plexLibItem]("/library/sections/" + secKey + "/all?type=3")
+	if err != nil {
+		return nil, err
+	}
+	episodes, err := plexPaged[plexLibItem]("/library/sections/" + secKey + "/all?type=4")
+	if err != nil {
+		return nil, err
+	}
+	hist, err := libraryHistory(secKey)
+	if err != nil {
+		return nil, err
+	}
+
+	showByKey := map[string]plexLibItem{}
+	for _, s := range shows {
+		showByKey[s.RatingKey] = s
+	}
+	epsBySeason := map[string][]plexLibItem{}
+	for _, e := range episodes {
+		epsBySeason[e.ParentRatingKey] = append(epsBySeason[e.ParentRatingKey], e)
+	}
+	histByEp := map[string][]plexHistoryRow{}
+	histBySeason := map[string][]plexHistoryRow{}
+	for _, h := range hist {
+		if h.RatingKey != "" {
+			histByEp[h.RatingKey] = append(histByEp[h.RatingKey], h)
+		}
+		if k, ok := strings.CutPrefix(h.ParentKey, "/library/metadata/"); ok {
+			histBySeason[k] = append(histBySeason[k], h)
+		}
+	}
+	sonarrByTvdb := map[int]*sonarrSeries{}
+	sonarrByTmdb := map[int]*sonarrSeries{}
+	for i := range series {
+		if series[i].TvdbID != 0 {
+			sonarrByTvdb[series[i].TvdbID] = &series[i]
+		}
+		if series[i].TmdbID != 0 {
+			sonarrByTmdb[series[i].TmdbID] = &series[i]
+		}
+	}
+	allIDs := map[int64]bool{}
+	for id := range names {
+		allIDs[id] = true
+	}
+
+	var out []*cleanupItem
+	for _, s := range seasons {
+		show := showByKey[s.ParentRatingKey]
+		it := &cleanupItem{Key: s.RatingKey, Kind: "season", Title: show.Title, Year: show.Year, Season: s.Index,
+			ShowKey: s.ParentRatingKey, TMDB: guidID(show.Guid, "tmdb"), TVDB: guidID(show.Guid, "tvdb"), PosterKey: s.RatingKey}
+		if it.Title == "" {
+			it.Title = s.ParentTitle
+		}
+		f := &it.Facts
+		f.AddDate = unixTime(s.AddedAt)
+
+		// The season's own history (Plex rolls episode views up to it).
+		viewers := map[int64]bool{}
+		last := s.LastViewedAt
+		for _, h := range histBySeason[s.RatingKey] {
+			viewers[h.AccountID] = true
+			last = max(last, h.ViewedAt)
+		}
+		f.SeenBy = viewerNames(viewers, names)
+		f.LastViewedAt = unixTime(last)
+		f.ViewCount = max(len(histBySeason[s.RatingKey]), s.ViewCount)
+
+		eps := epsBySeason[s.RatingKey]
+		sort.Slice(eps, func(i, j int) bool { return eps[i].Index < eps[j].Index })
+		f.Episodes = len(eps)
+		if len(eps) > 0 {
+			f.LastEpisodeAddedAt = unixTime(eps[len(eps)-1].AddedAt)
+		}
+		every, everySince := map[int64]bool{}, map[int64]bool{}
+		for id := range allIDs {
+			every[id], everySince[id] = true, true
+		}
+		for _, e := range eps {
+			it.Size += e.size()
+			rows := histByEp[e.RatingKey]
+			if len(rows) > 0 {
+				f.ViewedEpisodes++
+			}
+			seen, seenSince := map[int64]bool{}, map[int64]bool{}
+			for _, h := range rows {
+				seen[h.AccountID] = true
+				if h.ViewedAt > s.AddedAt {
+					seenSince[h.AccountID] = true
+				}
+			}
+			for id := range every {
+				if !seen[id] {
+					delete(every, id)
+				}
+			}
+			for id := range everySince {
+				if !seenSince[id] {
+					delete(everySince, id)
+				}
+			}
+		}
+		if len(eps) > 0 {
+			f.AllEpisodesSeenBy = viewerNames(every, names)
+			f.AllEpisodesSeenBySinceAdded = viewerNames(everySince, names)
+		}
+
+		fillSeerr(f, requests, "tv", it.TMDB, s.Index, seerr)
+
+		ser := sonarrByTvdb[it.TVDB]
+		if ser == nil && it.TMDB != 0 {
+			ser = sonarrByTmdb[it.TMDB]
+		}
+		if ser != nil {
+			f.SonarrSeries = true
+			f.SonarrStatus = ser.Status
+			for _, ss := range ser.Seasons {
+				if ss.SeasonNumber == s.Index {
+					f.SonarrSeasonListed = true
+					f.Unaired = ss.Statistics != nil && ss.Statistics.NextAiring != ""
+				}
+			}
+		}
+		out = append(out, it)
+	}
+	return out, nil
+}
+
+// ── Maintainerr (shadow-mode comparison) ──────────────────────────────────────
+
+type maintainerrCollection struct {
+	Title string
+	Keys  map[string]time.Time // Plex ratingKey → added
+}
+
+func maintainerrCollections() (map[string]*maintainerrCollection, error) {
+	get := func(path string, out interface{}) error {
+		resp, err := http.Get(cfg.MaintainerrURL + "/api" + path)
+		if err != nil {
+			return err
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			io.Copy(io.Discard, resp.Body)
+			return fmt.Errorf("Maintainerr %s: status %d", path, resp.StatusCode)
+		}
+		return json.NewDecoder(resp.Body).Decode(out)
+	}
+	var cols []struct {
+		ID    int    `json:"id"`
+		Title string `json:"title"`
+	}
+	if err := get("/collections", &cols); err != nil {
+		return nil, err
+	}
+	out := map[string]*maintainerrCollection{}
+	for _, c := range cols {
+		var page struct {
+			Items []struct {
+				MediaServerID string `json:"mediaServerId"`
+				AddDate       string `json:"addDate"`
+			} `json:"items"`
+		}
+		if err := get(fmt.Sprintf("/collections/media/%d/content/1?size=10000", c.ID), &page); err != nil {
+			return nil, err
+		}
+		mc := &maintainerrCollection{Title: c.Title, Keys: map[string]time.Time{}}
+		for _, it := range page.Items {
+			t, _ := time.Parse(time.RFC3339, it.AddDate)
+			mc.Keys[it.MediaServerID] = t
+		}
+		out[c.Title] = mc
+	}
+	return out, nil
+}
+
+// escape for query strings in templates
+func qs(s string) string { return url.QueryEscape(s) }

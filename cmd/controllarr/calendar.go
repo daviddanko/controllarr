@@ -990,7 +990,7 @@ a.item:hover .cap-t { color: #fff; }
 <div class="topbar"><div class="bar">
 <div class="titles">
 <h1><a href="/calendar">Calendar</a>{{if .MonthLabel}}<span class="mlabel">{{.MonthLabel}}</span>{{end}}</h1>
-<div class="subs"><a class="sub" href="/history">History</a><a class="sub" href="/logs">Logs</a></div>
+<div class="subs"><a class="sub" href="/history">History</a><a class="sub" href="/logs">Logs</a><a class="sub" href="/cleanup">Cleanup</a></div>
 <a class="swap" href="/history" aria-hidden="true" tabindex="-1"></a>
 </div>
 <span class="nav">

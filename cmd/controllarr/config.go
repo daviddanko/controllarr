@@ -46,6 +46,13 @@ type Config struct {
 	RadarrAPIKey    string
 	RadarrPublicURL string // browser-facing URL for calendar click-through (defaults to RadarrURL)
 
+	// Cleanup (Maintainerr-style collections)
+	SeerrURL        string
+	SeerrAPIKey     string
+	MaintainerrURL  string // shadow-mode comparison only
+	CleanupConfig   string // path to cleanup.yaml (default: next to the log)
+	CleanupInterval time.Duration
+
 	Debug bool
 }
 
@@ -195,6 +202,21 @@ func loadConfig() Config {
 	c.RadarrPublicURL = strings.TrimRight(os.Getenv("RADARR_PUBLIC_URL"), "/")
 	if c.RadarrPublicURL == "" {
 		c.RadarrPublicURL = c.RadarrURL
+	}
+
+	// Cleanup (optional: on when cleanup.yaml exists)
+	c.SeerrURL = strings.TrimRight(os.Getenv("SEERR_URL"), "/")
+	c.SeerrAPIKey = os.Getenv("SEERR_API_KEY")
+	if c.SeerrURL != "" && c.SeerrAPIKey == "" {
+		log.Fatal("SEERR_URL is set but SEERR_API_KEY is missing")
+	}
+	c.MaintainerrURL = strings.TrimRight(os.Getenv("MAINTAINERR_URL"), "/")
+	c.CleanupConfig = os.Getenv("CLEANUP_CONFIG")
+	hours := getEnvOrDefault("CLEANUP_INTERVAL_HOURS", "6")
+	if h, err := strconv.ParseFloat(hours, 64); err != nil || h <= 0 {
+		log.Fatalf("Invalid CLEANUP_INTERVAL_HOURS: %v", hours)
+	} else {
+		c.CleanupInterval = time.Duration(h * float64(time.Hour))
 	}
 
 	return c

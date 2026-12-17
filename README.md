@@ -44,13 +44,44 @@ A lightweight replacement for Tautulli's history. The same 30s `/status/sessions
 
 **`/history`** shows it: *Now playing* on top (with a Stop button per stream), then plays grouped by day. Finished plays (90%+) get a ✓ and plays dropped without being resumed within two weeks are dimmed. Clicking a title lists every play of it (the whole show, for an episode). Rows have posters (the show's, for episodes) served by `/history/poster`: taken from Plex, or — for titles no longer in Plex — from Sonarr/Radarr's lookup search (TVDB/TMDB artwork), then shrunk and saved once to `/logs/posters` (~6 KB each) so it never has to be fetched again. Keys and tokens stay server-side. A user's consecutive sessions of the same item are joined into one play until it passes 90% (or two weeks go by), like Tautulli's grouping; the progress bar shows each session as its own coloured segment, and hovering (or tapping) it lists the sessions with their times and ranges. Video transcodes get a tag with red text, audio-only transcodes and plain container remuxes (“direct stream”) a grey one like the resolution; each explains itself on hover or tap. Filters live in a sidebar (a collapsible panel on phones): search (title, show, library, player, IP), user with watch time, media type, progress (unfinished / finished), period and stream (direct play / direct stream / video transcode / audio transcode) — all kept in the URL. *Rows per page* at the bottom of the sidebar sets the default page length (50 / 100 / 250 / 500 / all; default 100, remembered in a cookie); `?n=` overrides it; `?format=json` returns the raw session records. Auto-refreshes every 60s. `PLEX_HISTORY=false` turns it off. No auth of its own — keep it behind your reverse proxy like `/calendar`.
 
+### Cleanup — Maintainerr-style collections (shadow mode)
+A lean replacement for [Maintainerr](https://github.com/Maintainerr/Maintainerr)'s rules and collections. It turns on when **`/logs/cleanup.yaml`** exists. Each collection names a Plex library, a media type (`MOVIES` or `SEASONS`), how many days an item stays in before it is due (`deleteAfterDays`), what happens then (`delete`, or for seasons `delete-show-if-empty`), and its `rules` — **pasted unchanged from a Maintainerr rule export**. They are evaluated the way Maintainerr does it: sections left to right, joined by their first condition's AND/OR; a missing value never matches; text ignores case.
+
+Every `CLEANUP_INTERVAL_HOURS` (default 6, first run a minute after start) controllarr reads Plex (items and the whole watch history), Seerr (every request) and Sonarr (series status and airing), then: matching items enter their collection with that date, items that stop matching leave (unless added by hand, or a value couldn't be read this run). If any source fails, the run stops and nothing changes. State is kept in `/logs/cleanup.json`.
+
+**`/cleanup`** shows a card per collection (items, size, delay), then every item with its days left and a **why** that lists each rule with the values it saw. **Keep** excludes an item from every collection for good (undo under *Kept*); **Add by hand** puts any library item in a collection. With `MAINTAINERR_URL` set, each collection is compared with Maintainerr's collection of the same name and every difference is listed.
+
+**Shadow mode:** nothing is deleted yet. Items that are due only say so, so it can run beside Maintainerr until both agree.
+
+Supported values: `Plex.seenBy`, `addDate`, `lastViewedAt`, `viewCount`, `sw_episodes`, `sw_viewedEpisodes`, `sw_lastEpisodeAddedAt`, `sw_allEpisodesSeenBy`, `sw_allEpisodesSeenBySinceAdded`; `Seerr.addUser`, `requestDate`, `isRequested`; `Sonarr.status`, `unaired_episodes`. Anything else is refused when the file loads.
+
+```yaml
+collections:
+  - name: Movies
+    description: Watched by everyone who asked for it, or here for 30 days
+    library: Movies
+    mediaType: MOVIES
+    deleteAfterDays: 30
+    action: delete
+    rules:
+      - "0":
+          - firstValue: Plex.seenBy
+            action: CONTAINS_ALL
+            lastValue: Seerr.addUser
+      - "1":
+          - operator: OR
+            firstValue: Plex.addDate
+            action: BEFORE
+            customValue: {type: custom_days, value: "30"}
+```
+
 ### qBittorrent — periodic maintenance
 On a configurable interval, applies share limits and removes finished torrents that have exceeded a ratio or seed-time threshold (or whose tracker is unregistered). Torrents you tag `long` in qBittorrent seed for 90 days, and torrents you tag `short` for 60 hours, both with unlimited ratio (tags and limits configurable, `-1` meaning no limit).
 
 `POST /qbit/tag` runs that maintenance right away: tags/limits, then removes torrents that hit their ratio/seed-time limit (or are unregistered).
 
 ### Pages
-`/calendar`, `/history` and `/logs` link to each other from the header; on phones they share a bottom tab bar.
+`/calendar`, `/history`, `/cleanup` and `/logs` link to each other from the header; on phones they share a bottom tab bar.
 
 ### Logging
 Writes to `/logs/controllarr.log` (plain text, ANSI stripped). Lines older than 30 days are trimmed nightly.
@@ -183,6 +214,17 @@ Upgrades are filtered server-side — only `isUpgrade: true` events send an ntfy
 | `RADARR_URL` | — | e.g. `http://192.168.1.10:7878`. Enables the Radarr half of `/calendar` |
 | `RADARR_API_KEY` | — | Settings → General. Required when `RADARR_URL` is set |
 | `RADARR_PUBLIC_URL` | `RADARR_URL` | Browser-facing URL for calendar title click-through, when it differs from the internal `RADARR_URL` |
+
+### Cleanup (optional — on when `/logs/cleanup.yaml` exists)
+| Variable | Default | Description |
+|---|---|---|
+| `SEERR_URL` | — | e.g. `http://seerr:5055`. Needed for `Seerr.*` rule values |
+| `SEERR_API_KEY` | — | Seerr → Settings → General. Required when `SEERR_URL` is set |
+| `MAINTAINERR_URL` | — | Optional: compare each collection with Maintainerr's of the same name |
+| `CLEANUP_INTERVAL_HOURS` | `6` | How often the rules run |
+| `CLEANUP_CONFIG` | `/logs/cleanup.yaml` | Where the rules live |
+
+Uses `PLEX_URL`/`PLEX_TOKEN` (the token's owner must be the server owner, so the watch history covers every user) and `SONARR_URL`/`SONARR_API_KEY` for `SEASONS` collections.
 
 ### Other
 | Variable | Description |

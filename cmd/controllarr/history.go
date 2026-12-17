@@ -1402,7 +1402,7 @@ a.media:hover { color: var(--accent); }
 <div class="topbar"><div class="bar">
 <div class="titles">
 <h1><a href="/history">History</a></h1>
-<div class="subs"><a class="sub" href="/logs">Logs</a><a class="sub" href="/calendar">Calendar</a></div>
+<div class="subs"><a class="sub" href="/logs">Logs</a><a class="sub" href="/calendar">Calendar</a><a class="sub" href="/cleanup">Cleanup</a></div>
 <a class="swap" href="/logs" aria-hidden="true" tabindex="-1"></a>
 </div>
 {{if not .Disabled}}<div class="stat"><div><b>{{.Total}}</b><span>plays</span></div><div><b>{{.Played}}</b><span>watched</span></div></div>{{end}}

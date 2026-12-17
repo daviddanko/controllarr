@@ -253,7 +253,7 @@ button:hover { color: var(--arr); border-color: var(--arr); }
 <div class="topbar"><div class="bar">
 <div class="titles">
 <h1><a href="/logs">Logs</a></h1>
-<div class="subs"><a class="sub" href="/calendar">Calendar</a><a class="sub" href="/history">History</a></div>
+<div class="subs"><a class="sub" href="/calendar">Calendar</a><a class="sub" href="/history">History</a><a class="sub" href="/cleanup">Cleanup</a></div>
 <a class="swap" href="/calendar" aria-hidden="true" tabindex="-1"></a>
 </div>
 <form method="get" action="/logs">

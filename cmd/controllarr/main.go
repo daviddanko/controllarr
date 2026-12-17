@@ -39,6 +39,7 @@ func main() {
 
 	cfg = loadConfig()
 	setupHistory()
+	setupCleanup()
 
 	// Startup checks run in the background with a few silent retries (see
 	// startupProbe) so a host reboot, where neighbours come up after us, does
@@ -135,6 +136,8 @@ func main() {
 	http.HandleFunc("/history", handleHistory)
 	http.HandleFunc("/history/poster", handleHistoryPoster)
 	http.HandleFunc("/history/rows", handleHistoryRows)
+	http.HandleFunc("/cleanup", handleCleanup)
+	http.HandleFunc("/cleanup/", handleCleanupAction)
 	http.HandleFunc("/", handleCalendar)
 
 	logInfo("Listening on port %s", triggerPort)
