@@ -1214,13 +1214,13 @@ h2.now { color: var(--accent); margin: 0 0 .55rem; }
 h2.now span { color: var(--text-faint); }
 .nowgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
 .nrow {
-  display: grid; grid-template-columns: 3.7rem minmax(0, 1fr) auto; grid-template-rows: auto auto 1fr auto;
-  gap: .2rem .9rem; padding: .7rem .85rem .7rem .7rem; border-radius: 12px;
+  display: grid; grid-template-columns: 4.9rem minmax(0, 1fr) auto; grid-template-rows: auto auto 1fr auto;
+  gap: .3rem 1rem; padding: .85rem 1rem .85rem .85rem; border-radius: 12px;
   background: rgba(255, 209, 102, .045); border: 1px solid rgba(255, 209, 102, .22);
 }
 /* Fixed slots, so nothing moves when a stream pauses: poster down the left,
    title + Stop, details + state (right, just above the bar), then the bar. */
-.nrow .poster { grid-column: 1; grid-row: 1 / -1; width: 3.7rem; height: 5.55rem; align-self: center; border-radius: 6px; object-fit: cover; }
+.nrow .poster { grid-column: 1; grid-row: 1 / -1; width: 4.9rem; height: 7.35rem; align-self: center; border-radius: 6px; object-fit: cover; }
 .nrow .l1 { grid-column: 2; grid-row: 1; align-self: center; }
 .nrow .stop.nstop { grid-column: 3; grid-row: 1; justify-self: end; }
 .nrow .l2 { grid-column: 2 / -1; grid-row: 2; align-self: start; margin: 0; }
@@ -1347,6 +1347,8 @@ a.media:hover { color: var(--accent); }
 
 @media (max-width: 900px) {
   .nowgrid { grid-template-columns: minmax(0, 1fr); }
+  .nrow { grid-template-columns: 4.3rem minmax(0, 1fr) auto; column-gap: .85rem; }
+  .nrow .poster { width: 4.3rem; height: 6.45rem; }
   html { font-size: 17px; }
   body { font-size: 16px; }
   .sub + .sub { display: none; }
