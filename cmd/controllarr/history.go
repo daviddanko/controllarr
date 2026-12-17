@@ -1411,7 +1411,7 @@ a.media:hover { color: var(--accent); }
 <div class="nprog">
 <div class="track">{{range $i, $s := .Segments}}<span class="seg{{if .Rest}} rest{{else}} n{{.N}}{{end}}" data-i="{{$i}}" data-l="{{.Left}}" data-w="{{.Width}}" tabindex="0" style="left: {{.Left}}%; width: {{.Width}}%"></span>{{end}}</div>
 <div class="pop">{{range $i, $s := .Segments}}<div class="pr{{if .Rest}} rest{{else}} n{{.N}}{{end}}" data-i="{{$i}}"><i></i><span class="w">{{.When}}</span><span class="r">{{.Range}}</span><span class="sub">{{.Watched}}{{if and .Watched .Paused}} · {{end}}{{.Paused}}</span></div>{{end}}</div>
-<div class="dur">{{if .Pos}}<b>{{.Pos}}</b> / {{.Length}}{{else}}<b>{{.Progress}}</b>{{end}}{{if gt (len .Sessions) 1}} · {{len .Sessions}} sessions{{end}}</div>
+<div class="dur">{{if .Pos}}<b>{{.Pos}}</b> / {{.Length}}{{else}}<b>{{.Progress}}</b>{{end}}</div>
 </div>
 </div>{{end}}
 <div class="layout">
