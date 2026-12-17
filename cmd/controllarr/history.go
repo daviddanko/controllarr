@@ -1229,8 +1229,8 @@ h2.now span { color: var(--text-faint); }
 .nrow .pslot .tag, .nrow .pslot .pill { margin-left: 0; vertical-align: 0; }
 .nrow .l2 .pst { margin-left: auto; }
 .nrow .nprog { grid-column: 2 / -1; grid-row: 4; margin-top: .3rem; }
-.nprog { display: flex; align-items: center; gap: .65rem; margin-top: .45rem; position: relative; outline: none; }
-.nprog .track { --notch: #1e1e1f; flex: 1; margin: 0; height: 8px; border-radius: 4px; }
+.nprog { margin-top: .45rem; position: relative; outline: none; }
+.nprog .track { --notch: #1e1e1f; margin: 0; height: 8px; border-radius: 4px; }
 /* Stop: a quiet icon that turns red when pointed at; a click asks first.
    It grows when its text becomes "Stopping…" or "Failed". */
 .stop.nstop {
@@ -1240,8 +1240,9 @@ h2.now span { color: var(--text-faint); }
 }
 .nstop svg { width: 1rem; height: 1rem; }
 .stop.nstop:hover, .stop.nstop:focus-visible { background: rgba(255, 107, 107, .18); color: #ff8a8a; }
-.nprog .dur { font-size: .74rem; color: var(--text-faint); text-align: left; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.nprog .dur b { color: var(--text-dim); font-weight: 550; }
+/* under the bar like a player: where it is on the left, the runtime on the right */
+.nprog .dur { display: flex; justify-content: space-between; margin-top: .35rem; font-size: .74rem; line-height: 1.3; color: var(--text-faint); text-align: left; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.nprog .dur b { color: var(--text); font-weight: 550; }
 /* paused / buffering: at the right end of the user and device line, so
    nothing shifts when it appears */
 .pst { display: inline-flex; align-items: center; gap: .2rem; font-size: .74rem; color: var(--plex); font-weight: 650; text-transform: capitalize; white-space: nowrap; }
@@ -1416,7 +1417,7 @@ a.media:hover { color: var(--accent); }
 <div class="nprog">
 <div class="track">{{range $i, $s := .Segments}}<span class="seg{{if .Rest}} rest{{else}} n{{.N}}{{end}}" data-i="{{$i}}" data-l="{{.Left}}" data-w="{{.Width}}" tabindex="0" style="left: {{.Left}}%; width: {{.Width}}%"></span>{{end}}</div>
 <div class="pop">{{range $i, $s := .Segments}}<div class="pr{{if .Rest}} rest{{else}} n{{.N}}{{end}}" data-i="{{$i}}"><i></i><span class="w">{{.When}}</span><span class="r">{{.Range}}</span><span class="sub">{{.Watched}}{{if and .Watched .Paused}} · {{end}}{{.Paused}}</span></div>{{end}}</div>
-<div class="dur">{{if .Pos}}<b>{{.Pos}}</b> / {{.Length}}{{else}}<b>{{.Progress}}</b>{{end}}</div>
+<div class="dur">{{if .Pos}}<b>{{.Pos}}</b><span>{{.Length}}</span>{{else}}<b>{{.Progress}}</b>{{end}}</div>
 </div>
 </div>{{end}}
 <div class="layout">
