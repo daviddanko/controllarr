@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -36,6 +37,7 @@ type cuRow struct {
 	Checks             []cuCheck
 	Facts              []string
 	Note               string
+	Episodes           int
 }
 
 type cuGroup struct {
@@ -64,6 +66,7 @@ type cuCard struct {
 
 type cuPage struct {
 	Overview                  bool
+	Grid                      bool // a collection: posters instead of rows
 	Cards                     []cuCard
 	KeptCount                 int
 	Off                       bool
@@ -273,6 +276,9 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 			row.Due = !now.Before(due)
 			if it != nil {
 				row.Size = humanSize(it.Size)
+				if it.Kind == "season" {
+					row.Episodes = it.Facts.Episodes
+				}
 				total += it.Size
 				colSize[col.ID] += it.Size
 				row.Facts = it.factLines()
@@ -460,6 +466,7 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 		}
 		pg.Empty = "Every collection holds exactly what Maintainerr's does."
 	default:
+		pg.Grid = true
 		var rows []cuRow
 		for _, row := range all {
 			if pg.Sel == "all" || row.ColID == pg.Sel {
@@ -702,6 +709,36 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 }
 .phone-only { display: none; }
 
+/* ── a collection: big posters, season art for seasons ── */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); gap: 1.4rem 1.1rem; }
+.tile { min-width: 0; }
+.art { position: relative; aspect-ratio: 2 / 3; border-radius: 10px; overflow: hidden; background: var(--surface-2); border: 1px solid var(--line-soft); }
+.art img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.badge {
+  position: absolute; top: .5rem; padding: .22rem .55rem; border-radius: 99px; font-size: .72rem; font-weight: 700; line-height: 1.2;
+  letter-spacing: .03em; white-space: nowrap; box-shadow: 0 4px 12px rgba(0, 0, 0, .35);
+}
+.badge.sn { left: .5rem; background: rgba(20, 22, 28, .78); color: var(--text); text-transform: uppercase; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.badge.left { right: .5rem; background: var(--accent); color: #241109; font-variant-numeric: tabular-nums; }
+.badge.left.due { background: var(--err); color: #2a0b0b; }
+.shade {
+  position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: flex-end; justify-content: space-between; gap: .5rem;
+  padding: 2.2rem .5rem .5rem; background: linear-gradient(to bottom, rgba(10, 11, 15, 0), rgba(10, 11, 15, .85));
+  opacity: 0; transition: opacity .15s;
+}
+.tile:hover .shade, .tile:focus-within .shade { opacity: 1; }
+.shade form { margin: 0; }
+.shade .ibtn { background: rgba(20, 22, 28, .8); color: var(--text); }
+.shade .ibtn:hover { background: var(--accent); color: #241109; }
+.eps { font-size: .72rem; color: var(--text); font-weight: 600; padding-bottom: .2rem; }
+.tt { margin-top: .55rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ts { font-size: .76rem; color: var(--text-faint); margin-top: .05rem; font-variant-numeric: tabular-nums; }
+.tile .why { margin-top: .25rem; }
+.tile .reason { font-size: .76rem; }
+.tile .pop { left: -.4rem; right: auto; }
+.grid .tile:nth-child(4n) .pop { left: auto; right: -.4rem; }
+@media (hover: none) { .shade { opacity: 1; background: linear-gradient(to bottom, rgba(10, 11, 15, 0), rgba(10, 11, 15, .7)); } }
+
 /* ── overview: one big card per collection ── */
 .ov { max-width: 1200px; margin: 0 auto; }
 .cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.1rem; }
@@ -743,6 +780,12 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 .back:hover { color: var(--accent); }
 .back svg { width: .9rem; height: .9rem; }
 
+@media (max-width: 900px) {
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.2rem .9rem; }
+  .tile .pop { width: min(20rem, calc(100vw - 2.5rem)); }
+  .grid .tile:nth-child(2n) .pop { left: auto; right: -.4rem; }
+  .grid .tile:nth-child(2n+1) .pop { left: -.4rem; right: auto; }
+}
 @media (max-width: 1000px) {
   .cols { grid-template-columns: minmax(0, 1fr); }
   .fan { height: 9.5rem; }
@@ -869,6 +912,35 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 {{if .Err}}<div class="alert">Last run failed: {{.Err}}{{if .Groups}} — showing the run before it.{{end}}</div>{{end}}
 {{if .MaintErr}}<div class="alert">Couldn't read Maintainerr for the comparison: {{.MaintErr}}</div>{{end}}
 {{$p := .}}
+{{if .Grid}}{{range .Groups}}
+<h2 class="{{if .Due}}due{{end}}">{{.Head}}<span>{{.Right}}</span></h2>
+<div class="grid">
+{{range .Rows}}<div class="tile">
+  <div class="art">
+    <img src="/cleanup/poster?key={{.Key}}" alt="" loading="lazy">
+    {{if .Season}}<span class="badge sn">{{.Season}}</span>{{end}}
+    <span class="badge left {{if .Due}}due{{end}}">{{if .Due}}Due{{else}}{{.DaysLeft}}d{{end}}</span>
+    <div class="shade">
+      {{if .Episodes}}<span class="eps">{{.Episodes}} {{if eq .Episodes 1}}episode{{else}}episodes{{end}}</span>{{else}}<span></span>{{end}}
+      {{if .Manual}}<form method="post" action="/cleanup/drop"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="c" value="{{.ColID}}"><input type="hidden" name="back" value="{{$p.Back}}"><button class="ibtn" title="Take it out again" aria-label="Take out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></form>
+      {{else}}<form method="post" action="/cleanup/keep"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="back" value="{{$p.Back}}"><button class="ibtn" title="Keep: never clean this up" aria-label="Keep"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 5 6.2v5.3c0 4.3 2.9 7.6 7 9 4.1-1.4 7-4.7 7-9V6.2z"/><path d="m9 12 2.2 2.2L15.5 10"/></svg></button></form>{{end}}
+    </div>
+  </div>
+  <div class="tt" title="{{.Title}}">{{.Title}}</div>
+  <div class="ts">{{if .Size}}{{.Size}} · {{end}}{{if .Manual}}added by hand{{else}}in since {{.Since}}{{end}}</div>
+  {{if .Checks}}<div class="why" tabindex="0">
+    <span class="reason {{if not .Match}}no{{end}}">{{.Reason}}</span>
+    <div class="pop">
+      {{if .Facts}}<ul class="facts">{{range .Facts}}<li>{{.}}</li>{{end}}</ul>{{end}}
+      <ul class="checks">{{range .Checks}}<li class="{{if .OK}}y{{else if .Unknown}}u{{end}}"><span>{{if .Op}}<em class="{{.Op}}">{{.Op}}</em>{{end}}{{.Label}}</span></li>{{end}}
+      <li class="verdict">{{if .Match}}Qualifies for {{.ColName}}{{else}}Doesn't qualify for {{.ColName}} right now{{end}}</li></ul>
+    </div>
+  </div>{{end}}
+</div>{{end}}
+</div>
+{{else}}
+<div class="empty">{{.Empty}}</div>
+{{end}}{{else}}
 {{range .Groups}}
 <h2 class="{{if .Due}}due{{end}}">{{.Head}}<span>{{.Right}}</span></h2>
 <div class="list">
@@ -899,7 +971,7 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 </div>
 {{else}}
 <div class="empty">{{.Empty}}</div>
-{{end}}
+{{end}}{{end}}
 </main>
 </div>
 {{end}}
@@ -909,3 +981,72 @@ if (matchMedia("(max-width: 900px)").matches) document.querySelectorAll("details
 </script>
 ` + tabbarHTML("/cleanup") + `</body>
 </html>`))
+
+// ── Big posters ───────────────────────────────────────────────────────────────
+// The collection grid wants more than the 96 px history thumbnails: Plex
+// scales the item's own art (the season's, for a season) to 300×450. Kept in
+// memory for six hours, so new artwork shows up the same day.
+
+type bigPoster struct {
+	img []byte
+	at  time.Time
+}
+
+var (
+	bigPosterMu sync.Mutex
+	bigPosters  = map[string]bigPoster{}
+)
+
+func handleCleanupPoster(w http.ResponseWriter, r *http.Request) {
+	key := r.URL.Query().Get("key")
+	if key == "" || !isAllDigits(key) {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	bigPosterMu.Lock()
+	p, ok := bigPosters[key]
+	bigPosterMu.Unlock()
+	if !ok || time.Since(p.at) > 6*time.Hour {
+		img, err := fetchBigPoster(key)
+		if err != nil {
+			http.Redirect(w, r, "/history/poster?key="+key, http.StatusFound)
+			return
+		}
+		p = bigPoster{img, time.Now()}
+		bigPosterMu.Lock()
+		bigPosters[key] = p
+		bigPosterMu.Unlock()
+	}
+	w.Header().Set("Content-Type", http.DetectContentType(p.img))
+	w.Header().Set("Cache-Control", "public, max-age=21600")
+	w.Write(p.img)
+}
+
+func fetchBigPoster(key string) ([]byte, error) {
+	var meta struct {
+		MediaContainer struct {
+			Metadata []struct {
+				Thumb       string `json:"thumb"`
+				ParentThumb string `json:"parentThumb"`
+			} `json:"Metadata"`
+		} `json:"MediaContainer"`
+	}
+	if err := plexGetJSON("/library/metadata/"+key, &meta); err != nil {
+		return nil, err
+	}
+	if len(meta.MediaContainer.Metadata) == 0 {
+		return nil, fmt.Errorf("not in Plex")
+	}
+	m := meta.MediaContainer.Metadata[0]
+	thumb := m.Thumb
+	if thumb == "" {
+		thumb = m.ParentThumb // a season without its own art: the show's
+	}
+	if thumb == "" {
+		return nil, fmt.Errorf("no artwork")
+	}
+	req, _ := http.NewRequest("GET", fmt.Sprintf("%s/photo/:/transcode?width=300&height=450&minSize=1&upscale=1&url=%s",
+		cfg.PlexURL, url.QueryEscape(thumb)), nil)
+	req.Header.Set("X-Plex-Token", cfg.PlexToken)
+	return fetchBytes(req)
+}
