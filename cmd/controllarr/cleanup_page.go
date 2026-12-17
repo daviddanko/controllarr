@@ -55,7 +55,17 @@ type cuSel struct {
 	Rules                   []cuCheck
 }
 
+type cuCard struct {
+	ID, Name, Kind, Blurb, Foot string
+	Count                       int
+	Size, NextOut               string
+	Posters                     []string
+}
+
 type cuPage struct {
+	Overview                  bool
+	Cards                     []cuCard
+	KeptCount                 int
 	Off                       bool
 	Ran                       bool
 	Sel                       string
@@ -92,7 +102,8 @@ func cuDay(t time.Time) string {
 		return "—"
 	}
 	t = t.Local()
-	if t.Year() != time.Now().Year() {
+	// the year only when the date is far enough off to be ambiguous
+	if d := time.Since(t); d > 300*24*time.Hour || d < -300*24*time.Hour {
 		return t.Format("2 Jan 2006")
 	}
 	return t.Format("2 Jan")
@@ -250,6 +261,8 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 	var total int64
 	var nextOut time.Time
 	counts := map[string]int{}
+	colSize := map[string]int64{}
+	colNext := map[string]time.Time{}
 	for _, col := range cleanupCols {
 		for k, e := range cleanupState.Collections[col.ID] {
 			it := byKey[k]
@@ -261,6 +274,7 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 			if it != nil {
 				row.Size = humanSize(it.Size)
 				total += it.Size
+				colSize[col.ID] += it.Size
 				row.Facts = it.factLines()
 			}
 			ev, ok := eval(col.ID, k)
@@ -272,6 +286,9 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 			counts[col.ID]++
 			if !row.Due && (nextOut.IsZero() || due.Before(nextOut)) {
 				nextOut = due
+			}
+			if cn := colNext[col.ID]; cn.IsZero() || due.Before(cn) {
+				colNext[col.ID] = due
 			}
 			all = append(all, row)
 		}
@@ -340,7 +357,6 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 	pg.Differences = len(diff)
 
 	// sidebar
-	pg.Opts = append(pg.Opts, cuOpt{ID: "all", Label: "Everything", Count: len(all)})
 	for _, col := range cleanupCols {
 		pg.Opts = append(pg.Opts, cuOpt{ID: col.ID, Label: col.Name, Count: counts[col.ID]})
 	}
@@ -377,6 +393,49 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 			}
 			sort.Slice(pg.Candidates, func(i, j int) bool { return pg.Candidates[i].Label < pg.Candidates[j].Label })
 		}
+	}
+
+	pg.KeptCount = len(cleanupState.Excluded)
+	if pg.Sel == "all" {
+		pg.Overview = true
+		sort.Slice(all, func(i, j int) bool {
+			if all[i].DaysLeft != all[j].DaysLeft {
+				return all[i].DaysLeft < all[j].DaysLeft
+			}
+			return all[i].Title+all[i].Season < all[j].Title+all[j].Season
+		})
+		for _, col := range cleanupCols {
+			c := cuCard{ID: col.ID, Name: col.Name, Count: counts[col.ID], Size: humanSize(colSize[col.ID]), NextOut: "—"}
+			if counts[col.ID] == 0 {
+				c.Size = "0 GB"
+			}
+			if t := colNext[col.ID]; !t.IsZero() {
+				c.NextOut = cuDay(t)
+			}
+			r := cfg.CleanupRules
+			switch col.ID {
+			case "movies":
+				c.Kind = "Movies"
+				c.Blurb = fmt.Sprintf("Watched by whoever asked for it, or on the server for %d days.", r.MovieAgeDays)
+				c.Foot = fmt.Sprintf("Waits %d days, then deleted from Radarr", col.DeleteAfterDays)
+			case "ended":
+				c.Kind = "Seasons"
+				c.Blurb = "Watched or forgotten seasons of shows that have ended."
+				c.Foot = fmt.Sprintf("Waits %d days, then the season goes; the show once it's empty", col.DeleteAfterDays)
+			default:
+				c.Kind = "Seasons"
+				c.Blurb = "Finished seasons of shows still running."
+				c.Foot = fmt.Sprintf("Waits %d days, then the season goes; the show stays for what's next", col.DeleteAfterDays)
+			}
+			for _, row := range all {
+				if row.ColID == col.ID && len(c.Posters) < 6 {
+					c.Posters = append(c.Posters, row.Key)
+				}
+			}
+			pg.Cards = append(pg.Cards, c)
+		}
+		render(w, pg)
+		return
 	}
 
 	// the list
@@ -459,6 +518,12 @@ func render(w http.ResponseWriter, pg cuPage) {
 
 var cleanupTmpl = template.Must(template.New("cleanup").Funcs(template.FuncMap{
 	"q": url.QueryEscape,
+	"index_first": func(l []string) string {
+		if len(l) == 0 {
+			return ""
+		}
+		return l[0]
+	},
 }).Parse(`<!doctype html>
 <html lang="en">
 <head>
@@ -637,8 +702,56 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 }
 .phone-only { display: none; }
 
+/* ── overview: one big card per collection ── */
+.ov { max-width: 1200px; margin: 0 auto; }
+.cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.1rem; }
+.ccard {
+  position: relative; display: flex; flex-direction: column; overflow: hidden; text-decoration: none;
+  background: var(--surface); border: 1px solid var(--line-soft); border-radius: 16px;
+  transition: border-color .15s, transform .15s, box-shadow .15s;
+}
+.ccard:hover, .ccard:focus-visible { border-color: var(--tint-line); transform: translateY(-2px); box-shadow: 0 14px 36px rgba(0, 0, 0, .35); outline: none; }
+.fan { position: relative; height: 11.5rem; display: flex; align-items: center; justify-content: center; padding-left: 2rem; overflow: hidden; }
+.fan .glow { position: absolute; inset: -30px; background-size: cover; background-position: center; filter: blur(28px) saturate(140%); opacity: .35; }
+.fan::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(28, 31, 39, 0) 40%, var(--surface)); }
+.fan img {
+  position: relative; z-index: 1; width: 5.4rem; height: 8.1rem; object-fit: cover; border-radius: 7px; margin-left: -2rem;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .55); background: var(--surface-2); transition: margin .2s ease;
+}
+.ccard:hover .fan img { margin-left: -1.3rem; }
+.fan .none { position: relative; z-index: 1; margin-left: -2rem; color: var(--text-faint); font-size: .85rem; }
+.cbody { position: relative; padding: .2rem 1.3rem 1.1rem; flex: 1; }
+.ck { font-size: .66rem; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--text-faint); }
+.ccard h3 { margin: .1rem 0 .3rem; font-size: 1.3rem; font-weight: 700; letter-spacing: -.01em; }
+.ccard:hover h3 { color: var(--accent); }
+.ccard p { margin: 0 0 1rem; color: var(--text-dim); font-size: .85rem; line-height: 1.45; }
+.cstats { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: .5rem; }
+.cstats div { display: flex; flex-direction: column; }
+.cstats div:nth-child(2) { align-items: center; }
+.cstats div:nth-child(3) { align-items: flex-end; }
+.cstats b { font-size: 1.15rem; font-weight: 650; color: var(--accent); font-variant-numeric: tabular-nums; line-height: 1.25; }
+.cstats span { font-size: .62rem; color: var(--text-faint); text-transform: uppercase; letter-spacing: .07em; font-weight: 600; }
+.cfoot { display: flex; justify-content: space-between; align-items: center; gap: .6rem; padding: .7rem 1.3rem; border-top: 1px solid var(--line-soft); font-size: .76rem; color: var(--text-faint); }
+.cfoot svg { width: 1rem; height: 1rem; flex: none; transition: transform .15s; }
+.ccard:hover .cfoot svg { transform: translateX(3px); color: var(--accent); }
+.strip { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.4rem; margin-top: 1.4rem; padding: .8rem 1rem; border: 1px solid var(--line-soft); border-radius: 12px; font-size: .82rem; color: var(--text-dim); }
+.strip .st { display: flex; align-items: center; gap: .5rem; text-decoration: none; }
+.strip a.st:hover { color: var(--accent); }
+.strip .faint { color: var(--text-faint); }
+.strip form { margin: 0 0 0 auto; }
+.back { display: inline-flex; align-items: center; gap: .35rem; font-size: .8rem; color: var(--text-faint); text-decoration: none; margin: .35rem 0 .2rem .1rem; }
+.back:hover { color: var(--accent); }
+.back svg { width: .9rem; height: .9rem; }
+
+@media (max-width: 1000px) {
+  .cols { grid-template-columns: minmax(0, 1fr); }
+  .fan { height: 9.5rem; }
+  .fan img { width: 4.6rem; height: 6.9rem; }
+}
 @media (max-width: 900px) {
   html { font-size: 17px; }
+  .strip form { margin-left: 0; }
+  .back { margin-bottom: .7rem; }
   body { font-size: 16px; }
   .sub + .sub { display: none; }
   .swap { display: block; position: absolute; inset: -.4rem -.6rem; -webkit-tap-highlight-color: transparent; }
@@ -646,7 +759,7 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
   .layout { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .side { position: static; }
   /* collections become a row of chips; rules and status fold away */
-  .side > h3:first-child { display: none; }
+  .side > h3:first-of-type { display: none; }
   .opts { flex-direction: row; flex-wrap: wrap; gap: .35rem; margin-bottom: 1rem; }
   .opts .gap { display: none; }
   .opts a { padding: .25rem .65rem; border-radius: 99px; border: 1px solid var(--line-soft); font-size: .82rem; }
@@ -694,12 +807,42 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 
 {{if .Off}}
 <main class="layout" style="display:block"><div class="empty">Cleanup is off. Set <code>SEERR_URL</code> and <code>SEERR_API_KEY</code> to turn it on (it also needs Plex and Sonarr).</div></main>
+{{else if .Overview}}
+<main class="ov">
+{{if .Err}}<div class="alert">Last run failed: {{.Err}}</div>{{end}}
+{{if .MaintErr}}<div class="alert">Couldn't read Maintainerr for the comparison: {{.MaintErr}}</div>{{end}}
+{{if not .Ran}}<div class="empty" style="margin-bottom:1.1rem">The first run starts a minute after controllarr does.</div>{{end}}
+<div class="cols">
+{{range .Cards}}<a class="ccard" href="/cleanup?c={{.ID}}">
+  <div class="fan">{{with index_first .Posters}}<div class="glow" style="background-image:url('/history/poster?key={{.}}')"></div>{{end}}{{range .Posters}}<img src="/history/poster?key={{.}}" alt="" loading="lazy">{{else}}<span class="none">Nothing queued</span>{{end}}</div>
+  <div class="cbody">
+    <h3>{{.Name}}</h3>
+    <p>{{.Blurb}}</p>
+    <div class="cstats">
+      <div><b>{{.Count}}</b><span>Queued</span></div>
+      <div><b>{{.Size}}</b><span>Size</span></div>
+      <div><b>{{.NextOut}}</b><span>Next out</span></div>
+    </div>
+  </div>
+  <div class="cfoot"><span>{{.Foot}}</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+</a>{{end}}
+</div>
+<div class="strip">
+<span class="st"><i class="dot shadow"></i>Shadow mode — nothing is deleted</span>
+{{if .HasMaint}}{{if .MaintErr}}<span class="st"><i class="dot bad"></i>Couldn't read Maintainerr</span>
+{{else if .Ran}}{{if .Differences}}<a class="st" href="/cleanup?c=diff"><i class="dot bad"></i>{{.Differences}} not like Maintainerr</a>{{else}}<span class="st"><i class="dot ok"></i>Same as Maintainerr</span>{{end}}{{end}}{{end}}
+<a class="st" href="/cleanup?c=kept"><i class="dot"></i>Kept: {{.KeptCount}}</a>
+{{if .Ran}}<span class="faint">Last run {{.LastRun}}{{if .NextRun}} · next {{.NextRun}}{{end}}</span>{{end}}
+<form method="post" action="/cleanup/run"><input type="hidden" name="back" value="{{.Back}}"><button class="btn">Run now</button></form>
+</div>
+</main>
 {{else}}
 <div class="layout">
 <aside class="side">
+<a class="back" href="/cleanup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>All collections</a>
 <h3>Collections</h3>
 <nav class="opts">
-{{range .Opts}}{{if eq .ID "kept"}}<div class="gap"></div>{{end}}<a href="/cleanup{{if ne .ID "all"}}?c={{.ID}}{{end}}" class="{{if .On}}on{{end}}{{if .Warn}} warn{{end}}">{{.Label}}<small>{{.Count}}</small></a>
+{{range .Opts}}{{if eq .ID "kept"}}<div class="gap"></div>{{end}}<a href="/cleanup?c={{.ID}}" class="{{if .On}}on{{end}}{{if .Warn}} warn{{end}}">{{.Label}}<small>{{.Count}}</small></a>
 {{end}}</nav>
 <details class="more" open>
 <summary><span>{{if .Col}}Rules &amp; add by hand{{else}}Status{{end}}</span>{{if .Err}}<em class="bad">last run failed</em>{{else if and .HasMaint (not .MaintErr) .Ran}}{{if .Differences}}<em class="bad">{{.Differences}} not like Maintainerr</em>{{else}}<em class="ok">same as Maintainerr</em>{{end}}{{else}}<em>shadow mode</em>{{end}}</summary>
