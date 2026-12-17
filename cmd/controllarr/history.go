@@ -1301,7 +1301,7 @@ a.media:hover { color: var(--accent); }
 
 /* progress bar: one part per session, plus what is not watched yet */
 .prog { position: relative; outline: none; cursor: default; padding: .3rem 0; }
-.dur { text-align: right; font-size: .85rem; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.dur { text-align: right; white-space: nowrap; font-size: .85rem; color: var(--text-dim); font-variant-numeric: tabular-nums; }
 .track { position: relative; height: 5px; margin-top: .35rem; background: var(--surface-2); border-radius: 3px; }
 .track span { position: absolute; top: 0; height: 100%; border-radius: 3px; min-width: 3px; background: var(--c); }
 .n1 { --c: var(--s1); } .n2 { --c: var(--s2); } .n3 { --c: var(--s3); } .n4 { --c: var(--s4); }

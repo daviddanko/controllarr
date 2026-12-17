@@ -316,11 +316,11 @@ func fmtPlayTime(ms int64) string {
 	return fmt.Sprintf("%d:%02d", m, sec)
 }
 
-// fmtRuntime is a time the short way: 2h8m, 48m.
+// fmtRuntime is a time the short way: 2h 8m, 48m.
 func fmtRuntime(ms int64) string {
 	m := int((time.Duration(ms) * time.Millisecond).Minutes())
 	if m >= 60 {
-		return fmt.Sprintf("%dh%dm", m/60, m%60)
+		return fmt.Sprintf("%dh %dm", m/60, m%60)
 	}
 	return fmt.Sprintf("%dm", m)
 }

@@ -6,23 +6,20 @@ import (
 	"time"
 )
 
+// formatDuration spells out the parts that aren't zero: 1h 41m, 2m 30s, 24h, 0s.
 func formatDuration(d time.Duration) string {
-	h := int(d.Hours())
-	m := int(d.Minutes()) % 60
-	s := int(d.Seconds()) % 60
-	if h > 0 && m == 0 && s == 0 {
-		return fmt.Sprintf("%dh", h)
+	h, m, s := int(d.Hours()), int(d.Minutes())%60, int(d.Seconds())%60
+	var parts []string
+	if h > 0 {
+		parts = append(parts, fmt.Sprintf("%dh", h))
 	}
-	if h > 0 && m > 0 && s == 0 {
-		return fmt.Sprintf("%dh%dm", h, m)
+	if m > 0 {
+		parts = append(parts, fmt.Sprintf("%dm", m))
 	}
-	if h == 0 && m > 0 && s == 0 {
-		return fmt.Sprintf("%dm", m)
+	if s > 0 || len(parts) == 0 {
+		parts = append(parts, fmt.Sprintf("%ds", s))
 	}
-	if h == 0 && m == 0 {
-		return fmt.Sprintf("%ds", s)
-	}
-	return d.String()
+	return strings.Join(parts, " ")
 }
 
 func joinOrNone(names []string) string {

@@ -246,7 +246,7 @@ func triggerEnable() {
 	defer mu.Unlock()
 	if active {
 		timer.Reset(cfg.EnableDuration)
-		logProwlarr("Prowlarr: already active — timer reset to %s", cfg.EnableDuration)
+		logProwlarr("Prowlarr: already active — timer reset to %s", formatDuration(cfg.EnableDuration))
 		return
 	}
 	if !prowlarrOK {
@@ -264,7 +264,7 @@ func triggerEnable() {
 	}
 	prowlarrSyncApps()
 	active = true
-	logProwlarr("Prowlarr: done — restoring defaults in %s", cfg.EnableDuration)
+	logProwlarr("Prowlarr: done — restoring defaults in %s", formatDuration(cfg.EnableDuration))
 	timer = time.AfterFunc(cfg.EnableDuration, func() {
 		mu.Lock()
 		defer mu.Unlock()
