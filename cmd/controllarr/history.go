@@ -1219,7 +1219,7 @@ h2.now span { color: var(--text-faint); }
   background: rgba(255, 209, 102, .045); border: 1px solid rgba(255, 209, 102, .22);
 }
 /* Fixed slots, so nothing moves when a stream pauses: poster down the left,
-   title + Stop, user and device with the state at their right, then at the
+   title with the state right after it + Stop, user and device, then at the
    bottom the stream tags and the bar. */
 .nrow .poster { grid-column: 1; grid-row: 1 / -1; width: 4.9rem; height: 7.35rem; align-self: center; border-radius: 6px; object-fit: cover; }
 .nrow .l1 { grid-column: 2; grid-row: 1; align-self: center; }
@@ -1227,7 +1227,9 @@ h2.now span { color: var(--text-faint); }
 .nrow .l2 { grid-column: 2 / -1; grid-row: 2; align-self: start; margin: 0; }
 .nrow .pslot { grid-column: 2 / -1; grid-row: 3; align-self: end; min-height: 1.3rem; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; }
 .nrow .pslot .tag, .nrow .pslot .pill { margin-left: 0; vertical-align: 0; }
-.nrow .l2 .pst { margin-left: auto; }
+/* the title gives way to the state: it is cut short, the state never is */
+.nrow .l1 { display: flex; align-items: center; gap: .6rem; min-width: 0; }
+.nrow .nt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .nrow .nprog { grid-column: 2 / -1; grid-row: 4; margin-top: .3rem; }
 .nprog { margin-top: .45rem; position: relative; outline: none; }
 .nprog .track { --notch: #1e1e1f; margin: 0; height: 8px; border-radius: 4px; }
@@ -1243,9 +1245,8 @@ h2.now span { color: var(--text-faint); }
 /* under the bar like a player: where it is on the left, the runtime on the right */
 .nprog .dur { display: flex; justify-content: space-between; margin-top: .35rem; font-size: .74rem; line-height: 1.3; color: var(--text-faint); text-align: left; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .nprog .dur b { color: var(--text); font-weight: 550; }
-/* paused / buffering: at the right end of the user and device line, so
-   nothing shifts when it appears */
-.pst { display: inline-flex; align-items: center; gap: .2rem; font-size: .74rem; color: var(--plex); font-weight: 650; text-transform: capitalize; white-space: nowrap; }
+/* paused / buffering: a yellow pill right after the title */
+.pst { flex: none; display: inline-flex; align-items: center; gap: .2rem; padding: .18rem .55rem .18rem .4rem; border-radius: 99px; background: rgba(255, 209, 102, .14); font-size: .74rem; line-height: 1.3; color: var(--plex); font-weight: 650; text-transform: capitalize; white-space: nowrap; }
 .pst em { font-style: normal; font-weight: 500; text-transform: none; opacity: .75; margin-left: .15rem; }
 .pst svg { width: .8rem; height: .8rem; }
 .list { background: var(--surface); border: 1px solid var(--line-soft); border-radius: 12px; }
@@ -1356,6 +1357,11 @@ a.media:hover { color: var(--accent); }
   .nrow { grid-template-columns: 4.3rem minmax(0, 1fr) auto; column-gap: .85rem; }
   .nrow .poster { width: 4.3rem; height: 6.45rem; }
   .pst em { display: none; } /* no room; the bar's popup has it */
+  /* the title wraps here, and the state follows its last word */
+  .nrow .l1 { display: block; }
+  .nrow .nt { overflow: visible; }
+  .nrow .nt::after { content: " "; } /* a space, so a wrapped pill starts flush */
+  .nrow .pst { vertical-align: .12em; }
   html { font-size: 17px; }
   body { font-size: 16px; }
   .sub + .sub { display: none; }
@@ -1410,8 +1416,8 @@ a.media:hover { color: var(--accent); }
 </div>{{end}}
 {{define "nowrow"}}<div class="nrow">
 {{if .Poster}}<img class="poster" src="{{.Poster}}" loading="lazy" alt="">{{else}}<div class="poster"></div>{{end}}
-<div class="l1"><a class="media" href="{{.ItemURL}}">{{.Media}}</a>{{if .Title}}<span class="title">{{.Title}}</span>{{end}}</div>
-<div class="l2"><span class="d user">{{.User}}</span><span class="d" title="{{.Player}}">{{.Device}}</span>{{if and .State (ne .State "playing")}}<span class="pst"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="3.5" width="2.6" height="9" rx="1" fill="currentColor"/><rect x="9.4" y="3.5" width="2.6" height="9" rx="1" fill="currentColor"/></svg>{{.State}}{{if .StateFor}}<em>· {{.StateFor}}</em>{{end}}</span>{{end}}</div>
+<div class="l1"><span class="nt"><a class="media" href="{{.ItemURL}}">{{.Media}}</a>{{if .Title}}<span class="title">{{.Title}}</span>{{end}}</span>{{if and .State (ne .State "playing")}}<span class="pst"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="3.5" width="2.6" height="9" rx="1" fill="currentColor"/><rect x="9.4" y="3.5" width="2.6" height="9" rx="1" fill="currentColor"/></svg>{{.State}}{{if .StateFor}}<em>· {{.StateFor}}</em>{{end}}</span>{{end}}</div>
+<div class="l2"><span class="d user">{{.User}}</span><span class="d" title="{{.Player}}">{{.Device}}</span></div>
 {{if .StopKey}}<button class="stop nstop" data-session="{{.StopKey}}" data-what="{{.Media}} for {{.User}}" title="Stop this stream"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor"/></svg></button>{{end}}
 <div class="pslot">{{if .Res}}<span class="tag" title="{{.Quality}}">{{.Res}}</span>{{end}}{{if .Remote}}<span class="tag" title="{{if .IP}}{{.IP}}{{else}}remote{{end}}">remote</span>{{end}}{{if .VideoTC}}<span class="pill vtc tip" tabindex="0" data-tip="{{tip "video"}}">video transcode</span>{{else if .AudioTC}}<span class="pill atc tip" tabindex="0" data-tip="{{tip "audio"}}">audio transcode</span>{{else if .DirectStream}}<span class="pill ds tip" tabindex="0" data-tip="{{tip "direct"}}">direct stream</span>{{end}}</div>
 <div class="nprog">
