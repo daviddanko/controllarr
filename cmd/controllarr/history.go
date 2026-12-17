@@ -25,8 +25,8 @@ import (
 // the transcode alerts also follows each stream, and when it ends one line is
 // appended to plex-history.jsonl (JSON Lines: one JSON object per line, so a
 // play is a cheap append) next to controllarr.log. Each line is one session;
-// /history joins sessions that resume the same item into one play. Kept
-// forever (a line is ~350 bytes).
+// /history joins sessions that resume the same item into one play,
+// listed on each day it was watched. Kept forever (a line is ~350 bytes).
 
 const sessionPollInterval = 30 * time.Second
 
@@ -398,7 +398,22 @@ const (
 )
 
 type play struct {
-	sessions []playRecord // oldest first
+	sessions  []playRecord // oldest first
+	continued bool         // a day's view of a play that went on after that day
+}
+
+// byDay returns one view of the play per day it was watched, oldest first.
+// Each holds every session up to the end of that day: a later day shows what
+// was watched before it, an earlier day doesn't show what came after.
+func (p *play) byDay() []*play {
+	var views []*play
+	for i, s := range p.sessions {
+		last := i == len(p.sessions)-1
+		if last || !dateOnly(p.sessions[i+1].Start, time.Local).Equal(dateOnly(s.Start, time.Local)) {
+			views = append(views, &play{sessions: p.sessions[:i+1], continued: !last})
+		}
+	}
+	return views
 }
 
 func (p *play) first() playRecord { return p.sessions[0] }
@@ -446,21 +461,27 @@ func playItemKey(r playRecord) string {
 	return strings.ToLower(r.User) + "|" + r.Media
 }
 
-// groupPlays joins each user's consecutive sessions of the same item.
+// resumes reports whether r carries on this play.
+func (p *play) resumes(r playRecord) bool {
+	return playItemKey(p.last()) == playItemKey(r) &&
+		p.progress() < playFinishedPct && r.Start.Sub(p.last().Stop) < playResumeWithin
+}
+
+// groupPlays joins each user's sessions of the same item, also when they
+// watched something else in between.
 // recs must be sorted oldest first.
 func groupPlays(recs []playRecord) []*play {
 	var plays []*play
-	open := map[string]*play{} // user → their latest play
+	open := map[string]*play{} // user and item → the latest play of it
 	for _, r := range recs {
-		u := strings.ToLower(r.User)
-		if p := open[u]; p != nil && playItemKey(p.last()) == playItemKey(r) &&
-			p.progress() < playFinishedPct && r.Start.Sub(p.last().Stop) < playResumeWithin {
+		k := playItemKey(r)
+		if p := open[k]; p != nil && p.resumes(r) {
 			p.sessions = append(p.sessions, r)
 			continue
 		}
 		p := &play{sessions: []playRecord{r}}
 		plays = append(plays, p)
-		open[u] = p
+		open[k] = p
 	}
 	return plays
 }
@@ -601,7 +622,7 @@ func toRow(p *play, state string) historyRow {
 		prog = 100 // past 90% is the credits: count it as the whole thing
 	}
 	row.Progress = fmt.Sprintf("%d%%", prog)
-	row.Abandoned = !live && !row.Finished && time.Since(last.Stop) > playResumeWithin
+	row.Abandoned = !live && !p.continued && !row.Finished && time.Since(last.Stop) > playResumeWithin
 	row.Device = shortDevice(last.Player)
 	row.Res = resLabel(quality)
 	row.Remote, row.IP = last.Location == "wan", last.IP
@@ -824,14 +845,12 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 			playedTotal += p.played()
 		}
 	}
-	// Newest first, by the latest session.
-	sort.SliceStable(filtered, func(i, j int) bool { return filtered[i].last().Start.After(filtered[j].last().Start) })
 
 	// Now playing: a live stream that resumes a recent play shows its earlier
 	// sessions too.
 	refreshLive()
 	var now []historyRow
-	resumed := map[*play]bool{} // shown inside Now playing, so not again below
+	resumed := map[*play]time.Time{} // play → the day it is live on, shown in Now playing
 	historyMu.Lock()
 	for _, ap := range historyActive {
 		if ap.gone {
@@ -844,11 +863,10 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 		p := &play{sessions: []playRecord{ap.rec}}
 		for i := len(plays) - 1; i >= 0; i-- {
 			prev := plays[i]
-			if strings.EqualFold(prev.last().User, ap.rec.User) {
-				if playItemKey(prev.last()) == playItemKey(ap.rec) && prev.progress() < playFinishedPct &&
-					ap.rec.Start.Sub(prev.last().Stop) < playResumeWithin {
+			if playItemKey(prev.last()) == playItemKey(ap.rec) {
+				if prev.resumes(ap.rec) {
 					p.sessions = append(append([]playRecord{}, prev.sessions...), ap.rec)
-					resumed[prev] = true
+					resumed[prev] = dateOnly(ap.rec.Start, time.Local)
 				}
 				break
 			}
@@ -893,25 +911,31 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 	}
 	historyMu.Unlock()
 	sort.Slice(now, func(i, j int) bool { return now[i].User < now[j].User })
-	if len(resumed) > 0 {
-		kept := filtered[:0]
-		for _, p := range filtered {
-			if !resumed[p] {
-				kept = append(kept, p)
+
+	// One row per day a play was watched, newest first. The day a play is live
+	// on is left out: Now playing already shows it.
+	var rows []*play
+	for _, p := range filtered {
+		liveDay, isLive := resumed[p]
+		for _, v := range p.byDay() {
+			start := v.last().Start
+			if start.Before(since) || isLive && !dateOnly(start, time.Local).Before(liveDay) {
+				continue
 			}
+			rows = append(rows, v)
 		}
-		filtered = kept
 	}
+	sort.SliceStable(rows, func(i, j int) bool { return rows[i].last().Start.After(rows[j].last().Start) })
 
 	limit := historyRowLimit(r)
-	total := len(filtered)
+	total := len(rows)
 	truncated := total > limit
 	if truncated {
-		filtered = filtered[:limit]
+		rows = rows[:limit]
 	}
 
 	var dayList []historyDay
-	for _, p := range filtered {
+	for _, p := range rows {
 		label := dayLabel(p.last().Start)
 		if len(dayList) == 0 || dayList[len(dayList)-1].Label != label {
 			dayList = append(dayList, historyDay{Label: label})
@@ -1015,12 +1039,12 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 		active = append(active, "“"+q+"”")
 	}
 
-	moreN := min(total-len(filtered), max(limit, 1))
+	moreN := min(total-len(rows), max(limit, 1))
 	more := url.Values{}
 	for k, vals := range qs {
 		more[k] = vals
 	}
-	more.Set("n", strconv.Itoa(len(filtered)+moreN))
+	more.Set("n", strconv.Itoa(len(rows)+moreN))
 
 	// Rows setting: link back to this view without an explicit ?n=.
 	backV := url.Values{}
@@ -1055,7 +1079,7 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 		Users: usersNav, Types: typesNav, Streams: streamsNav, Periods: periodsNav, Progress: progressNav,
 		KeepNoQ: keep("q"),
 		Query:   q, Active: active,
-		Count: len(filtered), Total: total, Played: fmtHours(playedTotal),
+		Count: len(rows), Total: total, Played: fmtHours(playedTotal),
 		Truncated: truncated, MoreURL: template.URL("/history?" + more.Encode()), More: moreN, Rows: rowsNav, Focus: focus, FocusURL: focusClear,
 		Disabled: cfg.PlexURL == "" || cfg.PlexToken == "" || !cfg.PlexHistory,
 	}); err != nil {

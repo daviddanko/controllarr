@@ -1,0 +1,80 @@
+package main
+
+import (
+	"net/http/httptest"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+)
+
+// A film and an episode watched in turns over two days: each is one play, with
+// a row on both days. Today's row has yesterday's session, not the reverse.
+func TestPlaysByDay(t *testing.T) {
+	at := func(day, hour int) time.Time { return time.Date(2026, 12, day, hour, 0, 0, 0, time.Local) }
+	rec := func(key string, day, hour, from, to int) playRecord {
+		return playRecord{User: "u", RatingKey: key, Media: key, Player: "tv",
+			Start: at(day, hour), Stop: at(day, hour).Add(40 * time.Minute), From: from, Progress: to, PlayedSec: 2400}
+	}
+	plays := groupPlays([]playRecord{
+		rec("wire", 16, 18, 0, 46),
+		rec("rocky", 16, 22, 0, 20),
+		rec("wire", 17, 10, 46, 100),
+		rec("rocky", 17, 13, 22, 84),
+		rec("rocky", 17, 17, 84, 100),
+		rec("rocky", 17, 20, 0, 30), // finished before, so a new play
+	})
+	if len(plays) != 3 {
+		t.Fatalf("got %d plays, want 3", len(plays))
+	}
+	days := plays[1].byDay()
+	if len(days) != 2 {
+		t.Fatalf("got %d day rows, want 2", len(days))
+	}
+	yesterday, today := toRow(days[0], ""), toRow(days[1], "")
+	if len(yesterday.Sessions) != 1 || yesterday.Finished || yesterday.Progress != "20%" || yesterday.Abandoned {
+		t.Errorf("yesterday: %+v", yesterday)
+	}
+	if len(today.Sessions) != 3 || !today.Finished || today.Sessions[0].When != "Wed 16 Dec · 22:00–22:40" {
+		t.Errorf("today: %+v", today)
+	}
+}
+
+// The page keeps yesterday's row when the film is finished, or playing, today.
+func TestHistoryPageKeepsEarlierDay(t *testing.T) {
+	oldCfg, oldPath, oldActive := cfg, historyPath, historyActive
+	t.Cleanup(func() { cfg, historyPath, historyActive = oldCfg, oldPath, oldActive })
+	cfg.PlexURL, cfg.PlexToken, cfg.PlexHistory = "http://127.0.0.1:1", "x", true
+	liveRefreshed = time.Now() // don't ask Plex
+	historyActive = map[string]*activePlay{}
+	historyPath = filepath.Join(t.TempDir(), "h.jsonl")
+
+	today := dateOnly(time.Now(), time.Local)
+	rec := func(start time.Time, from, to int) playRecord {
+		return playRecord{User: "u", RatingKey: "1", Media: "Film (2026)", Player: "tv", Type: "movie",
+			Start: start, Stop: start.Add(time.Minute), From: from, Progress: to, PlayedSec: 60}
+	}
+	saveRecord(rec(today.Add(-2*time.Hour), 0, 22))
+	page := func(query string) string {
+		w := httptest.NewRecorder()
+		handleHistory(w, httptest.NewRequest("GET", "/history"+query, nil))
+		return w.Body.String()
+	}
+	rows := func(html string) int { return len(regexp.MustCompile(`class="pop"`).FindAllString(html, -1)) }
+
+	live := rec(today, 22, 40)
+	historyActive["x"] = &activePlay{rec: live, sessionKey: "x", state: "playing"}
+	if h := page(""); rows(h) != 2 || !strings.Contains(h, "Yesterday") || strings.Contains(h, ">Today</h") {
+		t.Errorf("live: %d rows, want the live card and yesterday's row", rows(h))
+	}
+
+	historyActive = map[string]*activePlay{}
+	saveRecord(rec(today, 22, 100))
+	if h := page(""); rows(h) != 2 || !strings.Contains(h, "Yesterday") {
+		t.Errorf("finished: %d rows, want one today and one yesterday", rows(h))
+	}
+	if h := page("?days=1"); rows(h) != 1 {
+		t.Errorf("days=1: %d rows, want today's only", rows(h))
+	}
+}
