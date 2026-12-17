@@ -1214,7 +1214,7 @@ h2.now { color: var(--accent); margin: 0 0 .55rem; }
 h2.now span { color: var(--text-faint); }
 .nowgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
 .nrow {
-  display: grid; grid-template-columns: 4.9rem minmax(0, 1fr) auto; grid-template-rows: auto auto 1fr auto;
+  display: grid; grid-template-columns: 4.9rem minmax(0, 1fr) auto; grid-template-rows: auto 1fr auto auto;
   gap: .3rem 1rem; padding: .85rem 1rem .85rem .85rem; border-radius: 12px;
   background: rgba(255, 209, 102, .045); border: 1px solid rgba(255, 209, 102, .22);
 }
@@ -1223,7 +1223,7 @@ h2.now span { color: var(--text-faint); }
 .nrow .poster { grid-column: 1; grid-row: 1 / -1; width: 4.9rem; height: 7.35rem; align-self: center; border-radius: 6px; object-fit: cover; }
 .nrow .l1 { grid-column: 2; grid-row: 1; align-self: center; }
 .nrow .stop.nstop { grid-column: 3; grid-row: 1; justify-self: end; }
-.nrow .l2 { grid-column: 2 / -1; grid-row: 2; align-self: start; margin: 0; }
+.nrow .l2 { grid-column: 2 / -1; grid-row: 2; align-self: end; margin: 0; }
 .nrow .pslot { grid-column: 2 / -1; grid-row: 3; align-self: end; min-height: 1.1rem; display: flex; align-items: center; }
 .nrow .nprog { grid-column: 2 / -1; grid-row: 4; margin-top: .3rem; }
 .nprog { display: flex; align-items: center; gap: .65rem; margin-top: .45rem; position: relative; outline: none; }
@@ -1282,10 +1282,10 @@ a.media:hover { color: var(--accent); }
 .l2 .d + .d::before { content: "·"; margin: 0 .5rem 0 0; }
 .l2 .user { color: var(--text-dim); }
 .l2 .tm { display: none; }
-.tag { display: inline-block; vertical-align: 1px; margin-left: .5rem; font-size: .66rem; font-weight: 600; line-height: 1; letter-spacing: .03em; padding: .2rem .35rem; border-radius: 4px; background: var(--surface-2); color: var(--text-dim); }
-.pill { display: inline-block; vertical-align: 1px; margin-left: .5rem; font-size: .68rem; font-weight: 650; line-height: 1; padding: .2rem .45rem; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
+/* resolution, remote and stream type all share one tag look; only a video
+   transcode is coloured, as the one worth noticing */
+.tag, .pill { display: inline-block; vertical-align: 1px; margin-left: .5rem; font-size: .66rem; font-weight: 600; line-height: 1; letter-spacing: .03em; padding: .2rem .35rem; border-radius: 4px; background: var(--surface-2); color: var(--text-dim); white-space: nowrap; }
 .pill.vtc { color: var(--err); }
-.pill.ds { color: var(--text-faint); border-color: var(--surface-2); font-weight: 600; }
 .tip { position: relative; cursor: help; outline: none; }
 .tip:hover::after, .tip:focus::after {
   content: attr(data-tip); position: absolute; left: -.2rem; top: calc(100% + .45rem); z-index: 20;
@@ -1294,7 +1294,6 @@ a.media:hover { color: var(--accent); }
   box-shadow: 0 12px 32px rgba(0, 0, 0, .45);
   font-size: .76rem; font-weight: 450; line-height: 1.45; letter-spacing: 0; color: var(--text-dim);
 }
-.pill.atc { color: rgba(110, 168, 255, .8); border-color: rgba(110, 168, 255, .35); font-weight: 600; }
 .pill.st { color: var(--plex); }
 .when { white-space: nowrap; color: var(--text-dim); font-size: .85rem; font-variant-numeric: tabular-nums; text-align: right; line-height: 1.3; }
 .when small { display: block; color: var(--text-faint); font-size: .7rem; white-space: nowrap; }
