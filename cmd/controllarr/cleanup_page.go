@@ -148,7 +148,7 @@ type cuPage struct {
 	HasMaint                  bool
 	Differences               int
 	Back                      string
-	Deleting                  bool   // CLEANUP_DELETE is on
+	Deleting                  bool   // cleanup.delete is on
 	Msg                       string // what a Delete now did
 }
 
@@ -1203,7 +1203,7 @@ a.btn { text-decoration: none; display: inline-block; }
 
 {{if or .Off .Test .Overview}}<aside class="side rail navonly">` + railHead("/cleanup") + `</aside>{{end}}
 {{if .Off}}
-<main class="layout" style="display:block"><div class="empty">Cleanup is off. Set <code>SEERR_URL</code> and <code>SEERR_API_KEY</code> to turn it on (it also needs Plex and Sonarr).</div></main>
+<main class="layout" style="display:block"><div class="empty">Cleanup is off. Set <code>seerr.url</code> in settings.json and <code>SEERR_API_KEY</code> in the env to turn it on (it also needs Plex and Sonarr).</div></main>
 {{else if .Test}}{{with .Test}}
 <main class="ov">
 <div class="test">

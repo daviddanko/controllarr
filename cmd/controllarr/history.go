@@ -1468,7 +1468,7 @@ a.media:hover { color: var(--accent); }
 </details>
 <main id="content">
 {{if .Disabled}}
-<div class="empty">History is off — set PLEX_URL and PLEX_TOKEN (and leave PLEX_HISTORY on).</div>
+<div class="empty">History is off — set plex.url in settings.json and PLEX_TOKEN in the env (and leave plex.history on).</div>
 {{else}}
 {{if .Now}}<section class="nowbox"><h2 class="now">Now playing{{if gt (len .Now) 1}}<span>{{len .Now}} streams</span>{{end}}</h2><div class="nowgrid">{{range .Now}}{{template "nowrow" .}}{{end}}</div></section>{{end}}
 {{range .Days}}<h2>{{.Label}}</h2><div class="list">{{range .Rows}}{{template "row" .}}{{end}}</div>

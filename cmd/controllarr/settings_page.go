@@ -10,15 +10,13 @@ import (
 //
 // One form, a card per part, each in the colour that part has on the Logs
 // page (Cleanup coral, Plex yellow, qBittorrent teal, Prowlarr rose). No
-// accent of its own. A value that differs from its env var says so, with a
-// button that puts the env value back in the box.
+// accent of its own. A value off its default says so, with a button that puts
+// the default back in the box.
 
 type stField struct {
 	Key, Label, Help, Kind, Unit, Lead string
 	Value, Default, Err                string
-	EnvDefault                         string // Default as the env var spells it
 	Changed, On                        bool
-	Drift                              bool // the saved value isn't the env var's
 }
 
 // stRow is one line of a card: a single setting, or several that belong
@@ -43,7 +41,7 @@ var settingsRows = map[string]struct{ Label, Help string }{
 
 type stPage struct {
 	Parts    []stPart
-	Drift    []string // "KEY: value" lines for docker-compose's environment, so it matches the page
+	Path     string // settings.json, where the page saves
 	Saved    bool
 	Err      string
 	Changed  int
@@ -61,26 +59,10 @@ var settingsParts = []struct{ ID, Name, Blurb string }{
 	{"general", "General", ""},
 }
 
-// composeEnvLine writes one docker-compose environment entry, map style
-// ("KEY: value"), quoting a value YAML could misread (times, lists, spaces).
-func composeEnvLine(key, v string) string {
-	plain := v != ""
-	for _, r := range v {
-		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '.' || r == '-' || r == '_' || r == '/') {
-			plain = false
-			break
-		}
-	}
-	if plain {
-		return key + ": " + v
-	}
-	return key + ": " + strconv.Quote(v)
-}
-
 func handleSettings(w http.ResponseWriter, r *http.Request) {
 	var errs map[string]string
 	values := map[string]string{}
-	pg := stPage{Saved: r.URL.Query().Get("saved") != "", Purged: r.URL.Query().Get("purged")}
+	pg := stPage{Path: settingsPath, Saved: r.URL.Query().Get("saved") != "", Purged: r.URL.Query().Get("purged")}
 	if cleanupOn {
 		pg.Overlays = overlayCount()
 	}
@@ -123,11 +105,6 @@ func handleSettings(w http.ResponseWriter, r *http.Request) {
 			}
 			f := stField{Key: s.Key, Label: s.Label, Help: s.Help, Kind: s.Kind, Unit: s.Unit, Lead: s.Lead,
 				Value: s.get(c), Default: settingsDefaults[s.Key], Err: errs[s.Key]}
-			f.EnvDefault = s.envValue(f.Default)
-			if f.Value != f.Default {
-				f.Drift = true
-				pg.Drift = append(pg.Drift, composeEnvLine(s.Key, s.envValue(f.Value)))
-			}
 			if v, ok := values[s.Key]; ok {
 				f.Value = v
 			}
@@ -289,20 +266,6 @@ main { max-width: 820px; margin: 0 auto; }
 }
 .save button:disabled { background: var(--surface-2); color: var(--text-faint); cursor: default; }
 .note { font-size: .78rem; color: var(--text-faint); margin: 1rem .2rem 0; line-height: 1.5; }
-/* settings whose saved value isn't the env's, and what to put in the env */
-.drift { display: inline-block; margin-left: .5rem; padding: 0 .4rem; border-radius: 10px; vertical-align: .1em;
-  font-size: .68rem; font-weight: 650; letter-spacing: .02em; line-height: 1.5;
-  color: var(--err); background: rgba(255, 107, 107, .12); border: 1px solid rgba(255, 107, 107, .3); }
-.driftbox { margin: 0 0 1.1rem; padding: .9rem 1.2rem 1rem; border-radius: 10px;
-  background: rgba(255, 107, 107, .08); border: 1px solid rgba(255, 107, 107, .45); }
-.driftbox header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
-.driftbox b { color: var(--err); font-weight: 650; }
-.driftbox p { margin: .2rem 0 .6rem; font-size: .82rem; color: var(--text-faint); }
-.driftbox pre { margin: 0; padding: .6rem .75rem; border-radius: 10px; background: var(--bg); border: 1px solid var(--surface-2);
-  font-size: .8rem; color: var(--text); white-space: pre-wrap; word-break: break-all; }
-.driftbox button { background: none; border: 1px solid rgba(255, 107, 107, .4); border-radius: 10px; color: var(--err);
-  padding: .2rem .7rem; font-size: .78rem; cursor: pointer; }
-.driftbox button:hover { background: rgba(255, 107, 107, .12); }
 .note em { font-style: normal; color: var(--text-dim); }
 code { font-size: .74rem; color: var(--text-dim); }
 
@@ -331,25 +294,19 @@ code { font-size: .74rem; color: var(--text-dim); }
 </div></div>
 
 <main>
-{{if .Drift}}<section class="driftbox">
-<header><b>{{len .Drift}} setting{{if gt (len .Drift) 1}}s differ{{else}} differs{{end}} from the env</b><button type="button" id="cp">Copy</button></header>
-<p>Put these under <code>environment:</code> in docker-compose so it matches what's used now:</p>
-<pre id="dl">{{range .Drift}}{{.}}
-{{end}}</pre>
-</section>{{end}}
 <form method="post" action="/settings" id="f">
 {{range .Parts}}<section class="part p-{{.ID}}" id="{{.ID}}">
 <header><h2><i></i>{{.Name}}</h2>{{if .Blurb}}<p>{{.Blurb}}</p>{{end}}</header>
 <div class="pbody">
 {{range .Rows}}{{$multi := .Multi}}<div class="field{{range .Fields}}{{if .Err}} bad{{end}}{{end}}{{if .Multi}} multi{{end}}">
-  <label{{if not .Multi}} for="{{(index .Fields 0).Key}}"{{end}}>{{.Label}}{{range .Fields}}{{if .Drift}}<span class="drift" title="{{.Key}} in the env is {{if .EnvDefault}}{{.EnvDefault}}{{else}}empty{{end}}">≠ env</span>{{break}}{{end}}{{end}}{{if .Help}}<span class="help">{{.Help}}</span>{{end}}</label>
+  <label{{if not .Multi}} for="{{(index .Fields 0).Key}}"{{end}}>{{.Label}}{{if .Help}}<span class="help">{{.Help}}</span>{{end}}</label>
   <div class="box">
   {{range .Fields}}{{if .Lead}}<span class="lead">{{.Lead}}</span>{{end}}{{if eq .Kind "bool"}}<input type="hidden" name="{{.Key}}" value="false"><span class="sw"><input type="checkbox" id="{{.Key}}" name="{{.Key}}" value="true" {{if .On}}checked{{end}} data-default="{{.Default}}"><span></span></span>
   {{else}}<span class="fx{{if eq .Kind "text"}} tag{{end}}"><input type="text" id="{{.Key}}" name="{{.Key}}" value="{{.Value}}" data-default="{{.Default}}" {{if eq .Kind "number"}}inputmode="decimal"{{end}} autocomplete="off" spellcheck="false"{{if $multi}} aria-label="{{.Label}}"{{end}}>{{if .Unit}}<label class="unit" for="{{.Key}}">{{.Unit}}</label>{{else if $multi}}<label class="unit" for="{{.Key}}">tag</label>{{end}}</span>{{end}}{{end}}
   </div>
   {{range .Fields}}{{if .Err}}<div class="msg err">{{if $multi}}{{.Label}}: {{end}}{{.Err}}</div>{{end}}{{end}}
-  {{range .Fields}}<div class="msg def" data-for="{{.Key}}" {{if not .Changed}}hidden{{end}}>Env default: {{if eq .Kind "bool"}}{{if eq .Default "true"}}on{{else}}off{{end}}{{else if .Default}}{{.Default}}{{if $multi}} {{if .Unit}}{{.Unit}}{{else}}tag{{end}}{{end}}{{else}}empty{{end}} <button type="button" data-reset="{{.Key}}">Use it</button></div>{{end}}
-  {{range .Fields}}{{if eq .Key "CLEANUP_OVERLAYS"}}{{if $.Purged}}<div class="msg def">{{$.Purged}}</div>{{else if $.Overlays}}<div class="msg def">{{$.Overlays}} Plex poster{{if gt $.Overlays 1}}s show{{else}} shows{{end}} days left now. <button type="submit" form="purge">Purge posters</button></div>{{end}}{{end}}{{end}}
+  {{range .Fields}}{{if or .Default (eq .Kind "bool")}}<div class="msg def" data-for="{{.Key}}" {{if not .Changed}}hidden{{end}}>Default: {{if eq .Kind "bool"}}{{if eq .Default "true"}}on{{else}}off{{end}}{{else if .Default}}{{.Default}}{{if $multi}} {{if .Unit}}{{.Unit}}{{else}}tag{{end}}{{end}}{{else}}empty{{end}} <button type="button" data-reset="{{.Key}}">Use it</button></div>{{end}}{{end}}
+  {{range .Fields}}{{if eq .Key "cleanup.days_left_posters"}}{{if $.Purged}}<div class="msg def">{{$.Purged}}</div>{{else if $.Overlays}}<div class="msg def">{{$.Overlays}} Plex poster{{if gt $.Overlays 1}}s show{{else}} shows{{end}} days left now. <button type="submit" form="purge">Purge posters</button></div>{{end}}{{end}}{{end}}
 </div>
 {{end}}</div></section>
 {{end}}
@@ -359,7 +316,7 @@ code { font-size: .74rem; color: var(--text-dim); }
 </div>
 </form>
 {{if .Overlays}}<form method="post" action="/cleanup/purge-posters" id="purge" onsubmit="return confirm({{printf "Put the original poster back on %d items in Plex, and turn Days-left posters off?" .Overlays}})"></form>{{end}}
-<p class="note">The env vars are the starting values. Change one here and the page's value is used from then on (it's kept in <code>settings.json</code> next to the log) and marked <em>≠ env</em> until the env says the same; <em>Use it</em> goes back to the env value. URLs, API keys and which parts are on are set only in the env.</p>
+<p class="note">Saved in <code>{{if .Path}}{{.Path}}{{else}}settings.json{{end}}</code>{{if not .Path}} (not kept: no log directory mounted){{end}}. The links, the names and which parts are on are set in that file and count after a restart; API keys and the Plex token stay in the env.</p>
 </main>
 <script>
 (function () {
@@ -392,22 +349,6 @@ code { font-size: .74rem; color: var(--text-dim); }
     });
   });
   update();
-  var cp = document.getElementById("cp");
-  if (cp) cp.addEventListener("click", function () {
-    var text = document.getElementById("dl").textContent.trim();
-    var done = function () { cp.textContent = "Copied"; setTimeout(function () { cp.textContent = "Copy"; }, 1500); };
-    // the clipboard API only exists on https (or localhost); over plain http on
-    // the LAN, copy through a hidden text box instead
-    if (navigator.clipboard && window.isSecureContext) {
-      navigator.clipboard.writeText(text).then(done);
-      return;
-    }
-    var ta = document.createElement("textarea");
-    ta.value = text; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
-    document.body.appendChild(ta); ta.select();
-    try { if (document.execCommand("copy")) done(); } catch (e) {}
-    document.body.removeChild(ta);
-  });
 })();
 </script>
 ` + tabbarHTML("/settings") + `</body>

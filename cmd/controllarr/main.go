@@ -38,7 +38,6 @@ func main() {
 	}
 
 	setConf(loadConfig())
-	setupSettings()
 	setupHistory()
 	setupCleanup()
 
@@ -48,18 +47,22 @@ func main() {
 	// logged and handed to the reconnect loop.
 
 	// ── Prowlarr connection check ─────────────────────────────────────────────
-	go func() {
-		var indexers []IndexerResponse
-		err := startupProbe(func() (e error) { indexers, e = getIndexers(); return })
-		if err != nil {
-			logProwlarr("Prowlarr: connection to %s FAILED — %v", conf().ProwlarrURL, err)
-			startProwlarrReconnect()
-			return
-		}
-		prowlarrOK.Store(true)
-		logProwlarr("Prowlarr: OK — found %s | default: %s | window: %s",
-			plural(len(indexers), "indexer"), strings.Join(conf().DefaultIndexerNames, ", "), formatDuration(conf().EnableDuration))
-	}()
+	if conf().ProwlarrURL == "" {
+		logProwlarr("Prowlarr: prowlarr.url not set — off")
+	} else {
+		go func() {
+			var indexers []IndexerResponse
+			err := startupProbe(func() (e error) { indexers, e = getIndexers(); return })
+			if err != nil {
+				logProwlarr("Prowlarr: connection to %s FAILED — %v", conf().ProwlarrURL, err)
+				startProwlarrReconnect()
+				return
+			}
+			prowlarrOK.Store(true)
+			logProwlarr("Prowlarr: OK — found %s | default: %s | window: %s",
+				plural(len(indexers), "indexer"), strings.Join(conf().DefaultIndexerNames, ", "), formatDuration(conf().EnableDuration))
+		}()
+	}
 
 	// ── Plex connection check ─────────────────────────────────────────────────
 	if conf().PlexURL != "" && conf().PlexToken != "" {
@@ -76,7 +79,7 @@ func main() {
 				ts = append(ts, fmt.Sprintf("%02d:%02d", t.hour, t.min))
 			}
 			logPlex("Plex: OK — %s | users: %s | schedule: %s",
-				plural(len(sessions), "active session"), strings.Join(conf().PlexStopUsers, ", "), strings.Join(ts, ", "))
+				plural(len(sessions), "active session"), orNone(strings.Join(conf().PlexStopUsers, ", ")), orNone(strings.Join(ts, ", ")))
 			startPlexScheduler()
 		}()
 		if conf().NtfyURL != "" || conf().PlexHistory {
@@ -110,7 +113,7 @@ func main() {
 		uses = append(uses, "errors")
 		logNtfy("ntfy: OK — %s → %s", strings.Join(uses, ", "), conf().NtfyURL)
 	} else {
-		logNtfy("ntfy: NTFY_URL not set — notifications disabled")
+		logNtfy("ntfy: ntfy.url not set — notifications off")
 	}
 
 	logCalendarStartup()

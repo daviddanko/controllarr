@@ -1,0 +1,301 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+	"time"
+)
+
+// ── settings.json: everything but the secrets ─────────────────────────────────
+//
+// The links, names and rules live in settings.json next to the log. On the
+// first start controllarr writes it with the defaults: the links and names
+// empty (a part with no link is off), everything else as it's best used. The
+// env keeps only TZ and the secrets (API keys, the Plex token).
+//
+// Edit the file and restart, or change the live settings on /settings, which
+// writes the file back. A value the file leaves out takes its default, and
+// the file is written again in full, so new settings show up in it.
+
+type settingsFile struct {
+	Sonarr   linkPublic       `json:"sonarr"`
+	Radarr   linkPublic       `json:"radarr"`
+	Prowlarr prowlarrSettings `json:"prowlarr"`
+	Seerr    link             `json:"seerr"`
+	Plex     plexSettings     `json:"plex"`
+	Cleanup  cleanupSettings  `json:"cleanup"`
+	Qbit     qbitSettings     `json:"qbittorrent"`
+	Ntfy     link             `json:"ntfy"`
+	Debug    bool             `json:"debug"`
+}
+
+type link struct {
+	URL string `json:"url"`
+}
+
+type linkPublic struct {
+	URL       string `json:"url"`
+	PublicURL string `json:"public_url"` // the browser's link, if not url
+}
+
+type prowlarrSettings struct {
+	URL              string   `json:"url"`
+	IndexersAlwaysOn []string `json:"indexers_always_on"`
+	AllOnMinutes     float64  `json:"all_on_minutes"`
+}
+
+type plexSettings struct {
+	URL             string   `json:"url"`
+	StopTimes       []string `json:"stop_times"`
+	StopUsers       []string `json:"stop_users"`
+	StopMessage     string   `json:"stop_message"`
+	TranscodeAlerts bool     `json:"transcode_alerts"`
+	History         bool     `json:"history"`
+}
+
+type cleanupSettings struct {
+	Time            string `json:"time"`
+	Delete          bool   `json:"delete"`
+	DaysLeftPosters bool   `json:"days_left_posters"`
+	MovieAgeDays    int    `json:"movie_age_days"`
+	MovieDelayDays  int    `json:"movie_delay_days"`
+	SeasonAgeDays   int    `json:"season_age_days"`
+	SeasonDelayDays int    `json:"season_delay_days"`
+	Owner           string `json:"owner"`
+	SharedUser      string `json:"shared_user"`
+	AlwaysUser      string `json:"always_user"`
+	MaintainerrURL  string `json:"maintainerr_url"`
+}
+
+type qbitSettings struct {
+	URL           string  `json:"url"`
+	IntervalHours float64 `json:"interval_hours"`
+	Untagged      struct {
+		SeedDays float64 `json:"seed_days"`
+		Ratio    float64 `json:"ratio"`
+	} `json:"untagged"`
+	Long struct {
+		Tag      string  `json:"tag"`
+		SeedDays float64 `json:"seed_days"`
+		Ratio    float64 `json:"ratio"`
+	} `json:"long"`
+	Short struct {
+		Tag       string  `json:"tag"`
+		SeedHours float64 `json:"seed_hours"`
+		Ratio     float64 `json:"ratio"`
+	} `json:"short"`
+}
+
+func defaultSettingsFile() settingsFile {
+	f := settingsFile{}
+	f.Prowlarr = prowlarrSettings{IndexersAlwaysOn: []string{}, AllOnMinutes: 5}
+	f.Plex = plexSettings{
+		StopTimes:       []string{"00:00", "01:00"},
+		StopUsers:       []string{},
+		StopMessage:     "Session stopped by an automatic task. Resume playback if you're not asleep.",
+		TranscodeAlerts: true,
+		History:         true,
+	}
+	f.Cleanup = cleanupSettings{Time: "01:00", Delete: true, DaysLeftPosters: true,
+		MovieAgeDays: 30, MovieDelayDays: 30, SeasonAgeDays: 15, SeasonDelayDays: 15}
+	f.Qbit.IntervalHours = 4
+	f.Qbit.Untagged.SeedDays, f.Qbit.Untagged.Ratio = 30, 1.5
+	f.Qbit.Long.Tag, f.Qbit.Long.SeedDays, f.Qbit.Long.Ratio = "long", 90, -1
+	f.Qbit.Short.Tag, f.Qbit.Short.SeedHours, f.Qbit.Short.Ratio = "short", 60, 1
+	return f
+}
+
+func trimURL(u string) string { return strings.TrimRight(strings.TrimSpace(u), "/") }
+
+func cleanList(l []string) []string { return splitList(strings.Join(l, ",")) }
+
+// apply checks the file's values and puts them in c. The error names the
+// setting as it's spelt in the file.
+func (f settingsFile) apply(c *Config) error {
+	var errs []string
+	bad := func(key string, err error) {
+		if err != nil {
+			errs = append(errs, key+": "+err.Error())
+		}
+	}
+	positive := func(key string, v float64) {
+		if v <= 0 {
+			bad(key, errors.New("must be above 0"))
+		}
+	}
+	limit := func(key string, v float64) {
+		if v <= 0 && v != -1 {
+			bad(key, errors.New("must be above 0, or -1 for no limit"))
+		}
+	}
+
+	c.SonarrURL, c.SonarrPublicURL = trimURL(f.Sonarr.URL), trimURL(f.Sonarr.PublicURL)
+	if c.SonarrPublicURL == "" {
+		c.SonarrPublicURL = c.SonarrURL
+	}
+	c.RadarrURL, c.RadarrPublicURL = trimURL(f.Radarr.URL), trimURL(f.Radarr.PublicURL)
+	if c.RadarrPublicURL == "" {
+		c.RadarrPublicURL = c.RadarrURL
+	}
+
+	c.ProwlarrURL = trimURL(f.Prowlarr.URL)
+	c.DefaultIndexerNames = cleanList(f.Prowlarr.IndexersAlwaysOn)
+	if c.ProwlarrURL != "" && len(c.DefaultIndexerNames) == 0 {
+		bad("prowlarr.indexers_always_on", errors.New("at least one indexer, with prowlarr.url set"))
+	}
+	positive("prowlarr.all_on_minutes", f.Prowlarr.AllOnMinutes)
+	c.EnableDuration = time.Duration(f.Prowlarr.AllOnMinutes * float64(time.Minute))
+
+	c.SeerrURL = trimURL(f.Seerr.URL)
+
+	c.PlexURL = trimURL(f.Plex.URL)
+	c.PlexStopTimes = nil
+	if ts := cleanList(f.Plex.StopTimes); len(ts) > 0 {
+		var err error
+		c.PlexStopTimes, err = parseTimes(strings.Join(ts, ","))
+		bad("plex.stop_times", err)
+	}
+	c.PlexStopUsers = cleanList(f.Plex.StopUsers)
+	c.PlexStopMsg = strings.TrimSpace(f.Plex.StopMessage)
+	if c.PlexStopMsg == "" {
+		bad("plex.stop_message", errors.New("can't be empty"))
+	}
+	c.PlexTranscodeNotify, c.PlexHistory = f.Plex.TranscodeAlerts, f.Plex.History
+
+	if ts, err := parseTimes(f.Cleanup.Time); err != nil {
+		bad("cleanup.time", err)
+	} else if len(ts) != 1 {
+		bad("cleanup.time", errors.New("one time, like 01:00"))
+	} else {
+		c.CleanupTime = ts[0]
+	}
+	c.CleanupDelete, c.CleanupOverlays = f.Cleanup.Delete, f.Cleanup.DaysLeftPosters
+	for key, n := range map[string]int{"cleanup.movie_age_days": f.Cleanup.MovieAgeDays, "cleanup.movie_delay_days": f.Cleanup.MovieDelayDays,
+		"cleanup.season_age_days": f.Cleanup.SeasonAgeDays, "cleanup.season_delay_days": f.Cleanup.SeasonDelayDays} {
+		if n < 0 {
+			bad(key, errors.New("whole days, 0 or more"))
+		}
+	}
+	c.CleanupRules = cleanupRuleSettings{
+		Owner:         strings.TrimSpace(f.Cleanup.Owner),
+		SharedUser:    strings.TrimSpace(f.Cleanup.SharedUser),
+		AlwaysUser:    strings.TrimSpace(f.Cleanup.AlwaysUser),
+		MovieAgeDays:  f.Cleanup.MovieAgeDays,
+		MovieDelay:    f.Cleanup.MovieDelayDays,
+		SeasonAgeDays: f.Cleanup.SeasonAgeDays,
+		SeasonDelay:   f.Cleanup.SeasonDelayDays,
+	}
+	c.MaintainerrURL = trimURL(f.Cleanup.MaintainerrURL)
+
+	q := f.Qbit
+	c.QbitURL = trimURL(q.URL)
+	positive("qbittorrent.interval_hours", q.IntervalHours)
+	positive("qbittorrent.untagged.seed_days", q.Untagged.SeedDays)
+	positive("qbittorrent.untagged.ratio", q.Untagged.Ratio)
+	limit("qbittorrent.long.seed_days", q.Long.SeedDays)
+	limit("qbittorrent.long.ratio", q.Long.Ratio)
+	limit("qbittorrent.short.seed_hours", q.Short.SeedHours)
+	limit("qbittorrent.short.ratio", q.Short.Ratio)
+	c.QbitInterval = time.Duration(q.IntervalHours * float64(time.Hour))
+	c.QbitMaxSeedDays, c.QbitMaxRatio = q.Untagged.SeedDays, q.Untagged.Ratio
+	c.QbitLongTag, c.QbitLongDays, c.QbitLongRatio = strings.TrimSpace(q.Long.Tag), q.Long.SeedDays, q.Long.Ratio
+	c.QbitShortTag, c.QbitShortHours, c.QbitShortRatio = strings.TrimSpace(q.Short.Tag), q.Short.SeedHours, q.Short.Ratio
+
+	c.NtfyURL = trimURL(f.Ntfy.URL)
+	c.Debug = f.Debug
+
+	if len(errs) > 0 {
+		return errors.New(strings.Join(errs, "; "))
+	}
+	return nil
+}
+
+// settingsFromConfig is c as settings.json spells it.
+func settingsFromConfig(c *Config) settingsFile {
+	f := settingsFile{}
+	public := func(url, pub string) string {
+		if pub == url {
+			return ""
+		}
+		return pub
+	}
+	f.Sonarr = linkPublic{c.SonarrURL, public(c.SonarrURL, c.SonarrPublicURL)}
+	f.Radarr = linkPublic{c.RadarrURL, public(c.RadarrURL, c.RadarrPublicURL)}
+	f.Prowlarr = prowlarrSettings{c.ProwlarrURL, append([]string{}, c.DefaultIndexerNames...), c.EnableDuration.Minutes()}
+	f.Seerr = link{c.SeerrURL}
+	times := []string{}
+	for _, t := range c.PlexStopTimes {
+		times = append(times, fmt.Sprintf("%02d:%02d", t.hour, t.min))
+	}
+	f.Plex = plexSettings{c.PlexURL, times, append([]string{}, c.PlexStopUsers...), c.PlexStopMsg, c.PlexTranscodeNotify, c.PlexHistory}
+	r := c.CleanupRules
+	f.Cleanup = cleanupSettings{fmtTimes([]timeOfDay{c.CleanupTime}), c.CleanupDelete, c.CleanupOverlays,
+		r.MovieAgeDays, r.MovieDelay, r.SeasonAgeDays, r.SeasonDelay, r.Owner, r.SharedUser, r.AlwaysUser, c.MaintainerrURL}
+	f.Qbit.URL, f.Qbit.IntervalHours = c.QbitURL, c.QbitInterval.Hours()
+	f.Qbit.Untagged.SeedDays, f.Qbit.Untagged.Ratio = c.QbitMaxSeedDays, c.QbitMaxRatio
+	f.Qbit.Long.Tag, f.Qbit.Long.SeedDays, f.Qbit.Long.Ratio = c.QbitLongTag, c.QbitLongDays, c.QbitLongRatio
+	f.Qbit.Short.Tag, f.Qbit.Short.SeedHours, f.Qbit.Short.Ratio = c.QbitShortTag, c.QbitShortHours, c.QbitShortRatio
+	f.Ntfy = link{c.NtfyURL}
+	f.Debug = c.Debug
+	return f
+}
+
+func encodeSettings(f settingsFile) []byte {
+	raw, _ := json.MarshalIndent(f, "", "  ")
+	return append(raw, '\n')
+}
+
+// writeSettingsFile writes f in full. No file (no log directory): nothing.
+func writeSettingsFile(f settingsFile) error {
+	if settingsPath == "" {
+		return nil
+	}
+	tmp := settingsPath + ".tmp"
+	err := os.WriteFile(tmp, encodeSettings(f), 0644)
+	if err == nil {
+		err = os.Rename(tmp, settingsPath)
+	}
+	return err
+}
+
+// readSettingsFile reads settings.json over the defaults. A missing file is
+// written with the defaults. A key the file has but controllarr doesn't know
+// (misspelt, or from an older version) is reported and the file is left as it
+// is, so nothing in it is lost; the rest still counts. rewrite: the caller
+// may write the file back in full (loadConfig does, tidied).
+func readSettingsFile() (settingsFile, []byte, bool, error) {
+	f := defaultSettingsFile()
+	if settingsPath == "" {
+		return f, nil, false, nil
+	}
+	raw, err := os.ReadFile(settingsPath)
+	if os.IsNotExist(err) {
+		if err := writeSettingsFile(f); err != nil {
+			return f, nil, false, fmt.Errorf("writing %s: %v", settingsPath, err)
+		}
+		logInfo("Settings: wrote %s with the defaults — fill in the links and names, then restart", settingsPath)
+		return f, encodeSettings(f), true, nil
+	}
+	if err != nil {
+		return f, nil, false, err
+	}
+	strict := json.NewDecoder(bytes.NewReader(raw))
+	strict.DisallowUnknownFields()
+	probe := defaultSettingsFile()
+	if err := strict.Decode(&probe); err == nil {
+		return probe, raw, true, nil
+	} else if !strings.Contains(err.Error(), "unknown field") {
+		return f, nil, false, fmt.Errorf("%s isn't valid JSON for the settings — %v", settingsPath, err)
+	} else {
+		logError("Settings: %s has %s, which controllarr doesn't know (misspelt?). The rest counts; the file is left as it is.",
+			settingsPath, strings.TrimPrefix(err.Error(), "json: "))
+	}
+	if err := json.Unmarshal(raw, &f); err != nil {
+		return defaultSettingsFile(), nil, false, fmt.Errorf("%s isn't valid JSON for the settings — %v", settingsPath, err)
+	}
+	return f, raw, false, nil
+}

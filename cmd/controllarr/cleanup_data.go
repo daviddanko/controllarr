@@ -382,10 +382,10 @@ func plexSections() ([]plexSection, error) {
 
 func takeCleanupSnapshot(now time.Time) (*cleanupSnapshot, error) {
 	if conf().PlexURL == "" || conf().PlexToken == "" {
-		return nil, fmt.Errorf("PLEX_URL / PLEX_TOKEN not set")
+		return nil, fmt.Errorf("plex.url or PLEX_TOKEN not set")
 	}
 	if conf().SonarrURL == "" {
-		return nil, fmt.Errorf("SONARR_URL not set")
+		return nil, fmt.Errorf("sonarr.url not set")
 	}
 	names, _, err := plexUserNames()
 	if err != nil {

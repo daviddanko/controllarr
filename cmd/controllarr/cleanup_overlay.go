@@ -168,7 +168,7 @@ func overlaySync() {
 // line for the page.
 func overlayPurge() string {
 	if errs, _ := saveSettings(func(key string) (string, bool) {
-		return "false", key == "CLEANUP_OVERLAYS"
+		return "false", key == "cleanup.days_left_posters"
 	}); len(errs) > 0 {
 		return "Couldn't turn Days-left posters off."
 	}

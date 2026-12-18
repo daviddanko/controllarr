@@ -104,3 +104,11 @@ func startupProbe(fn func() error) error {
 	}
 	return err
 }
+
+// orNone is s, or "none" when it's empty (for log lines).
+func orNone(s string) string {
+	if s == "" {
+		return "none"
+	}
+	return s
+}

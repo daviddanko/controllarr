@@ -14,28 +14,90 @@ import (
 func testSettingsEnv(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	oldCfg, oldPath, oldLog := *conf(), settingsPath, logFilePath
-	oldDef, oldOver := settingsDefaults, settingsOver
+	oldCfg, oldPath, oldLog, oldDef := *conf(), settingsPath, logFilePath, settingsDefaults
 	t.Cleanup(func() {
 		setConf(oldCfg)
-		settingsPath, logFilePath, settingsDefaults, settingsOver = oldPath, oldLog, oldDef, oldOver
+		settingsPath, logFilePath, settingsDefaults = oldPath, oldLog, oldDef
 	})
 	logFilePath = filepath.Join(dir, "controllarr.log")
-	settingsDefaults, settingsOver = map[string]string{}, map[string]string{}
-	setConf(Config{
-		DefaultIndexerNames: []string{"a", "b"}, EnableDuration: 300 * time.Second,
-		PlexURL: "http://plex", PlexToken: "x", PlexStopTimes: []timeOfDay{{23, 0}}, PlexStopUsers: []string{"kid"},
-		PlexStopMsg: "bye", CleanupTime: timeOfDay{1, 0},
-		CleanupRules: cleanupRuleSettings{MovieAgeDays: 30, MovieDelay: 30, SeasonAgeDays: 15, SeasonDelay: 15},
-	})
+	settingsPath = filepath.Join(dir, "settings.json")
+	settingsDefaults = map[string]string{}
+	var c Config
+	defaultSettingsFile().apply(&c)
+	c.DefaultIndexerNames, c.EnableDuration = []string{"a", "b"}, 300*time.Second
+	c.PlexURL, c.PlexToken, c.PlexStopTimes, c.PlexStopUsers, c.PlexStopMsg = "http://plex", "x", []timeOfDay{{23, 0}}, []string{"kid"}, "bye"
+	setConf(c)
 	return dir
 }
 
-func TestSettingsSaveAndReload(t *testing.T) {
-	dir := testSettingsEnv(t)
-	setupSettings()
+func readSaved(t *testing.T, dir string) settingsFile {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(dir, "settings.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f settingsFile
+	if err := json.Unmarshal(raw, &f); err != nil {
+		t.Fatalf("%v\n%s", err, raw)
+	}
+	return f
+}
 
-	form := url.Values{"PLEX_STOP_TIMES": {"23:30, 1:05"}, "PROWLARR_ENABLE_DURATION_MINUTES": {"5"}, "LOG_LEVEL": {"false", "true"}}
+func TestSettingsFileFirstStartAndReload(t *testing.T) {
+	dir := testSettingsEnv(t)
+	t.Setenv("PLEX_TOKEN", "")
+
+	// first start: no file, so one is written with the defaults
+	c := loadConfig()
+	f := readSaved(t, dir)
+	if f.Cleanup.Time != "01:00" || !f.Cleanup.Delete || f.Qbit.Short.Ratio != 1 || f.Plex.URL != "" || len(f.Plex.StopUsers) != 0 {
+		t.Fatalf("defaults not written: %+v", f)
+	}
+	if c.PlexURL != "" || c.ProwlarrURL != "" || fmtTimes(c.PlexStopTimes) != "00:00, 01:00" {
+		t.Fatalf("defaults not applied: %+v", c)
+	}
+	raw, _ := os.ReadFile(filepath.Join(dir, "settings.json"))
+	for _, want := range []string{`"sonarr": {`, `"url": ""`, `"indexers_always_on": []`, `"stop_users": []`} {
+		if !strings.Contains(string(raw), want) {
+			t.Fatalf("placeholder %s missing:\n%s", want, raw)
+		}
+	}
+
+	// a hand-edited file that leaves things out: the rest keeps its default,
+	// and the file is written back in full
+	os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"radarr": {"url": "http://radarr:7878/"}, "cleanup": {"season_age_days": 20}}`), 0644)
+	t.Setenv("RADARR_API_KEY", "k")
+	c = loadConfig()
+	if c.RadarrURL != "http://radarr:7878" || c.RadarrPublicURL != c.RadarrURL || c.CleanupRules.SeasonAgeDays != 20 || c.CleanupRules.MovieAgeDays != 30 || c.RadarrAPIKey != "k" {
+		t.Fatalf("file not applied over the defaults: %+v", c)
+	}
+	if f = readSaved(t, dir); f.Cleanup.MovieAgeDays != 30 || f.Radarr.URL != "http://radarr:7878" || f.Qbit.Long.Tag != "long" {
+		t.Fatalf("file not filled in: %+v", f)
+	}
+
+	// an unknown key: reported, the rest counts, the file stays as it is
+	odd := []byte(`{"cleanup": {"season_age_days": 9, "unwatched_days": 3}}`)
+	os.WriteFile(filepath.Join(dir, "settings.json"), odd, 0644)
+	if c = loadConfig(); c.CleanupRules.SeasonAgeDays != 9 {
+		t.Fatalf("known value lost next to an unknown one: %+v", c.CleanupRules)
+	}
+	if raw, _ := os.ReadFile(filepath.Join(dir, "settings.json")); string(raw) != string(odd) {
+		t.Fatalf("file with an unknown key rewritten:\n%s", raw)
+	}
+
+	// a bad value is an error naming it
+	bad := defaultSettingsFile()
+	bad.Plex.StopTimes = []string{"25:00"}
+	bad.Qbit.Long.Ratio = 0
+	var cc Config
+	if err := bad.apply(&cc); err == nil || !strings.Contains(err.Error(), "plex.stop_times") || !strings.Contains(err.Error(), "qbittorrent.long.ratio") {
+		t.Fatalf("bad values: %v", err)
+	}
+}
+
+func TestSettingsSaveWritesTheFile(t *testing.T) {
+	dir := testSettingsEnv(t)
+	form := url.Values{"plex.stop_times": {"23:30, 1:05"}, "prowlarr.all_on_minutes": {"5"}, "debug": {"false", "true"}}
 	errs, changed := saveSettings(func(k string) (string, bool) {
 		v, ok := form[k]
 		if !ok {
@@ -46,82 +108,43 @@ func TestSettingsSaveAndReload(t *testing.T) {
 	if len(errs) > 0 || len(changed) != 2 {
 		t.Fatalf("errs %v changed %v", errs, changed)
 	}
-	if got := fmtTimes(conf().PlexStopTimes); got != "23:30, 01:05" || !conf().Debug {
-		t.Fatalf("not applied: %s debug=%v", got, conf().Debug)
+	f := readSaved(t, dir)
+	if strings.Join(f.Plex.StopTimes, ",") != "23:30,01:05" || !f.Debug || f.Plex.URL != "http://plex" || f.Plex.StopUsers[0] != "kid" {
+		t.Fatalf("file: %+v", f)
 	}
-	raw, _ := os.ReadFile(filepath.Join(dir, "settings.json"))
-	var saved map[string]string
-	json.Unmarshal(raw, &saved)
-	if len(saved) != 2 || saved["PLEX_STOP_TIMES"] != "23:30, 01:05" || saved["LOG_LEVEL"] != "true" {
-		t.Fatalf("file: %s", raw)
+	var back Config
+	if err := f.apply(&back); err != nil || fmtTimes(back.PlexStopTimes) != "23:30, 01:05" {
+		t.Fatalf("file doesn't read back: %v %+v", err, back)
 	}
 
 	// a bad value: nothing changes
 	errs, _ = saveSettings(func(k string) (string, bool) {
-		if k == "PLEX_STOP_TIMES" {
+		switch k {
+		case "plex.stop_times":
 			return "25:00", true
-		}
-		if k == "LOG_LEVEL" {
+		case "debug":
 			return "false", true
 		}
 		return "", false
 	})
-	if errs["PLEX_STOP_TIMES"] == "" || !conf().Debug {
+	if errs["plex.stop_times"] == "" || !conf().Debug {
 		t.Fatalf("bad value went through: %v debug=%v", errs, conf().Debug)
-	}
-
-	// back to the env value: dropped from the file
-	saveSettings(func(k string) (string, bool) {
-		if k == "LOG_LEVEL" {
-			return "false", true
-		}
-		return "", false
-	})
-	raw, _ = os.ReadFile(filepath.Join(dir, "settings.json"))
-	saved = nil
-	json.Unmarshal(raw, &saved)
-	if _, ok := saved["LOG_LEVEL"]; ok || len(saved) != 1 {
-		t.Fatalf("env value kept in the file: %s", raw)
-	}
-
-	// a restart: env config again, file applied over it
-	c := *conf()
-	c.PlexStopTimes = []timeOfDay{{23, 0}}
-	setConf(c)
-	settingsDefaults, settingsOver = map[string]string{}, map[string]string{}
-	setupSettings()
-	if got := fmtTimes(conf().PlexStopTimes); got != "23:30, 01:05" {
-		t.Fatalf("not reloaded: %s", got)
-	}
-	// compose changed to the saved value: no longer an override, so it
-	// leaves the file at start
-	c = *conf()
-	c.PlexStopTimes = []timeOfDay{{23, 30}, {1, 5}}
-	setConf(c)
-	settingsDefaults, settingsOver = map[string]string{}, map[string]string{}
-	setupSettings()
-	raw, _ = os.ReadFile(filepath.Join(dir, "settings.json"))
-	saved = nil
-	json.Unmarshal(raw, &saved)
-	if len(saved) != 0 || len(settingsOver) != 0 {
-		t.Fatalf("value the env now matches kept: file %s, over %v", raw, settingsOver)
 	}
 }
 
 func TestSettingsPageRenders(t *testing.T) {
 	testSettingsEnv(t)
-	setupSettings()
 	rec := httptest.NewRecorder()
 	handleSettings(rec, httptest.NewRequest("GET", "/settings", nil))
 	body := rec.Body.String()
-	if rec.Code != 200 || !strings.Contains(body, "</html>") || !strings.Contains(body, `id="PLEX_STOP_TIMES"`) {
+	if rec.Code != 200 || !strings.Contains(body, "</html>") || !strings.Contains(body, `id="plex.stop_times"`) {
 		t.Fatalf("status %d\n%s", rec.Code, body)
 	}
-	if strings.Contains(body, "QBIT_INTERVAL_HOURS") {
+	if strings.Contains(body, "qbittorrent.interval_hours") {
 		t.Fatal("qBittorrent settings shown without QBIT_URL")
 	}
 	rec = httptest.NewRecorder()
-	req := httptest.NewRequest("POST", "/settings", strings.NewReader("PLEX_STOP_TIMES=25:00"))
+	req := httptest.NewRequest("POST", "/settings", strings.NewReader("plex.stop_times=25:00"))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	handleSettings(rec, req)
 	if rec.Code != 422 || !strings.Contains(rec.Body.String(), "isn&#39;t a time") {
@@ -171,37 +194,6 @@ func TestCleanupPagesRender(t *testing.T) {
 			if strings.Contains(body, "Shadow mode") || strings.Contains(body, "Kept: 0") || strings.Contains(body, "<span>Open</span>") {
 				t.Fatal("overview still shows shadow mode / Kept: 0 / Open")
 			}
-		}
-	}
-}
-
-func TestLogLevelDriftUsesEnvSpelling(t *testing.T) {
-	for _, s := range settingsList {
-		if s.Key != "LOG_LEVEL" {
-			continue
-		}
-		if got := s.envValue("true"); got != "debug" {
-			t.Errorf("on: got LOG_LEVEL=%s, want debug", got)
-		}
-		if got := s.envValue("false"); got != "info" {
-			t.Errorf("off: got LOG_LEVEL=%s, want info", got)
-		}
-		return
-	}
-	t.Fatal("no LOG_LEVEL setting")
-}
-
-func TestComposeEnvLine(t *testing.T) {
-	for in, want := range map[[2]string]string{
-		{"CLEANUP_DELETE", "true"}:        "CLEANUP_DELETE: true",
-		{"QBIT_MAX_RATIO", "-1"}:          "QBIT_MAX_RATIO: -1",
-		{"PLEX_STOP_TIMES", "23:00"}:      `PLEX_STOP_TIMES: "23:00"`,
-		{"PLEX_STOP_USERS", "a, b"}:       `PLEX_STOP_USERS: "a, b"`,
-		{"CLEANUP_SHARED_USER", ""}:       `CLEANUP_SHARED_USER: ""`,
-		{"PLEX_STOP_MESSAGE", `Say "hi"`}: `PLEX_STOP_MESSAGE: "Say \"hi\""`,
-	} {
-		if got := composeEnvLine(in[0], in[1]); got != want {
-			t.Errorf("%v: got %s, want %s", in, got, want)
 		}
 	}
 }

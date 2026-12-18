@@ -253,7 +253,7 @@ func sonarrCall(method, p string, body, out interface{}) error {
 
 func deleteMovie(it *cleanupItem) error {
 	if conf().RadarrURL == "" {
-		return fmt.Errorf("RADARR_URL isn't set")
+		return fmt.Errorf("radarr.url isn't set")
 	}
 	if it.TMDB == 0 {
 		return fmt.Errorf("no TMDB id in Plex, so it can't be found in Radarr")

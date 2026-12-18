@@ -277,6 +277,10 @@ func triggerEnable() {
 }
 
 func handleEnableProwlarr(w http.ResponseWriter, r *http.Request) {
+	if conf().ProwlarrURL == "" {
+		http.Error(w, "Prowlarr is off: prowlarr.url isn't set in settings.json", http.StatusServiceUnavailable)
+		return
+	}
 	go triggerEnable()
 	fmt.Fprint(w, "OK")
 }

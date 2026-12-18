@@ -116,15 +116,15 @@ func cleanupCol(id string) *cleanupCollection {
 func setupCleanup() {
 	cleanupCols = cleanupCollections(conf().CleanupRules)
 	if conf().SeerrURL == "" {
-		logCleanup("Cleanup: SEERR_URL not set — off")
+		logCleanup("Cleanup: seerr.url not set — off")
 		return
 	}
 	if conf().PlexURL == "" || conf().PlexToken == "" || conf().SonarrURL == "" {
-		logError("Cleanup: needs PLEX_URL, PLEX_TOKEN and SONARR_URL as well as SEERR_URL — off")
+		logError("Cleanup: needs plex.url (and PLEX_TOKEN) and sonarr.url as well as seerr.url — off")
 		return
 	}
 	if conf().CleanupDelete && conf().RadarrURL == "" {
-		logError("Cleanup: CLEANUP_DELETE is on but RADARR_URL isn't set, and movies are deleted through Radarr — off")
+		logError("Cleanup: cleanup.delete is on but radarr.url isn't set, and movies are deleted through Radarr — off")
 		return
 	}
 	// everything Cleanup keeps sits in its own folder next to the log

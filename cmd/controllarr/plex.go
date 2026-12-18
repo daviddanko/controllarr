@@ -213,6 +213,10 @@ func stopPlexSessions() {
 
 func startPlexScheduler() {
 	for {
+		if len(conf().PlexStopTimes) == 0 {
+			<-settingsChanged() // no stop times: nothing to wait for until some are set
+			continue
+		}
 		next := nextStopTime()
 		logPlexDebug("Plex: next session stop at %s (in %s)", next.Format("15:04"), time.Until(next).Round(time.Second))
 		select {
