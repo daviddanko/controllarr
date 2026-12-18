@@ -1175,13 +1175,13 @@ h1 a:hover { color: var(--text-dim); }
   font-size: .9rem; color: var(--text-dim); -webkit-tap-highlight-color: transparent;
 }
 .filters > summary::-webkit-details-marker { display: none; }
-.filters > summary b { color: var(--text); font-weight: 600; }
-.filters > summary svg.fi { width: 1rem; height: 1rem; color: var(--text-faint); flex: none; }
+.filters > summary b { color: var(--accent); font-weight: 600; }
+.filters > summary svg.fi { width: 1rem; height: 1rem; color: var(--accent); flex: none; }
 .filters > summary em { flex: 1; min-width: 0; text-align: right; font-style: normal; color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .filters > summary .chev { width: 1rem; height: 1rem; color: var(--text-faint); flex: none; margin-left: auto; transition: transform .15s; }
 .filters > summary em + .reset + .chev { margin-left: 0; }
 .filters[open] > summary .chev { transform: rotate(180deg); }
-.filters > summary:hover b, .filters > summary:hover .chev { color: var(--accent); }
+.filters > summary:hover .chev { color: var(--accent); }
 .filters[open] { padding-bottom: 1rem; }
 .filters[open] > summary { border-bottom: 1px solid var(--line-soft); margin-bottom: 1rem; }
 .fgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 0 1.75rem; }
@@ -1203,7 +1203,7 @@ h1 a:hover { color: var(--text-dim); }
 }
 .opts a small { color: var(--text-faint); font-size: .75rem; font-variant-numeric: tabular-nums; }
 .opts a:hover { background: var(--surface-2); color: var(--text); }
-.opts a.on { background: rgba(255, 209, 102, .1); color: var(--accent); font-weight: 550; }
+.opts a.on { background: rgba(255, 209, 102, .1); box-shadow: inset 0 0 0 1px rgba(255, 209, 102, .45); color: var(--accent); font-weight: 550; }
 .opts a.on small { color: var(--accent); opacity: .8; }
 .chips { display: flex; flex-wrap: wrap; gap: .3rem; }
 .chips a {

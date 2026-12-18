@@ -829,23 +829,39 @@ h1 a:hover { color: var(--text-dim); }
 .stat b { font-size: 1.05rem; font-weight: 650; letter-spacing: -.01em; line-height: 1.25; font-variant-numeric: tabular-nums; }
 .stat span { font-size: .64rem; color: var(--text-faint); text-transform: uppercase; letter-spacing: .07em; font-weight: 600; }
 
-.layout { display: grid; grid-template-columns: 14.5rem minmax(0, 1fr); gap: 2.25rem; max-width: 1200px; margin: 0 auto; align-items: start; }
+.layout { max-width: 1200px; margin: 0 auto; }
 
-/* ── sidebar ── */
-.side { position: sticky; top: 1rem; }
-.side h3 {
-  margin: 1.35rem 0 .4rem; padding: 0 .1rem;
+/* ── collections, rules and status: a closed panel at the top, like History's filters ── */
+.filters { background: var(--surface); border: 1px solid var(--line-soft); border-radius: 12px; padding: 0 1rem; margin-bottom: 1.25rem; }
+.filters > summary {
+  display: flex; align-items: center; gap: .6rem; padding: .65rem 0; cursor: pointer; list-style: none;
+  font-size: .9rem; color: var(--text-dim); -webkit-tap-highlight-color: transparent;
+}
+.filters > summary::-webkit-details-marker { display: none; }
+.filters > summary b { color: var(--accent); font-weight: 600; }
+.filters > summary svg.fi { width: 1rem; height: 1rem; color: var(--accent); flex: none; }
+.filters > summary em { flex: 1; min-width: 0; text-align: right; font-style: normal; color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.filters > summary em.ok { color: var(--ok); }
+.filters > summary em.bad { color: var(--err); }
+.filters > summary .chev { width: 1rem; height: 1rem; color: var(--text-faint); flex: none; margin-left: auto; transition: transform .15s; }
+.filters > summary em + .chev { margin-left: 0; }
+.filters[open] > summary .chev { transform: rotate(180deg); }
+.filters > summary:hover .chev { color: var(--accent); }
+.filters[open] { padding-bottom: 1rem; }
+.filters[open] > summary { border-bottom: 1px solid var(--line-soft); margin-bottom: .1rem; }
+.fgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 0 1.75rem; }
+.filters h3 {
+  margin: 1.1rem 0 .4rem; padding: 0 .1rem;
   font-size: .68rem; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--text-faint);
 }
-.side h3:first-child { margin-top: .35rem; }
 .opts { display: flex; flex-direction: column; gap: 1px; }
 .opts a {
   display: flex; justify-content: space-between; gap: .5rem; align-items: baseline;
   padding: .3rem .6rem; border-radius: 7px; text-decoration: none; font-size: .87rem; color: var(--text-dim);
 }
 .opts a small { color: var(--text-faint); font-size: .75rem; font-variant-numeric: tabular-nums; }
-.opts a:hover { background: var(--surface); color: var(--text); }
-.opts a.on { background: var(--tint); color: var(--accent); font-weight: 550; }
+.opts a:hover { background: var(--surface-2); color: var(--text); }
+.opts a.on { background: var(--tint); box-shadow: inset 0 0 0 1px var(--tint-line); color: var(--accent); font-weight: 550; }
 .opts a.on small { color: var(--accent); opacity: .8; }
 .opts a.warn small { color: var(--err); }
 .opts .gap { height: .5rem; }
@@ -858,7 +874,7 @@ h1 a:hover { color: var(--text-dim); }
 .note { font-size: .76rem; color: var(--text-faint); line-height: 1.45; margin: .55rem .1rem 0; }
 .add { display: flex; flex-direction: column; gap: .4rem; }
 .add select {
-  width: 100%; background: var(--surface); border: 1px solid var(--line-soft); border-radius: 9px;
+  width: 100%; background: var(--bg); border: 1px solid var(--line-soft); border-radius: 9px;
   color: var(--text); padding: .4rem .55rem; font-size: .82rem;
 }
 .add select:focus { outline: none; border-color: var(--accent); }
@@ -867,7 +883,7 @@ h1 a:hover { color: var(--text-dim); }
   color: var(--text-dim); padding: .35rem .7rem; font-size: .8rem; cursor: pointer;
 }
 .btn:hover { color: var(--accent); border-color: var(--tint-line); }
-.status { margin-top: 1.6rem; padding-top: 1rem; border-top: 1px solid var(--line-soft); font-size: .8rem; color: var(--text-dim); display: flex; flex-direction: column; gap: .35rem; }
+.status { font-size: .8rem; color: var(--text-dim); display: flex; flex-direction: column; gap: .35rem; }
 .status .st { display: flex; align-items: center; gap: .5rem; }
 .status a.st { text-decoration: none; }
 .status a.st:hover { color: var(--text); }
@@ -1105,22 +1121,7 @@ a.btn { text-decoration: none; display: inline-block; }
   .sub + .sub { display: none; }
   .swap { display: block; position: absolute; inset: -.4rem -.6rem; -webkit-tap-highlight-color: transparent; }
   .stat { gap: 1.1rem; }
-  .layout { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .side { position: static; }
-  /* collections become a row of chips; rules and status fold away */
-  .side > h3:first-of-type { display: none; }
-  .opts { flex-direction: row; flex-wrap: wrap; gap: .35rem; margin-bottom: 1rem; }
-  .opts .gap { display: none; }
-  .opts a { padding: .25rem .65rem; border-radius: 99px; border: 1px solid var(--line-soft); font-size: .82rem; }
-  .opts a.on { border-color: var(--tint-line); }
-  .more { background: var(--surface); border: 1px solid var(--line-soft); border-radius: 12px; padding: 0 .9rem; margin-bottom: 1rem; }
-  .more > summary { display: flex; justify-content: space-between; padding: .65rem 0; cursor: pointer; list-style: none; font-size: .88rem; color: var(--text-dim); }
-  .more > summary::-webkit-details-marker { display: none; }
-  .more > summary em { font-style: normal; color: var(--accent); }
-  .more > summary em.ok { color: var(--ok); }
-  .more > summary em.bad { color: var(--err); }
-  .more[open] { padding-bottom: 1rem; }
-  .more[open] > summary { border-bottom: 1px solid var(--line-soft); }
+  .filters { margin-bottom: .75rem; }
   .phone-only { display: flex; }
   .row { grid-template-columns: 2.6rem minmax(0, 1fr) 2rem; gap: .15rem .8rem; align-items: start; padding: .7rem .8rem; }
   .poster { width: 2.6rem; height: 3.9rem; grid-row: span 2; }
@@ -1133,10 +1134,6 @@ a.btn { text-decoration: none; display: inline-block; }
   .why { grid-column: 2 / -1; grid-row: 2; }
   .pop { left: -3.4rem; right: auto; max-width: calc(100vw - 2.5rem); }
   form.i { grid-column: 3; grid-row: 1; }
-}
-@media (min-width: 901px) {
-  .more { display: contents; }
-  .more > summary { display: none; }
 }
 ` + tabbarCSS + `</style>
 </head>
@@ -1216,32 +1213,32 @@ a.btn { text-decoration: none; display: inline-block; }
 </main>
 {{else}}
 <div class="layout">
-<aside class="side rail">` + railHead("/cleanup") + `
+<aside class="side rail navonly">` + railHead("/cleanup") + `</aside>
+<main>
 <a class="back" href="/cleanup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>All collections</a>
-<h3>Collections</h3>
+<details class="filters">
+<summary><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M4.5 8h7M6.5 12h3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><b>{{range .Opts}}{{if .On}}{{.Label}}{{end}}{{end}}</b>{{if .Err}}<em class="bad">last run failed</em>{{else if and .HasMaint (not .MaintErr) .Ran}}{{if .Differences}}<em class="bad">{{.Differences}} not like Maintainerr</em>{{else}}<em class="ok">same as Maintainerr</em>{{end}}{{else}}<em>shadow mode</em>{{end}}<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+<div class="fgrid">
+<div class="fg"><h3>Collections</h3>
 <nav class="opts">
 {{range .Opts}}{{if eq .ID "kept"}}<div class="gap"></div>{{end}}<a href="/cleanup?c={{.ID}}" class="{{if .On}}on{{end}}{{if .Warn}} warn{{end}}">{{.Label}}<small>{{.Count}}</small></a>
-{{end}}</nav>
-<details class="more" open>
-<summary><span>{{if .Col}}Rules &amp; add by hand{{else}}Status{{end}}</span>{{if .Err}}<em class="bad">last run failed</em>{{else if and .HasMaint (not .MaintErr) .Ran}}{{if .Differences}}<em class="bad">{{.Differences}} not like Maintainerr</em>{{else}}<em class="ok">same as Maintainerr</em>{{end}}{{else}}<em>shadow mode</em>{{end}}</summary>
-{{with .Col}}
-<h3>Qualifies when</h3>
+{{end}}</nav></div>
+{{with .Col}}<div class="fg"><h3>Qualifies when</h3>
 {{range .RuleGroups}}<div class="rgroup">{{if .Head}}<div class="rhd">{{.Head}}</div>{{end}}<ul class="rules">{{range .Items}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
-<p class="note">Deleted {{.Delay}} after it qualifies.</p>
+<p class="note">Deleted {{.Delay}} after it qualifies.</p></div>
 {{end}}
-{{if .Candidates}}<h3>Add by hand</h3>
+{{if .Candidates}}<div class="fg"><h3>Add by hand</h3>
 <form class="add" method="post" action="/cleanup/add"><input type="hidden" name="c" value="{{.Col.ID}}"><input type="hidden" name="back" value="{{.Back}}">
 <select name="key">{{range .Candidates}}<option value="{{.ID}}">{{.Label}}</option>{{end}}</select>
-<button class="btn">Add to {{.Col.Name}}</button></form>{{end}}
+<button class="btn">Add to {{.Col.Name}}</button></form></div>{{end}}
+<div class="fg"><h3>Status</h3>
 <div class="status">
 {{if and .HasMaint .Ran (not .MaintErr) .Differences}}<a class="st" href="/cleanup?c=diff"><i class="dot bad"></i>{{.Differences}} not like Maintainerr</a>{{end}}
 {{if .Ran}}<div class="faint">Last run {{.LastRun}} · took {{.RunTook}}{{if .NextRun}}<br>Next run {{.NextRun}}{{end}}</div>{{end}}
 <div class="acts"><a class="btn" href="/cleanup?c=test">Test media</a><form method="post" action="/cleanup/run"><input type="hidden" name="back" value="{{.Back}}"><button class="btn">Run now</button></form></div>
+</div></div>
 </div>
 </details>
-</aside>
-
-<main>
 {{if .Err}}<div class="alert">Last run failed: {{.Err}}{{if .Groups}} — showing the run before it.{{end}}</div>{{end}}
 {{if .MaintErr}}<div class="alert">Couldn't read Maintainerr for the comparison: {{.MaintErr}}</div>{{end}}
 {{$p := .}}
@@ -1306,9 +1303,6 @@ a.btn { text-decoration: none; display: inline-block; }
 </div>
 {{end}}
 <script>
-// phones start with the rules/status folded away; wider screens always show them
-if (matchMedia("(max-width: 900px)").matches) document.querySelectorAll("details.more").forEach(function (d) { d.open = false; });
-
 // a popover opens upwards when it would run off the bottom of the screen
 // (and has more room above); a tile's also opens to the left near the right edge
 document.querySelectorAll(".why").forEach(function (w) {
