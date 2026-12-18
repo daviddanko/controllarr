@@ -50,6 +50,8 @@ type cuOpt struct {
 	ID, Label string
 	Count     int
 	On, Warn  bool
+	Hit       bool   // test media: in a collection or qualifies for one
+	Tag       string // test media: "12d", "next run", "kept", "2 seasons"
 }
 
 type cuSel struct {
@@ -544,17 +546,39 @@ func cleanupTest(run *cleanupRun, key, q string, now time.Time) *cuTest {
 		return t
 	}
 	for _, it := range run.Snap.Movies {
-		t.Movies = append(t.Movies, cuOpt{ID: it.Key, Label: it.Label()})
+		hit, tag := cleanupTestState(run, it, now)
+		t.Movies = append(t.Movies, cuOpt{ID: it.Key, Label: it.Label(), Hit: hit, Tag: tag})
 	}
-	shows := map[string]bool{}
+	shows := map[string]int{} // show key → index in t.Shows
+	hits := map[string]int{}  // show key → seasons in or qualifying
 	for _, it := range run.Snap.Seasons {
-		if !shows[it.ShowKey] {
-			shows[it.ShowKey] = true
+		i, ok := shows[it.ShowKey]
+		if !ok {
 			label := it.Title
 			if it.Year > 0 {
 				label = fmt.Sprintf("%s (%d)", it.Title, it.Year)
 			}
+			i = len(t.Shows)
+			shows[it.ShowKey] = i
 			t.Shows = append(t.Shows, cuOpt{ID: it.ShowKey, Label: label})
+		}
+		hit, tag := cleanupTestState(run, it, now)
+		o := &t.Shows[i]
+		switch {
+		case hit:
+			o.Hit = true
+			hits[it.ShowKey]++
+			if n := hits[it.ShowKey]; n == 1 {
+				sn := "Specials"
+				if it.Season > 0 {
+					sn = fmt.Sprintf("S%d", it.Season)
+				}
+				o.Tag = sn + " · " + tag
+			} else {
+				o.Tag = fmt.Sprintf("%d seasons", n)
+			}
+		case tag != "" && !o.Hit && o.Tag == "":
+			o.Tag = tag
 		}
 	}
 	for _, l := range [][]cuOpt{t.Movies, t.Shows} {
@@ -585,6 +609,33 @@ func cleanupTest(run *cleanupRun, key, q string, now time.Time) *cuTest {
 		t.Items = append(t.Items, cleanupTestItem(run, it, now))
 	}
 	return t
+}
+
+// cleanupTestState says, for the test media list, whether an item is in a
+// collection or qualifies for one, and a short tag: days left, "next run"
+// (qualifies, joins on the next run) or "kept". The caller holds cleanupMu.
+func cleanupTestState(run *cleanupRun, it *cleanupItem, now time.Time) (bool, string) {
+	if cleanupState.Excluded[it.Key] != nil {
+		return false, "kept"
+	}
+	for _, c := range cleanupCols {
+		if c.Seasons != (it.Kind == "season") {
+			continue
+		}
+		if e := cleanupState.Collections[c.ID][it.Key]; e != nil {
+			due := dueAt(e, c)
+			if !now.Before(due) {
+				return true, "due"
+			}
+			return true, fmt.Sprintf("%dd", int(math.Ceil(due.Sub(now).Hours()/24)))
+		}
+	}
+	for _, c := range cleanupCols {
+		if c.Seasons == (it.Kind == "season") && run.Evals[c.ID][it.Key].Match {
+			return true, "next run"
+		}
+	}
+	return false, ""
 }
 
 func cleanupTestItem(run *cleanupRun, it *cleanupItem, now time.Time) cuTestItem {
@@ -825,6 +876,8 @@ h2.due { color: var(--accent); }
 .checks li { display: flex; gap: .45rem; padding: .12rem 0; }
 .checks li::before { content: "✗"; color: var(--text-faint); width: .7rem; flex: none; font-weight: 700; }
 .checks li.y { color: var(--text); }
+.checks em { color: inherit; opacity: .8; }
+.checks li.y em { color: var(--accent); opacity: 1; }
 .checks li.y::before { content: "✓"; color: var(--ok); }
 .checks li.u::before { content: "?"; color: var(--accent); }
 .checks .verdict { margin-top: .5rem; padding-top: .5rem; border-top: 1px solid #2c313c; color: var(--text-dim); font-weight: 600; }
@@ -934,7 +987,14 @@ a.btn { text-decoration: none; display: inline-block; }
 .pcols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; margin-top: .8rem; }
 .pcols h2 { margin: 0 0 .4rem; }
 .plist { position: relative; list-style: none; margin: 0; padding: .3rem; height: calc(100vh - 14rem); min-height: 14rem; overflow-y: auto; background: var(--surface); border: 1px solid var(--line-soft); border-radius: 12px; }
-.plist a { display: block; padding: .28rem .5rem; border-radius: 7px; font-size: .84rem; color: var(--text-dim); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.plist a { display: flex; align-items: baseline; gap: .5rem; padding: .28rem .5rem; border-radius: 7px; font-size: .84rem; color: var(--text-faint); text-decoration: none; }
+.plist .lb { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.plist a::before { content: ""; flex: none; width: .45rem; height: .45rem; border-radius: 50%; align-self: center; }
+.plist a.hit { color: var(--text); }
+.plist a.hit::before { background: var(--accent); }
+.plist small { flex: none; font-size: .72rem; color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.plist a.hit small { color: var(--accent); }
+.plist a.on, .plist a.on small { color: var(--accent); }
 .plist a:hover { background: var(--surface-2); color: var(--text); }
 .plist a.on { background: var(--tint); color: var(--accent); font-weight: 550; }
 .plist .none { padding: .5rem; font-size: .8rem; color: var(--text-faint); }
@@ -1033,8 +1093,8 @@ a.btn { text-decoration: none; display: inline-block; }
 <div class="picker">
 <input id="q" class="search" type="search" placeholder="Search movies and shows" value="{{.Q}}" autocomplete="off" {{if not .Key}}autofocus{{end}}>
 <div class="pcols">
-<div><h2>Movies<span class="n">{{len .Movies}}</span></h2><ul class="plist">{{$k := .Key}}{{range .Movies}}<li><a href="/cleanup?c=test&amp;key={{.ID}}" class="{{if eq .ID $k}}on{{end}}">{{.Label}}</a></li>{{end}}<li class="none" hidden>No match</li></ul></div>
-<div><h2>Shows<span class="n">{{len .Shows}}</span></h2><ul class="plist">{{range .Shows}}<li><a href="/cleanup?c=test&amp;key={{.ID}}" class="{{if eq .ID $k}}on{{end}}">{{.Label}}</a></li>{{end}}<li class="none" hidden>No match</li></ul></div>
+<div><h2>Movies<span class="n">{{len .Movies}}</span></h2><ul class="plist">{{$k := .Key}}{{range .Movies}}<li><a href="/cleanup?c=test&amp;key={{.ID}}" class="{{if eq .ID $k}}on{{end}}{{if .Hit}} hit{{end}}"><span class="lb">{{.Label}}</span>{{if .Tag}}<small>{{.Tag}}</small>{{end}}</a></li>{{end}}<li class="none" hidden>No match</li></ul></div>
+<div><h2>Shows<span class="n">{{len .Shows}}</span></h2><ul class="plist">{{range .Shows}}<li><a href="/cleanup?c=test&amp;key={{.ID}}" class="{{if eq .ID $k}}on{{end}}{{if .Hit}} hit{{end}}"><span class="lb">{{.Label}}</span>{{if .Tag}}<small>{{.Tag}}</small>{{end}}</a></li>{{end}}<li class="none" hidden>No match</li></ul></div>
 </div>
 </div>
 <div class="tres" id="r">
@@ -1202,7 +1262,7 @@ document.querySelectorAll(".why").forEach(function (w) {
   if (!s) return;
   function norm(t) { return t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); }
   var lists = document.querySelectorAll(".plist");
-  lists.forEach(function (l) { l.querySelectorAll("li a").forEach(function (a) { a.parentNode.dataset.t = norm(a.textContent); }); });
+  lists.forEach(function (l) { l.querySelectorAll("li a").forEach(function (a) { a.parentNode.dataset.t = norm(a.querySelector(".lb").textContent); }); });
   function filter() {
     var q = norm(s.value.trim());
     lists.forEach(function (l) {
