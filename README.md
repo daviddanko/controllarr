@@ -155,13 +155,13 @@ services:
 | `PLEX_TOKEN` | The server owner's token (so the watch history covers every user). Needed with `plex.url` |
 | `QBIT_API_KEY` | qBittorrent Web UI API key |
 
-A link set in `settings.json` without its key stops the start, naming what's missing.
+A link set in `settings.json` without its key is logged (and sent to ntfy) and that part stays off; the rest starts as usual.
 
 ---
 
 ## settings.json
 
-`/config/settings.json`. On the first start controllarr writes it with the defaults below: every link and name empty, and a part with no link is off. Fill in what you use and restart. A setting the file leaves out keeps its default, and the file is written back in full (tidied), so a setting added in a new version shows up in it. A key controllarr doesn't know (misspelt?) is logged and the file is left alone. A bad value stops the start with the setting's name.
+`/config/settings.json`. On the first start controllarr writes it with the defaults below: every link and name empty, and a part with no link is off. Fill in what you use and restart. A setting the file leaves out keeps its default, and the file is written back in full (tidied), so a setting added in a new version shows up in it. Nothing in it stops the start: a key controllarr doesn't know (misspelt?) is logged, a bad value is logged and uses its default, a file that isn't valid JSON is logged and all the defaults are used, and in each case the file is left as it is so you can fix it.
 
 Everything below except the links can also be changed on [`/settings`](#settings), which writes the file back.
 
@@ -220,7 +220,7 @@ Everything below except the links can also be changed on [`/settings`](#settings
 ### Prowlarr
 | Setting | Default | Description |
 |---|---|---|
-| `prowlarr.indexers_always_on` | `[]` | Indexers kept on between searches; at least one when `prowlarr.url` is set |
+| `prowlarr.indexers_always_on` | `[]` | Indexers kept on between searches; at least one, or Prowlarr stays off |
 | `prowlarr.all_on_minutes` | `5` | How long every indexer stays on after a trigger |
 
 ### Plex

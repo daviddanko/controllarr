@@ -95,6 +95,41 @@ func TestSettingsFileFirstStartAndReload(t *testing.T) {
 	}
 }
 
+func TestSettingsProblemsDontStopTheStart(t *testing.T) {
+	dir := testSettingsEnv(t)
+	t.Cleanup(func() { offLinks = map[string][2]string{}; settingsProblems = nil })
+	t.Setenv("PLEX_TOKEN", "")
+	t.Setenv("PROWLARR_API_KEY", "k")
+	file := []byte(`{"plex": {"url": "http://plex:32400"}, "prowlarr": {"url": "http://prowlarr:9696"}, "qbittorrent": {"long": {"ratio": 0}}, "cleanup": {"time": "25:00"}}`)
+	os.WriteFile(filepath.Join(dir, "settings.json"), file, 0644)
+
+	c := loadConfig()
+	if c.PlexURL != "" || c.ProwlarrURL != "" {
+		t.Fatalf("parts without a key / indexers still on: plex %q prowlarr %q", c.PlexURL, c.ProwlarrURL)
+	}
+	if c.QbitLongRatio != -1 || fmtTimes([]timeOfDay{c.CleanupTime}) != "01:00" {
+		t.Fatalf("bad values not at their defaults: ratio %v time %v", c.QbitLongRatio, c.CleanupTime)
+	}
+	all := strings.Join(settingsProblems, "\n")
+	for _, want := range []string{"PLEX_TOKEN", "indexers_always_on", "qbittorrent.long.ratio", "cleanup.time"} {
+		if !strings.Contains(all, want) {
+			t.Fatalf("no problem logged for %s:\n%s", want, all)
+		}
+	}
+	if raw, _ := os.ReadFile(filepath.Join(dir, "settings.json")); string(raw) != string(file) {
+		t.Fatalf("file with bad values rewritten:\n%s", raw)
+	}
+
+	// a save on the page keeps the links of the parts that are off
+	setConf(c)
+	if errs, _ := saveSettings(func(k string) (string, bool) { return "true", k == "debug" }); len(errs) > 0 {
+		t.Fatal(errs)
+	}
+	if f := readSaved(t, dir); f.Plex.URL != "http://plex:32400" || f.Prowlarr.URL != "http://prowlarr:9696" {
+		t.Fatalf("links of parts that are off lost: %+v %+v", f.Plex, f.Prowlarr)
+	}
+}
+
 func TestSettingsSaveWritesTheFile(t *testing.T) {
 	dir := testSettingsEnv(t)
 	form := url.Values{"plex.stop_times": {"23:30, 1:05"}, "prowlarr.all_on_minutes": {"5"}, "debug": {"false", "true"}}

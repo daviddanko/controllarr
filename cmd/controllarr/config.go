@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"log"
 	"os"
 	"path/filepath"
 	"sync/atomic"
@@ -85,13 +84,32 @@ func loadConfig() Config {
 	}
 	f, raw, rewrite, err := readSettingsFile()
 	if err != nil {
-		log.Fatalf("Settings: %v", err)
+		settingsProblem("Settings: %v", err)
 	}
 	var c Config
 	if err := f.apply(&c); err != nil {
-		log.Fatalf("Settings: %s — %v", settingsPath, err)
+		// each bad value goes back to its default; the file is left as it
+		// is so the value can be fixed there
+		if errs, ok := err.(settingErrs); ok {
+			for _, e := range errs {
+				f = f.withDefault(e.Key)
+				settingsProblem("Settings: %s in %s — %s. Using the default until it's fixed", e.Key, settingsPath, e.Msg)
+			}
+		}
+		rewrite = false
+		c = Config{}
+		if err := f.apply(&c); err != nil {
+			settingsProblem("Settings: %v — using all the defaults", err)
+			c = Config{}
+			defaultSettingsFile().apply(&c)
+		}
+	}
+	if c.ProwlarrURL != "" && len(c.DefaultIndexerNames) == 0 {
+		settingsProblem("Settings: prowlarr.url is set but prowlarr.indexers_always_on is empty — Prowlarr off")
+		partOff(&c, "prowlarr")
 	}
 	// written back tidied and in full, so a new setting shows up in the file
+	// (a part switched off for a missing key keeps its link there)
 	if tidy := encodeSettings(settingsFromConfig(&c)); rewrite && !bytes.Equal(tidy, raw) {
 		if err := writeSettingsFile(settingsFromConfig(&c)); err != nil {
 			logError("Settings: ERROR writing %s — %v", settingsPath, err)
@@ -104,15 +122,16 @@ func loadConfig() Config {
 	c.SeerrAPIKey = os.Getenv("SEERR_API_KEY")
 	c.PlexToken = os.Getenv("PLEX_TOKEN")
 	c.QbitAPIKey = os.Getenv("QBIT_API_KEY")
-	for _, need := range []struct{ url, key, part, env string }{
-		{c.ProwlarrURL, c.ProwlarrAPIKey, "prowlarr", "PROWLARR_API_KEY"},
-		{c.SonarrURL, c.SonarrAPIKey, "sonarr", "SONARR_API_KEY"},
-		{c.RadarrURL, c.RadarrAPIKey, "radarr", "RADARR_API_KEY"},
-		{c.SeerrURL, c.SeerrAPIKey, "seerr", "SEERR_API_KEY"},
-		{c.PlexURL, c.PlexToken, "plex", "PLEX_TOKEN"},
+	for _, need := range []struct{ url, key, part, name, env string }{
+		{c.ProwlarrURL, c.ProwlarrAPIKey, "prowlarr", "Prowlarr", "PROWLARR_API_KEY"},
+		{c.SonarrURL, c.SonarrAPIKey, "sonarr", "Sonarr", "SONARR_API_KEY"},
+		{c.RadarrURL, c.RadarrAPIKey, "radarr", "Radarr", "RADARR_API_KEY"},
+		{c.SeerrURL, c.SeerrAPIKey, "seerr", "Seerr", "SEERR_API_KEY"},
+		{c.PlexURL, c.PlexToken, "plex", "Plex", "PLEX_TOKEN"},
 	} {
 		if need.url != "" && need.key == "" {
-			log.Fatalf("Settings: %s.url is set but %s isn't in the env", need.part, need.env)
+			settingsProblem("Settings: %s.url is set but %s isn't in the env — %s off", need.part, need.env, need.name)
+			partOff(&c, need.part)
 		}
 	}
 
@@ -125,4 +144,29 @@ func loadConfig() Config {
 	}
 	settingsMu.Unlock()
 	return c
+}
+
+// offLinks are the links of parts switched off at start (a missing key, no
+// indexers). The page's saves write them back, so the file keeps them.
+var offLinks = map[string][2]string{}
+
+// partOff switches a part off by clearing its link in c.
+func partOff(c *Config, part string) {
+	switch part {
+	case "prowlarr":
+		offLinks[part] = [2]string{c.ProwlarrURL}
+		c.ProwlarrURL = ""
+	case "sonarr":
+		offLinks[part] = [2]string{c.SonarrURL, c.SonarrPublicURL}
+		c.SonarrURL, c.SonarrPublicURL = "", ""
+	case "radarr":
+		offLinks[part] = [2]string{c.RadarrURL, c.RadarrPublicURL}
+		c.RadarrURL, c.RadarrPublicURL = "", ""
+	case "seerr":
+		offLinks[part] = [2]string{c.SeerrURL}
+		c.SeerrURL = ""
+	case "plex":
+		offLinks[part] = [2]string{c.PlexURL}
+		c.PlexURL = ""
+	}
 }

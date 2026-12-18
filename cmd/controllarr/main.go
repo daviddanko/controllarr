@@ -40,6 +40,7 @@ func main() {
 	}
 
 	setConf(loadConfig())
+	logSettingsProblems()
 	setupHistory()
 	setupCleanup()
 

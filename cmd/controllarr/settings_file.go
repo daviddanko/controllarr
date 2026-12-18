@@ -109,17 +109,47 @@ func defaultSettingsFile() settingsFile {
 	return f
 }
 
+// settingsProblems are what was wrong with the settings at start. Logged (and
+// sent to ntfy) once the config is in place: controllarr starts anyway, with
+// the part off or the value at its default.
+var settingsProblems []string
+
+func settingsProblem(format string, args ...any) {
+	settingsProblems = append(settingsProblems, fmt.Sprintf(format, args...))
+}
+
+// logSettingsProblems logs them; call it after setConf.
+func logSettingsProblems() {
+	for _, p := range settingsProblems {
+		logError("%s", p)
+	}
+	settingsProblems = nil
+}
+
 func trimURL(u string) string { return strings.TrimRight(strings.TrimSpace(u), "/") }
 
 func cleanList(l []string) []string { return splitList(strings.Join(l, ",")) }
 
-// apply checks the file's values and puts them in c. The error names the
-// setting as it's spelt in the file.
+// settingErrs are the file's bad values, each named as it's spelt there.
+type settingErrs []settingErr
+
+type settingErr struct{ Key, Msg string }
+
+func (e settingErrs) Error() string {
+	var s []string
+	for _, x := range e {
+		s = append(s, x.Key+": "+x.Msg)
+	}
+	return strings.Join(s, "; ")
+}
+
+// apply checks the file's values and puts them in c. The error is a
+// settingErrs.
 func (f settingsFile) apply(c *Config) error {
-	var errs []string
+	var errs settingErrs
 	bad := func(key string, err error) {
 		if err != nil {
-			errs = append(errs, key+": "+err.Error())
+			errs = append(errs, settingErr{key, err.Error()})
 		}
 	}
 	positive := func(key string, v float64) {
@@ -144,9 +174,6 @@ func (f settingsFile) apply(c *Config) error {
 
 	c.ProwlarrURL = trimURL(f.Prowlarr.URL)
 	c.DefaultIndexerNames = cleanList(f.Prowlarr.IndexersAlwaysOn)
-	if c.ProwlarrURL != "" && len(c.DefaultIndexerNames) == 0 {
-		bad("prowlarr.indexers_always_on", errors.New("at least one indexer, with prowlarr.url set"))
-	}
 	positive("prowlarr.all_on_minutes", f.Prowlarr.AllOnMinutes)
 	c.EnableDuration = time.Duration(f.Prowlarr.AllOnMinutes * float64(time.Minute))
 
@@ -209,9 +236,34 @@ func (f settingsFile) apply(c *Config) error {
 	c.Debug = f.Debug
 
 	if len(errs) > 0 {
-		return errors.New(strings.Join(errs, "; "))
+		return errs
 	}
 	return nil
+}
+
+// withDefault is f with the setting at key (e.g. "qbittorrent.long.ratio")
+// put back to its default.
+func (f settingsFile) withDefault(key string) settingsFile {
+	var cur, def map[string]any
+	json.Unmarshal(encodeSettings(f), &cur)
+	json.Unmarshal(encodeSettings(defaultSettingsFile()), &def)
+	path := strings.Split(key, ".")
+	c, d := cur, def
+	for _, p := range path[:len(path)-1] {
+		cn, ok1 := c[p].(map[string]any)
+		dn, ok2 := d[p].(map[string]any)
+		if !ok1 || !ok2 {
+			return f
+		}
+		c, d = cn, dn
+	}
+	c[path[len(path)-1]] = d[path[len(path)-1]]
+	raw, _ := json.Marshal(cur)
+	var out settingsFile
+	if json.Unmarshal(raw, &out) != nil {
+		return f
+	}
+	return out
 }
 
 // settingsFromConfig is c as settings.json spells it.
@@ -241,6 +293,21 @@ func settingsFromConfig(c *Config) settingsFile {
 	f.Qbit.Short.Tag, f.Qbit.Short.SeedHours, f.Qbit.Short.Ratio = c.QbitShortTag, c.QbitShortHours, c.QbitShortRatio
 	f.Ntfy = link{c.NtfyURL}
 	f.Debug = c.Debug
+	// a part switched off at start keeps its link in the file
+	for part, l := range offLinks {
+		switch part {
+		case "prowlarr":
+			f.Prowlarr.URL = l[0]
+		case "sonarr":
+			f.Sonarr = linkPublic{l[0], public(l[0], l[1])}
+		case "radarr":
+			f.Radarr = linkPublic{l[0], public(l[0], l[1])}
+		case "seerr":
+			f.Seerr.URL = l[0]
+		case "plex":
+			f.Plex.URL = l[0]
+		}
+	}
 	return f
 }
 
@@ -275,7 +342,7 @@ func readSettingsFile() (settingsFile, []byte, bool, error) {
 	raw, err := os.ReadFile(settingsPath)
 	if os.IsNotExist(err) {
 		if err := writeSettingsFile(f); err != nil {
-			return f, nil, false, fmt.Errorf("writing %s: %v", settingsPath, err)
+			return f, nil, false, fmt.Errorf("couldn't write %s — %v. Using the defaults", settingsPath, err)
 		}
 		logInfo("Settings: wrote %s with the defaults — fill in the links and names, then restart", settingsPath)
 		return f, encodeSettings(f), true, nil
@@ -289,13 +356,13 @@ func readSettingsFile() (settingsFile, []byte, bool, error) {
 	if err := strict.Decode(&probe); err == nil {
 		return probe, raw, true, nil
 	} else if !strings.Contains(err.Error(), "unknown field") {
-		return f, nil, false, fmt.Errorf("%s isn't valid JSON for the settings — %v", settingsPath, err)
+		return f, nil, false, fmt.Errorf("%s isn't valid JSON — %v. Using the defaults until it's fixed; the file is left as it is", settingsPath, err)
 	} else {
-		logError("Settings: %s has %s, which controllarr doesn't know (misspelt?). The rest counts; the file is left as it is.",
+		settingsProblem("Settings: %s has %s, which controllarr doesn't know (misspelt?). The rest counts; the file is left as it is.",
 			settingsPath, strings.TrimPrefix(err.Error(), "json: "))
 	}
 	if err := json.Unmarshal(raw, &f); err != nil {
-		return defaultSettingsFile(), nil, false, fmt.Errorf("%s isn't valid JSON for the settings — %v", settingsPath, err)
+		return defaultSettingsFile(), nil, false, fmt.Errorf("%s isn't valid JSON — %v. Using the defaults until it's fixed; the file is left as it is", settingsPath, err)
 	}
 	return f, raw, false, nil
 }
