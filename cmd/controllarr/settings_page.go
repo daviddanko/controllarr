@@ -191,10 +191,6 @@ main { max-width: 820px; margin: 0 auto; }
 .jump { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 1.2rem; }
 .jump a { display: flex; align-items: center; gap: .45rem; padding: .25rem .7rem; border-radius: 99px; border: 1px solid var(--line-soft); font-size: .8rem; color: var(--text-dim); text-decoration: none; }
 .jump a:hover { color: var(--text); border-color: color-mix(in srgb, var(--c) 50%, transparent); }
-.rjump { display: flex; flex-direction: column; gap: 2px; }
-.rjump a { display: flex; align-items: center; gap: .65rem; padding: .42rem .65rem; border-radius: 8px; color: var(--text-dim); font-size: .87rem; text-decoration: none; }
-.rjump a:hover { background: rgba(255, 255, 255, .04); color: var(--text); }
-.rjump i { width: .5rem; height: .5rem; border-radius: 50%; background: var(--c); flex: none; margin: 0 .35rem; }
 @media (min-width: 901px) { .jump { display: none; } }
 .jump i, .part h2 i { width: .5rem; height: .5rem; border-radius: 50%; background: var(--c); flex: none; }
 
@@ -256,17 +252,17 @@ main { max-width: 820px; margin: 0 auto; }
 /* settings whose saved value isn't the env's, and what to put in the env */
 .drift { display: inline-block; margin-left: .5rem; padding: 0 .4rem; border-radius: 5px; vertical-align: .1em;
   font-size: .68rem; font-weight: 650; letter-spacing: .02em; line-height: 1.5;
-  color: #ffb86b; background: rgba(255, 184, 107, .12); border: 1px solid rgba(255, 184, 107, .3); }
+  color: var(--err); background: rgba(255, 107, 107, .12); border: 1px solid rgba(255, 107, 107, .3); }
 .driftbox { margin: 0 0 1.1rem; padding: .9rem 1.2rem 1rem; border-radius: 14px;
-  background: rgba(255, 184, 107, .06); border: 1px solid rgba(255, 184, 107, .3); }
+  background: rgba(255, 107, 107, .08); border: 1px solid rgba(255, 107, 107, .45); }
 .driftbox header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
-.driftbox b { color: #ffb86b; font-weight: 650; }
+.driftbox b { color: var(--err); font-weight: 650; }
 .driftbox p { margin: .2rem 0 .6rem; font-size: .82rem; color: var(--text-faint); }
 .driftbox pre { margin: 0; padding: .6rem .75rem; border-radius: 9px; background: var(--bg); border: 1px solid var(--surface-2);
   font-size: .8rem; color: var(--text); white-space: pre-wrap; word-break: break-all; }
-.driftbox button { background: none; border: 1px solid rgba(255, 184, 107, .4); border-radius: 8px; color: #ffb86b;
+.driftbox button { background: none; border: 1px solid rgba(255, 107, 107, .4); border-radius: 8px; color: var(--err);
   padding: .2rem .7rem; font-size: .78rem; cursor: pointer; }
-.driftbox button:hover { background: rgba(255, 184, 107, .12); }
+.driftbox button:hover { background: rgba(255, 107, 107, .12); }
 .note em { font-style: normal; color: var(--text-dim); }
 code { font-size: .74rem; color: var(--text-dim); }
 
@@ -284,7 +280,7 @@ code { font-size: .74rem; color: var(--text-dim); }
 ` + tabbarCSS + `</style>
 </head>
 <body>
-<aside class="side rail navonly">` + railHead("/settings") + `<nav class="rjump">{{range .Parts}}<a class="p-{{.ID}}" href="#{{.ID}}"><i></i>{{.Name}}</a>{{end}}</nav></aside>
+<aside class="side rail navonly">` + railHead("/settings") + `</aside>
 <div class="topbar"><div class="bar">
 <div class="titles">
 <h1><a href="/settings">Settings</a></h1>

@@ -5,9 +5,9 @@ import "strings"
 // ── Sidebar, phone tab bar, and the header height all pages share ─────────────
 //
 // Wider than 900px every page has the same sidebar on the left: the name, the
-// five pages with their icons, then that page's own sections (Settings' parts;
-// History and Cleanup keep theirs in a closed panel at the top of the page,
-// so their rail is navonly). It is the page's
+// five pages with their icons, and nothing else: a page's own filters or
+// sections live on the page itself (History's and Cleanup's in a closed panel
+// at the top). It is the page's
 // <aside class="side rail">, opened with railHead(page). Narrower screens (≤900px) get
 // one bottom tab bar instead.
 // tabbarCSS goes at the end of each page's <style> (so it wins),
