@@ -1170,11 +1170,11 @@ a.btn { text-decoration: none; display: inline-block; }
 .tstat { display: inline-block; margin: .45rem 0 .8rem; padding: .12rem .6rem; border-radius: 99px; font-size: .74rem; font-weight: 600;
   color: var(--text-dim); background: var(--surface-2); }
 .tcard.hit .tstat { color: var(--accent); background: var(--tint); }
-/* what the rules saw: one fact a line, the label on the left, the value beside it */
+/* what the rules saw: one fact a line, the label on the left, the value on the right */
 .tfacts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .35rem 1rem; align-items: baseline; margin: 0 0 .85rem; padding-bottom: .85rem; border-bottom: 1px solid var(--line-soft); }
 .tfacts div { display: contents; }
 .tfacts dt { font-size: .62rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--text-faint); }
-.tfacts dd { margin: 0; min-width: 0; color: var(--text); }
+.tfacts dd { margin: 0; min-width: 0; color: var(--text); text-align: right; }
 .tcard .checks li { padding: .08rem 0; }
 
 @media (max-width: 900px) {

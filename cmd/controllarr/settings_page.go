@@ -200,7 +200,7 @@ main { max-width: 820px; margin: 0 auto; }
 .part > header {
   display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .15rem 1.2rem;
   padding: .68rem .9rem; border-radius: 10px; margin-bottom: .5rem;
-  background: color-mix(in srgb, var(--c) 80%, #14161c); color: #14161c; /* the colour toned down a little */
+  background: var(--c); color: #14161c;
 }
 .pbody { background: var(--surface); border-radius: 14px; overflow: hidden; }
 .part h2 { display: flex; align-items: center; gap: .55rem; margin: 0; font-size: 1.02rem; font-weight: 650; color: #14161c; }
