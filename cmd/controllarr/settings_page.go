@@ -187,9 +187,8 @@ h1 a { text-decoration: none; }
 .sub { font-size: .72rem; font-weight: 600; letter-spacing: .02em; color: var(--text-faint); text-decoration: none; transition: color .12s ease; }
 .sub:hover { color: var(--text); }
 
-/* the header and the page start where every other page's do; the form keeps a readable width */
-main { max-width: 1200px; margin: 0 auto; }
-main > * { max-width: 820px; }
+/* the header starts where every other page's does; the form keeps a readable width, centred */
+main { max-width: 820px; margin: 0 auto; }
 .jump { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 1.2rem; }
 .jump a { display: flex; align-items: center; gap: .45rem; padding: .25rem .7rem; border-radius: 99px; border: 1px solid var(--line-soft); font-size: .8rem; color: var(--text-dim); text-decoration: none; }
 .jump a:hover { color: var(--text); border-color: color-mix(in srgb, var(--c) 50%, transparent); }
