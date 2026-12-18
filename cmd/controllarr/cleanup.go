@@ -145,8 +145,8 @@ func setupCleanup() {
 	if conf().CleanupDelete {
 		mode = "deletes what's due"
 	}
-	logCleanup("Cleanup: %s | movies %dd + %dd, seasons %dd/%dd + %dd | daily at %s",
-		mode, s.MovieAgeDays, s.MovieDelay, s.WatchedDays, s.UnwatchedDays, s.SeasonDelay, fmtTimes([]timeOfDay{conf().CleanupTime}))
+	logCleanup("Cleanup: %s | movies %dd + %dd, seasons %dd + %dd | daily at %s",
+		mode, s.MovieAgeDays, s.MovieDelay, s.SeasonAgeDays, s.SeasonDelay, fmtTimes([]timeOfDay{conf().CleanupTime}))
 	go cleanupLoop()
 }
 

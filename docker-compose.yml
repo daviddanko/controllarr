@@ -46,8 +46,7 @@ services:
       - CLEANUP_OVERLAYS=ON
       - CLEANUP_MOVIE_AGE_DAYS=30
       - CLEANUP_MOVIE_DELAY_DAYS=30
-      - CLEANUP_WATCHED_DAYS=15
-      - CLEANUP_UNWATCHED_DAYS=20
+      - CLEANUP_SEASON_AGE_DAYS=15
       - CLEANUP_SEASON_DELAY_DAYS=15
 
       # qBittorrent — periodic maintenance (optional)

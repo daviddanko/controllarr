@@ -83,8 +83,7 @@ type cleanupRuleSettings struct {
 	AlwaysUser    string // Seerr user whose requests go on schedule, watched or not
 	MovieAgeDays  int    // a movie qualifies once it has been on the server this long
 	MovieDelay    int
-	WatchedDays   int // a season qualifies this long after its last watch
-	UnwatchedDays int // or this long after its last episode came, if never watched
+	SeasonAgeDays int // a season qualifies this long after its last watch, or after its last episode came if never watched
 	SeasonDelay   int
 }
 
@@ -135,15 +134,15 @@ func cleanupCollections(s cleanupRuleSettings) []*cleanupCollection {
 
 	seasonRules := func() []ruleSection {
 		secs := []ruleSection{
-			{Label: "Last watched " + strconv.Itoa(s.WatchedDays) + "+ days ago",
+			{Label: "Last watched " + strconv.Itoa(s.SeasonAgeDays) + "+ days ago",
 				Rules: []ruleSpec{
-					cond("", "Plex.lastViewedAt", "BEFORE", "", days(s.WatchedDays)),
+					cond("", "Plex.lastViewedAt", "BEFORE", "", days(s.SeasonAgeDays)),
 					cond("AND", "Plex.sw_viewedEpisodes", "NOT_EQUALS", "", num(0)),
 				}},
-			{Label: "Never watched, out " + strconv.Itoa(s.UnwatchedDays) + "+ days", Op: "OR",
+			{Label: "Never watched, out " + strconv.Itoa(s.SeasonAgeDays) + "+ days", Op: "OR",
 				Rules: []ruleSpec{
 					cond("", "Plex.sw_viewedEpisodes", "EQUALS", "", num(0)),
-					cond("AND", "Plex.sw_lastEpisodeAddedAt", "BEFORE", "", days(s.UnwatchedDays)),
+					cond("AND", "Plex.sw_lastEpisodeAddedAt", "BEFORE", "", days(s.SeasonAgeDays)),
 				}},
 			{Label: "Everyone who requested it watched it all", Op: "OR",
 				Rules: []ruleSpec{cond("", "Plex.sw_allEpisodesSeenBySinceAdded", "CONTAINS_ALL", "Seerr.addUser", nil)}},

@@ -69,7 +69,7 @@ The day counts and the three optional user names below can be changed (also on `
 
   It is deleted `CLEANUP_MOVIE_DELAY_DAYS` (30) after qualifying, from Radarr with its files.
 - **Ended shows** (per season) — it qualifies when
-  - it was last watched `CLEANUP_WATCHED_DAYS` (15) ago, or never watched and its last episode came `CLEANUP_UNWATCHED_DAYS` (20) ago, or every requester (or the owner, for the shared user's requests) watched every episode, or nobody requested it and every episode is watched;
+  - it was last watched `CLEANUP_SEASON_AGE_DAYS` (15) ago, or never watched and its last episode came that long ago, or every requester (or the owner, for the shared user's requests) watched every episode, or nobody requested it and every episode is watched;
   - **and** it was watched after the last request, never watched, or not requested;
   - **and** the season has finished airing;
   - **and** the show has ended (or `CLEANUP_ALWAYS_USER` requested it).
@@ -171,8 +171,7 @@ services:
       - CLEANUP_OVERLAYS=ON
       - CLEANUP_MOVIE_AGE_DAYS=30
       - CLEANUP_MOVIE_DELAY_DAYS=30
-      - CLEANUP_WATCHED_DAYS=15
-      - CLEANUP_UNWATCHED_DAYS=20
+      - CLEANUP_SEASON_AGE_DAYS=15
       - CLEANUP_SEASON_DELAY_DAYS=15
 
       # qBittorrent — periodic maintenance (optional)
@@ -272,8 +271,7 @@ Upgrades are filtered server-side — only `isUpgrade: true` events send an ntfy
 | `CLEANUP_ALWAYS_USER` | — | Seerr/Plex user whose requests leave on schedule, watched or not (their running shows are handled as ended) |
 | `CLEANUP_MOVIE_AGE_DAYS` | `30` | A movie qualifies after this long on the server |
 | `CLEANUP_MOVIE_DELAY_DAYS` | `30` | Days a movie stays queued before it is due |
-| `CLEANUP_WATCHED_DAYS` | `15` | A season qualifies this long after its last watch |
-| `CLEANUP_UNWATCHED_DAYS` | `20` | An unwatched season qualifies this long after its last episode came |
+| `CLEANUP_SEASON_AGE_DAYS` | `15` | A season qualifies this long after its last watch, or after its last episode came if nobody watched it |
 | `CLEANUP_SEASON_DELAY_DAYS` | `15` | Days a season stays queued before it is due |
 | `CLEANUP_TIME` | `01:00` | When the rules run each day |
 | `CLEANUP_DELETE` | `OFF` | `ON` deletes what is due; needs `RADARR_URL`, or Cleanup stays off. `OFF` is shadow mode |

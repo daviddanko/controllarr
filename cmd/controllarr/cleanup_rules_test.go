@@ -8,7 +8,7 @@ import (
 
 func testCols() []*cleanupCollection {
 	return cleanupCollections(cleanupRuleSettings{Owner: "owner", SharedUser: "Partner", AlwaysUser: "friend",
-		MovieAgeDays: 30, MovieDelay: 30, WatchedDays: 15, UnwatchedDays: 20, SeasonDelay: 15})
+		MovieAgeDays: 30, MovieDelay: 30, SeasonAgeDays: 15, SeasonDelay: 15})
 }
 
 func TestCleanupMovieRules(t *testing.T) {
@@ -126,7 +126,7 @@ func TestCleanupEndedVsContinuing(t *testing.T) {
 }
 
 func TestCleanupWithoutNames(t *testing.T) {
-	cols := cleanupCollections(cleanupRuleSettings{MovieAgeDays: 30, MovieDelay: 30, WatchedDays: 15, UnwatchedDays: 20, SeasonDelay: 15})
+	cols := cleanupCollections(cleanupRuleSettings{MovieAgeDays: 30, MovieDelay: 30, SeasonAgeDays: 15, SeasonDelay: 15})
 	if n := len(cols[0].sections); n != 3 {
 		t.Errorf("movies without names: %d sections, want 3", n)
 	}

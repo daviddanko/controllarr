@@ -235,8 +235,7 @@ func loadConfig() Config {
 		AlwaysUser:    strings.TrimSpace(os.Getenv("CLEANUP_ALWAYS_USER")),
 		MovieAgeDays:  envDays("CLEANUP_MOVIE_AGE_DAYS", 30),
 		MovieDelay:    envDays("CLEANUP_MOVIE_DELAY_DAYS", 30),
-		WatchedDays:   envDays("CLEANUP_WATCHED_DAYS", 15),
-		UnwatchedDays: envDays("CLEANUP_UNWATCHED_DAYS", 20),
+		SeasonAgeDays: envDays("CLEANUP_SEASON_AGE_DAYS", 15),
 		SeasonDelay:   envDays("CLEANUP_SEASON_DELAY_DAYS", 15),
 	}
 	c.CleanupDelete = envSwitch("CLEANUP_DELETE", false)
