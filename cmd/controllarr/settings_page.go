@@ -167,7 +167,7 @@ main { max-width: 820px; margin: 0 auto; }
 .jump i, .part h2 i { width: .5rem; height: .5rem; border-radius: 50%; background: var(--c); flex: none; }
 
 .part { background: var(--surface); border: 1px solid var(--line-soft); border-radius: 14px; margin-bottom: 1.1rem; overflow: hidden; scroll-margin-top: 1rem; }
-.part > header { padding: 1rem 1.2rem .8rem; border-bottom: 1px solid var(--line-soft); background: linear-gradient(to right, color-mix(in srgb, var(--c) 9%, transparent), transparent 70%); }
+.part > header { padding: 1rem 1.2rem .8rem; border-bottom: 1px solid var(--line-soft); background: color-mix(in srgb, var(--c) 9%, transparent); }
 .part h2 { display: flex; align-items: center; gap: .55rem; margin: 0; font-size: 1.05rem; font-weight: 650; color: var(--c); }
 .part header p { margin: .15rem 0 0; font-size: .82rem; color: var(--text-faint); }
 .field { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 18rem); gap: .4rem 1.5rem; align-items: center; padding: .8rem 1.2rem; border-top: 1px solid var(--line-soft); }
