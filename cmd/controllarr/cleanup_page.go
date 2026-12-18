@@ -942,23 +942,16 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 .tt { margin-top: .55rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ts { font-size: .76rem; color: var(--text-faint); margin-top: .05rem; font-variant-numeric: tabular-nums; }
 .nq { color: var(--accent); }
-/* pointing at a poster (or tapping it) shows the rule checks inside it */
+/* pointing at a poster (or tapping it) opens the rule checks in a popover beside it */
 .art { outline: none; }
 .art:focus-visible { border-color: var(--tint-line); }
-.info {
-  position: absolute; inset: 0; z-index: 1; overflow-y: auto; padding: 2.4rem .65rem 3rem;
-  background: rgba(14, 16, 21, .9); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
-  font-size: .7rem; line-height: 1.4; opacity: 0; visibility: hidden; transition: opacity .15s, visibility .15s;
-  scrollbar-width: none;
-}
-.info::-webkit-scrollbar { display: none; }
-.art:hover .info, .art:focus-within .info { opacity: 1; visibility: visible; }
-.info .facts { margin-bottom: .45rem; padding-bottom: .45rem; }
-.info .checks li { gap: .35rem; padding: .08rem 0; }
-.info .checks li::before { width: .6rem; }
-.info .checks .verdict { margin-top: .35rem; padding-top: .35rem; }
 .art .badge, .art .shade { z-index: 2; }
-.art:hover .shade, .art:focus-within .shade { background: none; }
+.tpop {
+  display: block; position: fixed; left: 0; top: 0; right: auto; width: 19rem; max-width: calc(100vw - 1rem);
+  opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(4px);
+  transition: opacity .14s, visibility .14s, transform .14s;
+}
+.art:hover ~ .tpop, .art:focus-within ~ .tpop { opacity: 1; visibility: visible; transform: none; }
 .why.up .pop { top: auto; bottom: calc(100% + .5rem); }
 @media (hover: none) { .shade { opacity: 1; background: linear-gradient(to bottom, rgba(10, 11, 15, 0), rgba(10, 11, 15, .7)); } }
 
@@ -1041,7 +1034,6 @@ a.btn { text-decoration: none; display: inline-block; }
 
 @media (max-width: 900px) {
   .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.2rem .9rem; }
-  .tile .pop { width: min(20rem, calc(100vw - 2.5rem)); }
 }
 @media (max-width: 1000px) {
   .test { grid-template-columns: minmax(0, 1fr); }
@@ -1206,11 +1198,6 @@ a.btn { text-decoration: none; display: inline-block; }
 {{range .Rows}}<div class="tile">
   <div class="art" tabindex="0">
     <img src="/cleanup/poster?key={{.Key}}" alt="" loading="lazy">
-    {{if .Checks}}<div class="info">
-      {{if .Facts}}<ul class="facts">{{range .Facts}}<li>{{.}}</li>{{end}}</ul>{{end}}
-      <ul class="checks">{{range .Checks}}<li class="{{if .OK}}y{{else if .Unknown}}u{{end}}"><span>{{if .Op}}<em class="{{.Op}}">{{.Op}}</em>{{end}}{{.Label}}</span></li>{{end}}
-      {{if not .Match}}<li class="verdict">Doesn't qualify right now</li>{{end}}</ul>
-    </div>{{end}}
     {{if .Season}}<span class="badge sn">{{.Season}}</span>{{end}}
     <span class="badge left {{if .Due}}due{{end}}">{{if .Due}}Due{{else if eq .DaysLeft 0}}Today{{else}}{{.DaysLeft}}d{{end}}</span>
     <div class="shade">
@@ -1219,6 +1206,11 @@ a.btn { text-decoration: none; display: inline-block; }
       {{else}}<form method="post" action="/cleanup/keep"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="back" value="{{$p.Back}}"><button class="ibtn" title="Keep: never clean this up" aria-label="Keep"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 5 6.2v5.3c0 4.3 2.9 7.6 7 9 4.1-1.4 7-4.7 7-9V6.2z"/><path d="m9 12 2.2 2.2L15.5 10"/></svg></button></form>{{end}}
     </div>
   </div>
+  {{if .Checks}}<div class="pop tpop" role="tooltip">
+    {{if .Facts}}<ul class="facts">{{range .Facts}}<li>{{.}}</li>{{end}}</ul>{{end}}
+    <ul class="checks">{{range .Checks}}<li class="{{if .OK}}y{{else if .Unknown}}u{{end}}"><span>{{if .Op}}<em class="{{.Op}}">{{.Op}}</em>{{end}}{{.Label}}</span></li>{{end}}
+    {{if not .Match}}<li class="verdict">Doesn't qualify right now</li>{{end}}</ul>
+  </div>{{end}}
   <div class="tt" title="{{.Title}}">{{.Title}}</div>
   <div class="ts">{{.Size}}{{if .Manual}}{{if .Size}} · {{end}}added by hand{{end}}{{if and .Checks (not .Match)}} · <span class="nq" title="Doesn't qualify right now">doesn't qualify</span>{{end}}</div>
 </div>{{end}}
@@ -1278,6 +1270,33 @@ document.querySelectorAll(".why").forEach(function (w) {
   w.addEventListener("mouseenter", place);
   w.addEventListener("focusin", place);
 });
+
+// a poster's popover sits beside it: to the right, or to the left near the
+// right edge, or under/over it when neither side has room (phones)
+(function () {
+  var cur = null, gap = 10, edge = 8;
+  function place(art) {
+    var pop = art.parentNode.querySelector(".tpop");
+    if (!pop) return;
+    cur = art;
+    var r = art.getBoundingClientRect(), vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
+    var w = pop.offsetWidth, h = pop.offsetHeight, x, y;
+    if (r.right + gap + w <= vw - edge) x = r.right + gap;
+    else if (r.left - gap - w >= edge) x = r.left - gap - w;
+    if (x !== undefined) y = Math.max(edge, Math.min(r.top, vh - h - edge));
+    else {
+      x = Math.max(edge, Math.min(r.left, vw - w - edge));
+      y = vh - r.bottom >= h + gap + edge || r.top < h + gap ? r.bottom + gap : r.top - gap - h;
+    }
+    pop.style.left = x + "px";
+    pop.style.top = y + "px";
+  }
+  document.querySelectorAll(".tile .art").forEach(function (a) {
+    a.addEventListener("mouseenter", function () { place(a); });
+    a.addEventListener("focusin", function () { place(a); });
+  });
+  addEventListener("scroll", function () { if (cur && (cur.matches(":hover") || cur.matches(":focus-within"))) place(cur); }, { passive: true });
+})();
 
 // test media: filter both lists as you type; Enter opens the first match
 (function () {
