@@ -869,6 +869,15 @@ h1 a:hover { color: var(--text-dim); }
 .rules li { position: relative; padding: .22rem 0 .22rem .85rem; }
 .rules li::before { content: ""; position: absolute; left: .1rem; top: .78em; width: .28rem; height: .28rem; border-radius: 50%; background: var(--text-faint); }
 .rgroup + .rgroup { margin-top: .7rem; }
+/* on wide screens the rules get two columns' worth of room, their groups side by side */
+@media (min-width: 900px) {
+  .fgrid.wq { grid-template-columns: minmax(11rem, 1fr) minmax(0, 2.3fr) minmax(11rem, 1fr); }
+  .rgroups { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .7rem 1.75rem; }
+  .rgroups .rgroup + .rgroup { margin-top: 0; }
+  .qual .add { flex-direction: row; }
+  .qual .add select { flex: 1; min-width: 0; }
+  .qual .add .btn { flex: none; }
+}
 .rhd { font-size: .64rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--accent); margin-bottom: .1rem; padding: 0 .1rem; }
 .rules em, .checks em { font-style: normal; font-size: .64rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--accent); margin-right: .35rem; }
 .note { font-size: .76rem; color: var(--text-faint); line-height: 1.45; margin: .55rem .1rem 0; }
@@ -1215,13 +1224,13 @@ a.btn { text-decoration: none; display: inline-block; }
 <main>
 <details class="filters">
 <summary><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M4.5 8h7M6.5 12h3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><b>{{range .Opts}}{{if .On}}{{.Label}}{{end}}{{end}}</b>{{if .Err}}<em class="bad">last run failed</em>{{else if and .HasMaint (not .MaintErr) .Ran}}{{if .Differences}}<em class="bad">{{.Differences}} not like Maintainerr</em>{{else}}<em class="ok">same as Maintainerr</em>{{end}}{{else}}<em>shadow mode</em>{{end}}<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
-<div class="fgrid">
+<div class="fgrid{{if .Col}} wq{{end}}">
 <div class="fg"><h3>Collections</h3>
 <nav class="opts">
 {{range .Opts}}{{if eq .ID "kept"}}<div class="gap"></div>{{end}}<a href="/cleanup?c={{.ID}}" class="{{if .On}}on{{end}}{{if .Warn}} warn{{end}}">{{.Label}}<small>{{.Count}}</small></a>
 {{end}}</nav></div>
-{{with .Col}}<div class="fg"><h3>Qualifies when</h3>
-{{range .RuleGroups}}<div class="rgroup">{{if .Head}}<div class="rhd">{{.Head}}</div>{{end}}<ul class="rules">{{range .Items}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+{{with .Col}}<div class="fg qual"><h3>Qualifies when</h3>
+<div class="rgroups">{{range .RuleGroups}}<div class="rgroup">{{if .Head}}<div class="rhd">{{.Head}}</div>{{end}}<ul class="rules">{{range .Items}}<li>{{.}}</li>{{end}}</ul></div>{{end}}</div>
 <p class="note">Deleted {{.Delay}} after it qualifies.</p>
 {{if $.Candidates}}<div class="manual"><h3>Add by hand</h3>
 <form class="add" method="post" action="/cleanup/add"><input type="hidden" name="c" value="{{.ID}}"><input type="hidden" name="back" value="{{$.Back}}">
