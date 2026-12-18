@@ -116,7 +116,7 @@ func main() {
 	logCalendarStartup()
 
 	if logFilePath != "" {
-		logInfo("Log file: %s — viewable at /logs", logFilePath)
+		logInfo("Log file: %s", logFilePath)
 	}
 
 	http.HandleFunc("/health", handleHealth)

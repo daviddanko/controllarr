@@ -17,6 +17,10 @@ const tabbarCSS = `
 /* No white flash between pages: dark from the first paint, and a short
    cross-fade (Safari 18.2+, Chrome) with the tab bar held in place. */
 html { background: #14161c; color-scheme: dark; }
+/* Room for the scrollbar is kept on every page, scrolling or not, so a
+   long page isn't narrower than a short one (a grid then fits fewer, wider
+   posters) and nothing shifts sideways between pages. */
+html { scrollbar-gutter: stable; }
 @view-transition { navigation: auto; }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .15s; }
 .tabbar { view-transition-name: tabbar; }

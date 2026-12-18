@@ -352,8 +352,7 @@ func setupHistory() {
 	}
 	historyPath = filepath.Join(filepath.Dir(logFilePath), "plex-history.jsonl")
 	setupPosterStore()
-	recs, _ := readHistory()
-	logPlex("Plex: history — %d play(s) in %s, viewable at /history", len(recs), historyPath)
+	logPlex("Plex: history OK")
 }
 
 // ── /history page ─────────────────────────────────────────────────────────────
