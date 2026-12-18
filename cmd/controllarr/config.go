@@ -56,7 +56,19 @@ type Config struct {
 	CleanupRules    cleanupRuleSettings
 
 	Debug bool
+
+	// Links as settings.json has them. The fields above are what this run
+	// started with; a link changed on /settings lands here and in the file,
+	// and counts after a restart.
+	Links configLinks
 }
+
+type configLinks struct {
+	Sonarr, SonarrPublic, Radarr, RadarrPublic, Prowlarr, Seerr, Plex, Qbit, Ntfy, Maintainerr string
+}
+
+// startLinks are the links this run started with, for "restart to apply".
+var startLinks configLinks
 
 type timeOfDay struct {
 	hour, min int
@@ -135,6 +147,8 @@ func loadConfig() Config {
 		}
 	}
 
+	startLinks = c.Links
+
 	// the defaults, for the page's "Default: … Use it"
 	var dc Config
 	defaultSettingsFile().apply(&dc)
@@ -146,27 +160,19 @@ func loadConfig() Config {
 	return c
 }
 
-// offLinks are the links of parts switched off at start (a missing key, no
-// indexers). The page's saves write them back, so the file keeps them.
-var offLinks = map[string][2]string{}
-
-// partOff switches a part off by clearing its link in c.
+// partOff switches a part off for this run by clearing its link (the
+// file keeps it: see Config.Links).
 func partOff(c *Config, part string) {
 	switch part {
 	case "prowlarr":
-		offLinks[part] = [2]string{c.ProwlarrURL}
 		c.ProwlarrURL = ""
 	case "sonarr":
-		offLinks[part] = [2]string{c.SonarrURL, c.SonarrPublicURL}
 		c.SonarrURL, c.SonarrPublicURL = "", ""
 	case "radarr":
-		offLinks[part] = [2]string{c.RadarrURL, c.RadarrPublicURL}
 		c.RadarrURL, c.RadarrPublicURL = "", ""
 	case "seerr":
-		offLinks[part] = [2]string{c.SeerrURL}
 		c.SeerrURL = ""
 	case "plex":
-		offLinks[part] = [2]string{c.PlexURL}
 		c.PlexURL = ""
 	}
 }

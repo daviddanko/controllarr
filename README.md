@@ -95,7 +95,7 @@ On a configurable interval, applies share limits and removes finished torrents t
 `POST /qbit/tag` runs that maintenance right away: tags/limits, then removes torrents that hit their ratio/seed-time limit (or are unregistered).
 
 ### Settings
-**`/settings`** changes, while running and without a restart, what is safe to change live, in the sidebar's order: Plex stop times, users, stop message and transcode alerts (when ntfy is set); the cleanup time, whether it deletes, day counts and user names; the qBittorrent interval, limits and tags; the Prowlarr default indexers and window; debug logging. Only parts that are set up are shown, each in its colour from `/logs`. A save writes [`/config/settings.json`](#settingsjson) back; a value off its default offers *Use it* to go back. Links and which parts are on are set in the file, secrets in the env.
+**`/settings`** changes, while running and without a restart, what is safe to change live, in the sidebar's order: Plex stop times, users, stop message and transcode alerts (when ntfy is set); the cleanup time, whether it deletes, day counts and user names; the qBittorrent interval, limits and tags; the Prowlarr default indexers and window; the links to the other apps (*Connections*: saved at once, used after a restart, each showing whether its API key is in the env); debug logging. Only parts that are set up are shown, each in its colour from `/logs`. A save writes [`/config/settings.json`](#settingsjson) back; a value off its default offers *Use it* to go back. Secrets stay in the env.
 
 ### Pages
 `/calendar`, `/history`, `/cleanup`, `/logs` and `/settings` share one sidebar on wider screens; below 900px a bottom tab bar takes its place. Each page has its own colour (Calendar sky, History Plex yellow, Cleanup coral, Logs green, Settings red-coral). They are set in [Inter](https://rsms.me/inter/) (SIL OFL), bundled in the binary and served from `/fonts`, so no page loads anything from a font CDN. None of them has a login of its own: run Controllarr on your LAN, or behind the same reverse proxy / access control as your other arr services.
@@ -163,7 +163,7 @@ A link set in `settings.json` without its key is logged (and sent to ntfy) and t
 
 `/config/settings.json`. On the first start controllarr writes it with the defaults below: every link and name empty, and a part with no link is off. Fill in what you use and restart. A setting the file leaves out keeps its default, and the file is written back in full (tidied), so a setting added in a new version shows up in it. Nothing in it stops the start: a key controllarr doesn't know (misspelt?) is logged, a bad value is logged and uses its default, a file that isn't valid JSON is logged and all the defaults are used, and in each case the file is left as it is so you can fix it.
 
-Everything below except the links can also be changed on [`/settings`](#settings), which writes the file back.
+Everything below except `plex.history` can also be changed on [`/settings`](#settings), which writes the file back. A changed link counts after a restart; the rest at once.
 
 ```json
 {
@@ -204,7 +204,7 @@ Everything below except the links can also be changed on [`/settings`](#settings
 }
 ```
 
-### Links (file only, a restart takes them)
+### Links (a changed one counts after a restart)
 | Setting | Description |
 |---|---|
 | `sonarr.url`, `radarr.url` | e.g. `http://sonarr:8989`. Each turns on its half of `/calendar`; Sonarr is also needed by Cleanup, Radarr for deleting movies |

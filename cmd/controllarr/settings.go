@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -13,7 +14,7 @@ import (
 // The ones safe to change while running. A save writes all of settings.json
 // (settings_file.go) back, swaps in a new Config (see conf()) and wakes the
 // loops that sleep on a setting (settingsChanged), so a new time counts at
-// once. Links stay in the file (a restart takes them), secrets in the env.
+// once. A link is saved but counts after a restart; secrets stay in the env.
 // Key is the setting's name in settings.json.
 
 type setting struct {
@@ -24,6 +25,7 @@ type setting struct {
 	Row, Lead        string                          // fields sharing a Row sit on one line; Lead goes before the box ("or")
 	get              func(c *Config) string          // the value as the page shows it
 	set              func(c *Config, v string) error // parses and sets; error = not saved
+	note             func(c *Config) string          // a line under the box that depends on the state (nil: none)
 }
 
 var (
@@ -129,6 +131,37 @@ func textSetting(part, key, label, help string, field func(c *Config) *string) s
 	return setting{Key: key, Label: label, Help: help, Part: part, Kind: "text",
 		get: func(c *Config) string { return *field(c) },
 		set: func(c *Config, v string) error { *field(c) = strings.TrimSpace(v); return nil }}
+}
+
+// linkSetting is a link in the Connections card. It's saved to the file and
+// counts after a restart (the running part keeps its link till then). env is
+// the API key it needs, shown as there or missing.
+func linkSetting(key, label, help, env string, field func(l *configLinks) *string) setting {
+	return setting{Key: key, Label: label, Help: help, Part: "links", Kind: "link",
+		get: func(c *Config) string { return *field(&c.Links) },
+		set: func(c *Config, v string) error {
+			v = trimURL(v)
+			if v != "" && !strings.HasPrefix(v, "http://") && !strings.HasPrefix(v, "https://") {
+				return fmt.Errorf("a link starts with http:// or https://")
+			}
+			*field(&c.Links) = v
+			return nil
+		},
+		note: func(c *Config) string {
+			v := *field(&c.Links)
+			var n []string
+			if v != *field(&startLinks) {
+				n = append(n, "Saved — restart controllarr to use it.")
+			}
+			if env != "" && v != "" {
+				if os.Getenv(env) != "" {
+					n = append(n, env+" ✓")
+				} else {
+					n = append(n, env+" is missing in the env, so this part stays off.")
+				}
+			}
+			return strings.Join(n, " ")
+		}}
 }
 
 // inRow puts s on one line with the other fields of that row.
@@ -268,6 +301,18 @@ var settingsList = []setting{
 			return err
 		}},
 
+	// Connections
+	linkSetting("sonarr.url", "Sonarr", "e.g. http://sonarr:8989", "SONARR_API_KEY", func(l *configLinks) *string { return &l.Sonarr }),
+	linkSetting("sonarr.public_url", "Sonarr in the browser", "For the calendar's links, if not the one above.", "", func(l *configLinks) *string { return &l.SonarrPublic }),
+	linkSetting("radarr.url", "Radarr", "e.g. http://radarr:7878", "RADARR_API_KEY", func(l *configLinks) *string { return &l.Radarr }),
+	linkSetting("radarr.public_url", "Radarr in the browser", "For the calendar's links, if not the one above.", "", func(l *configLinks) *string { return &l.RadarrPublic }),
+	linkSetting("prowlarr.url", "Prowlarr", "e.g. http://prowlarr:9696", "PROWLARR_API_KEY", func(l *configLinks) *string { return &l.Prowlarr }),
+	linkSetting("seerr.url", "Seerr", "Turns on Cleanup (with Plex and Sonarr).", "SEERR_API_KEY", func(l *configLinks) *string { return &l.Seerr }),
+	linkSetting("plex.url", "Plex", "e.g. http://plex:32400", "PLEX_TOKEN", func(l *configLinks) *string { return &l.Plex }),
+	linkSetting("qbittorrent.url", "qBittorrent", "e.g. http://qbittorrent:8080", "", func(l *configLinks) *string { return &l.Qbit }),
+	linkSetting("ntfy.url", "ntfy", "The full topic link, e.g. https://ntfy.example.com/media", "", func(l *configLinks) *string { return &l.Ntfy }),
+	linkSetting("cleanup.maintainerr_url", "Maintainerr", "Only while moving over: compare with its collections and take its dates.", "", func(l *configLinks) *string { return &l.Maintainerr }),
+
 	// General
 	{Key: "debug", Label: "Debug logging", Help: "Log every step, not just what happened.",
 		Part: "general", Kind: "bool",
@@ -290,6 +335,8 @@ func settingShown(c *Config, s setting) bool {
 		return c.QbitURL != ""
 	case "prowlarr":
 		return c.ProwlarrURL != ""
+	case "links":
+		return true
 	}
 	return true
 }

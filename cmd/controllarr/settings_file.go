@@ -234,6 +234,11 @@ func (f settingsFile) apply(c *Config) error {
 
 	c.NtfyURL = trimURL(f.Ntfy.URL)
 	c.Debug = f.Debug
+	c.Links = configLinks{
+		Sonarr: c.SonarrURL, SonarrPublic: trimURL(f.Sonarr.PublicURL),
+		Radarr: c.RadarrURL, RadarrPublic: trimURL(f.Radarr.PublicURL),
+		Prowlarr: c.ProwlarrURL, Seerr: c.SeerrURL, Plex: c.PlexURL, Qbit: c.QbitURL, Ntfy: c.NtfyURL, Maintainerr: c.MaintainerrURL,
+	}
 
 	if len(errs) > 0 {
 		return errs
@@ -266,48 +271,28 @@ func (f settingsFile) withDefault(key string) settingsFile {
 	return out
 }
 
-// settingsFromConfig is c as settings.json spells it.
+// settingsFromConfig is c as settings.json spells it, links from c.Links.
 func settingsFromConfig(c *Config) settingsFile {
 	f := settingsFile{}
-	public := func(url, pub string) string {
-		if pub == url {
-			return ""
-		}
-		return pub
-	}
-	f.Sonarr = linkPublic{c.SonarrURL, public(c.SonarrURL, c.SonarrPublicURL)}
-	f.Radarr = linkPublic{c.RadarrURL, public(c.RadarrURL, c.RadarrPublicURL)}
-	f.Prowlarr = prowlarrSettings{c.ProwlarrURL, append([]string{}, c.DefaultIndexerNames...), c.EnableDuration.Minutes()}
-	f.Seerr = link{c.SeerrURL}
+	l := c.Links
+	f.Sonarr = linkPublic{l.Sonarr, l.SonarrPublic}
+	f.Radarr = linkPublic{l.Radarr, l.RadarrPublic}
+	f.Prowlarr = prowlarrSettings{l.Prowlarr, append([]string{}, c.DefaultIndexerNames...), c.EnableDuration.Minutes()}
+	f.Seerr = link{l.Seerr}
 	times := []string{}
 	for _, t := range c.PlexStopTimes {
 		times = append(times, fmt.Sprintf("%02d:%02d", t.hour, t.min))
 	}
-	f.Plex = plexSettings{c.PlexURL, times, append([]string{}, c.PlexStopUsers...), c.PlexStopMsg, c.PlexTranscodeNotify, c.PlexHistory}
+	f.Plex = plexSettings{l.Plex, times, append([]string{}, c.PlexStopUsers...), c.PlexStopMsg, c.PlexTranscodeNotify, c.PlexHistory}
 	r := c.CleanupRules
 	f.Cleanup = cleanupSettings{fmtTimes([]timeOfDay{c.CleanupTime}), c.CleanupDelete, c.CleanupOverlays,
-		r.MovieAgeDays, r.MovieDelay, r.SeasonAgeDays, r.SeasonDelay, r.Owner, r.SharedUser, r.AlwaysUser, c.MaintainerrURL}
-	f.Qbit.URL, f.Qbit.IntervalHours = c.QbitURL, c.QbitInterval.Hours()
+		r.MovieAgeDays, r.MovieDelay, r.SeasonAgeDays, r.SeasonDelay, r.Owner, r.SharedUser, r.AlwaysUser, l.Maintainerr}
+	f.Qbit.URL, f.Qbit.IntervalHours = l.Qbit, c.QbitInterval.Hours()
 	f.Qbit.Untagged.SeedDays, f.Qbit.Untagged.Ratio = c.QbitMaxSeedDays, c.QbitMaxRatio
 	f.Qbit.Long.Tag, f.Qbit.Long.SeedDays, f.Qbit.Long.Ratio = c.QbitLongTag, c.QbitLongDays, c.QbitLongRatio
 	f.Qbit.Short.Tag, f.Qbit.Short.SeedHours, f.Qbit.Short.Ratio = c.QbitShortTag, c.QbitShortHours, c.QbitShortRatio
-	f.Ntfy = link{c.NtfyURL}
+	f.Ntfy = link{l.Ntfy}
 	f.Debug = c.Debug
-	// a part switched off at start keeps its link in the file
-	for part, l := range offLinks {
-		switch part {
-		case "prowlarr":
-			f.Prowlarr.URL = l[0]
-		case "sonarr":
-			f.Sonarr = linkPublic{l[0], public(l[0], l[1])}
-		case "radarr":
-			f.Radarr = linkPublic{l[0], public(l[0], l[1])}
-		case "seerr":
-			f.Seerr.URL = l[0]
-		case "plex":
-			f.Plex.URL = l[0]
-		}
-	}
 	return f
 }
 

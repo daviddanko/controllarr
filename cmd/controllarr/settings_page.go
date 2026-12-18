@@ -15,7 +15,7 @@ import (
 
 type stField struct {
 	Key, Label, Help, Kind, Unit, Lead string
-	Value, Default, Err                string
+	Value, Default, Err, Note          string
 	Changed, On                        bool
 }
 
@@ -56,6 +56,7 @@ var settingsParts = []struct{ ID, Name, Blurb string }{
 	{"cleanup", "Cleanup", "The rules that fill the collections, and how often they run."},
 	{"qbit", "qBittorrent", "When finished torrents are removed. A tag gives a torrent other limits."},
 	{"prowlarr", "Prowlarr", "Which indexers stay on between searches."},
+	{"links", "Connections", "Links to the other apps. A changed link counts after a restart; API keys stay in the env."},
 	{"general", "General", ""},
 }
 
@@ -105,6 +106,9 @@ func handleSettings(w http.ResponseWriter, r *http.Request) {
 			}
 			f := stField{Key: s.Key, Label: s.Label, Help: s.Help, Kind: s.Kind, Unit: s.Unit, Lead: s.Lead,
 				Value: s.get(c), Default: settingsDefaults[s.Key], Err: errs[s.Key]}
+			if s.note != nil {
+				f.Note = s.note(c)
+			}
 			if v, ok := values[s.Key]; ok {
 				f.Value = v
 			}
@@ -164,6 +168,7 @@ var settingsTmpl = template.Must(template.New("settings").Parse(`<!doctype html>
 .p-plex     { --c: #ffd166; }
 .p-qbit     { --c: #2ab7a9; }
 .p-prowlarr { --c: #ff7eb6; }
+.p-links    { --c: #35d0e0; }
 .p-general  { --c: #6ea8ff; }
 * { box-sizing: border-box; }
 body {
@@ -302,8 +307,9 @@ code { font-size: .74rem; color: var(--text-dim); }
   <label{{if not .Multi}} for="{{(index .Fields 0).Key}}"{{end}}>{{.Label}}{{if .Help}}<span class="help">{{.Help}}</span>{{end}}</label>
   <div class="box">
   {{range .Fields}}{{if .Lead}}<span class="lead">{{.Lead}}</span>{{end}}{{if eq .Kind "bool"}}<input type="hidden" name="{{.Key}}" value="false"><span class="sw"><input type="checkbox" id="{{.Key}}" name="{{.Key}}" value="true" {{if .On}}checked{{end}} data-default="{{.Default}}"><span></span></span>
-  {{else}}<span class="fx{{if eq .Kind "text"}} tag{{end}}"><input type="text" id="{{.Key}}" name="{{.Key}}" value="{{.Value}}" data-default="{{.Default}}" {{if eq .Kind "number"}}inputmode="decimal"{{end}} autocomplete="off" spellcheck="false"{{if $multi}} aria-label="{{.Label}}"{{end}}>{{if .Unit}}<label class="unit" for="{{.Key}}">{{.Unit}}</label>{{else if $multi}}<label class="unit" for="{{.Key}}">tag</label>{{end}}</span>{{end}}{{end}}
+  {{else}}<span class="fx{{if eq .Kind "text"}} tag{{end}}"><input type="text" id="{{.Key}}" name="{{.Key}}" value="{{.Value}}" data-default="{{.Default}}" {{if eq .Kind "number"}}inputmode="decimal"{{else if eq .Kind "link"}}inputmode="url"{{end}} autocomplete="off" spellcheck="false"{{if $multi}} aria-label="{{.Label}}"{{end}}>{{if .Unit}}<label class="unit" for="{{.Key}}">{{.Unit}}</label>{{else if $multi}}<label class="unit" for="{{.Key}}">tag</label>{{end}}</span>{{end}}{{end}}
   </div>
+  {{range .Fields}}{{if .Note}}<div class="msg def">{{.Note}}</div>{{end}}{{end}}
   {{range .Fields}}{{if .Err}}<div class="msg err">{{if $multi}}{{.Label}}: {{end}}{{.Err}}</div>{{end}}{{end}}
   {{range .Fields}}{{if or .Default (eq .Kind "bool")}}<div class="msg def" data-for="{{.Key}}" {{if not .Changed}}hidden{{end}}>Default: {{if eq .Kind "bool"}}{{if eq .Default "true"}}on{{else}}off{{end}}{{else if .Default}}{{.Default}}{{if $multi}} {{if .Unit}}{{.Unit}}{{else}}tag{{end}}{{end}}{{else}}empty{{end}} <button type="button" data-reset="{{.Key}}">Use it</button></div>{{end}}{{end}}
   {{range .Fields}}{{if eq .Key "cleanup.days_left_posters"}}{{if $.Purged}}<div class="msg def">{{$.Purged}}</div>{{else if $.Overlays}}<div class="msg def">{{$.Overlays}} Plex poster{{if gt $.Overlays 1}}s show{{else}} shows{{end}} days left now. <button type="submit" form="purge">Purge posters</button></div>{{end}}{{end}}{{end}}
@@ -316,7 +322,7 @@ code { font-size: .74rem; color: var(--text-dim); }
 </div>
 </form>
 {{if .Overlays}}<form method="post" action="/cleanup/purge-posters" id="purge" onsubmit="return confirm({{printf "Put the original poster back on %d items in Plex, and turn Days-left posters off?" .Overlays}})"></form>{{end}}
-<p class="note">Saved in <code>{{if .Path}}{{.Path}}{{else}}settings.json{{end}}</code>{{if not .Path}} (not kept: nothing mounted at /config){{end}}. The links, the names and which parts are on are set in that file and count after a restart; API keys and the Plex token stay in the env.</p>
+<p class="note">Saved in <code>{{if .Path}}{{.Path}}{{else}}settings.json{{end}}</code>{{if not .Path}} (not kept: nothing mounted at /config){{end}}. A changed link counts after a restart; API keys and the Plex token stay in the env.</p>
 </main>
 <script>
 (function () {

@@ -26,7 +26,9 @@ func testSettingsEnv(t *testing.T) string {
 	defaultSettingsFile().apply(&c)
 	c.DefaultIndexerNames, c.EnableDuration = []string{"a", "b"}, 300*time.Second
 	c.PlexURL, c.PlexToken, c.PlexStopTimes, c.PlexStopUsers, c.PlexStopMsg = "http://plex", "x", []timeOfDay{{23, 0}}, []string{"kid"}, "bye"
+	c.Links.Plex = "http://plex"
 	setConf(c)
+	startLinks = c.Links
 	return dir
 }
 
@@ -97,7 +99,7 @@ func TestSettingsFileFirstStartAndReload(t *testing.T) {
 
 func TestSettingsProblemsDontStopTheStart(t *testing.T) {
 	dir := testSettingsEnv(t)
-	t.Cleanup(func() { offLinks = map[string][2]string{}; settingsProblems = nil })
+	t.Cleanup(func() { settingsProblems = nil })
 	t.Setenv("PLEX_TOKEN", "")
 	t.Setenv("PROWLARR_API_KEY", "k")
 	file := []byte(`{"plex": {"url": "http://plex:32400"}, "prowlarr": {"url": "http://prowlarr:9696"}, "qbittorrent": {"long": {"ratio": 0}}, "cleanup": {"time": "25:00"}}`)
@@ -230,5 +232,38 @@ func TestCleanupPagesRender(t *testing.T) {
 				t.Fatal("overview still shows shadow mode / Kept: 0 / Open")
 			}
 		}
+	}
+}
+
+func TestLinkSavedForTheRestart(t *testing.T) {
+	dir := testSettingsEnv(t)
+	t.Setenv("SONARR_API_KEY", "")
+	errs, changed := saveSettings(func(k string) (string, bool) {
+		switch k {
+		case "sonarr.url":
+			return "http://sonarr:8989/", true
+		case "plex.url":
+			return "plex:32400", true
+		}
+		return "", false
+	})
+	if errs["plex.url"] == "" || len(changed) != 0 {
+		t.Fatalf("a link without http:// saved: %v %v", errs, changed)
+	}
+	errs, changed = saveSettings(func(k string) (string, bool) { return "http://sonarr:8989/", k == "sonarr.url" })
+	if len(errs) > 0 || len(changed) != 1 {
+		t.Fatalf("errs %v changed %v", errs, changed)
+	}
+	if conf().SonarrURL != "" || conf().Links.Sonarr != "http://sonarr:8989" {
+		t.Fatalf("running link changed, or saved one wrong: %q %q", conf().SonarrURL, conf().Links.Sonarr)
+	}
+	if f := readSaved(t, dir); f.Sonarr.URL != "http://sonarr:8989" || f.Plex.URL != "http://plex" {
+		t.Fatalf("file: %+v %+v", f.Sonarr, f.Plex)
+	}
+	rec := httptest.NewRecorder()
+	handleSettings(rec, httptest.NewRequest("GET", "/settings", nil))
+	body := rec.Body.String()
+	if !strings.Contains(body, "restart controllarr to use it") || !strings.Contains(body, "SONARR_API_KEY is missing") || !strings.Contains(body, `id="plex.url"`) {
+		t.Fatal("Connections card without its notes")
 	}
 }
