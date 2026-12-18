@@ -1280,7 +1280,7 @@ a.btn { text-decoration: none; display: inline-block; }
 <div class="strip">
 {{if and .HasMaint .Ran (not .MaintErr) .Differences}}<a class="st" href="/cleanup?c=diff"><i class="dot bad"></i>{{.Differences}} not like Maintainerr</a>{{end}}
 {{if .Ran}}<span class="faint">Last run {{.LastRun}} in {{.RunTook}}{{if .NextRun}} · next {{.NextRun}}{{end}}{{if not .Deleting}} · shadow mode, nothing is deleted{{end}}</span>{{end}}
-<div class="acts"><a class="btn" href="/cleanup?c=test">Test media</a><form method="post" action="/cleanup/run"><input type="hidden" name="back" value="{{.Back}}"><button class="btn">Run now</button></form></div>
+<div class="acts"><form method="post" action="/cleanup/run"><input type="hidden" name="back" value="{{.Back}}"><button class="btn">Run now</button></form><a class="btn" href="/cleanup?c=test">Test media</a></div>
 </div>
 </main>
 {{else}}
