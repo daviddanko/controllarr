@@ -1044,7 +1044,7 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 .badge.left { right: .5rem; background: var(--accent); color: #241109; font-variant-numeric: tabular-nums; }
 .badge.left.due { background: var(--err); color: #2a0b0b; }
 .shade {
-  position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: flex-end; justify-content: space-between; gap: .5rem;
+  position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: stretch; gap: .35rem;
   padding: 2.2rem .5rem .5rem; background: linear-gradient(to bottom, rgba(10, 11, 15, 0), rgba(10, 11, 15, .85));
   opacity: 0; transition: opacity .15s;
 }
@@ -1052,10 +1052,11 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 .shade form { margin: 0; }
 .shade .ibtn { background: rgba(20, 22, 28, .8); color: var(--text); }
 .shade .ibtn:hover { background: var(--accent); color: #241109; }
-.shade .sacts { display: flex; gap: .35rem; align-items: center; }
-.shade .ibtn.del:hover, .shade .ibtn.del:focus-visible { background: var(--err); color: #2a0b0b; }
+/* keep (or take out) bottom-left, delete bottom-right */
+.shade .sacts { display: flex; gap: .35rem; align-items: center; justify-content: space-between; }
+.shade .kp.del:hover, .shade .kp.del:focus-visible { background: var(--err); color: #2a0b0b; }
 .alert.note { background: var(--tint); border-color: color-mix(in srgb, var(--accent) 45%, transparent); color: var(--text); }
-.eps { font-size: .72rem; color: var(--text); font-weight: 600; padding-bottom: .2rem; }
+.eps { font-size: .72rem; color: var(--text); font-weight: 600; }
 .tt { margin-top: .55rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tsn { font-size: .82rem; color: var(--text-dim); margin-top: .05rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ts { font-size: .76rem; color: var(--text-faint); margin-top: .05rem; font-variant-numeric: tabular-nums; }
@@ -1310,10 +1311,12 @@ a.btn { text-decoration: none; display: inline-block; }
     <img src="/cleanup/poster?key={{.Key}}&amp;v=` + posterVersion + `" alt="" loading="lazy">
     <span class="badge left {{if .Due}}due{{end}}">{{if .Due}}Due{{else if eq .DaysLeft 0}}Today{{else}}{{.DaysLeft}}d{{end}}</span>
     <div class="shade">
-      {{if .Episodes}}<span class="eps">{{.Episodes}} {{if eq .Episodes 1}}episode{{else}}episodes{{end}}</span>{{else}}<span></span>{{end}}
-      <span class="sacts">{{if $p.Deleting}}<form method="post" action="/cleanup/delete" onsubmit="return confirm({{printf "Delete %s%s now? Its files are removed from disk." .Title (or (and .Season (printf " — %s" .Season)) "")}})"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="c" value="{{.ColID}}"><input type="hidden" name="back" value="{{$p.Back}}"><button class="ibtn del" title="Delete now" aria-label="Delete now"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 11v6M14 11v6M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button></form>{{end}}
-      {{if .Manual}}<form method="post" action="/cleanup/drop"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="c" value="{{.ColID}}"><input type="hidden" name="back" value="{{$p.Back}}"><button class="ibtn" title="Take it out again" aria-label="Take out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></form>
-      {{else}}<form method="post" action="/cleanup/keep"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="back" value="{{$p.Back}}"><button class="kp" title="Keep: never clean this up">Keep</button></form>{{end}}</span>
+      {{if .Episodes}}<span class="eps">{{.Episodes}} {{if eq .Episodes 1}}episode{{else}}episodes{{end}}</span>{{end}}
+      <div class="sacts">
+        {{if .Manual}}<form method="post" action="/cleanup/drop"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="c" value="{{.ColID}}"><input type="hidden" name="back" value="{{$p.Back}}"><button class="kp" title="Take it out again">Take out</button></form>
+        {{else}}<form method="post" action="/cleanup/keep"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="back" value="{{$p.Back}}"><button class="kp" title="Keep: never clean this up">Keep</button></form>{{end}}
+        {{if $p.Deleting}}<form method="post" action="/cleanup/delete" onsubmit="return confirm({{printf "Delete %s%s now? Its files are removed from disk." .Title (or (and .Season (printf " — %s" .Season)) "")}})"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="c" value="{{.ColID}}"><input type="hidden" name="back" value="{{$p.Back}}"><button class="kp del" title="Delete now: its files are removed from disk">Delete</button></form>{{end}}
+      </div>
     </div>
   </div>
   {{if .Checks}}<div class="pop tpop" role="tooltip">
