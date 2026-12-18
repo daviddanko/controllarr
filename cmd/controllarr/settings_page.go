@@ -43,7 +43,7 @@ var settingsRows = map[string]struct{ Label, Help string }{
 
 type stPage struct {
 	Parts   []stPart
-	Drift   []string // KEY=value lines to put in the env so it matches the page
+	Drift   []string // "KEY: value" lines for docker-compose's environment, so it matches the page
 	Saved   bool
 	Err     string
 	Changed int
@@ -57,6 +57,22 @@ var settingsParts = []struct{ ID, Name, Blurb string }{
 	{"qbit", "qBittorrent", "When finished torrents are removed. A tag gives a torrent other limits."},
 	{"prowlarr", "Prowlarr", "Which indexers stay on between searches."},
 	{"general", "General", ""},
+}
+
+// composeEnvLine writes one docker-compose environment entry, map style
+// ("KEY: value"), quoting a value YAML could misread (times, lists, spaces).
+func composeEnvLine(key, v string) string {
+	plain := v != ""
+	for _, r := range v {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '.' || r == '-' || r == '_' || r == '/') {
+			plain = false
+			break
+		}
+	}
+	if plain {
+		return key + ": " + v
+	}
+	return key + ": " + strconv.Quote(v)
 }
 
 func handleSettings(w http.ResponseWriter, r *http.Request) {
@@ -105,7 +121,7 @@ func handleSettings(w http.ResponseWriter, r *http.Request) {
 			f.EnvDefault = s.envValue(f.Default)
 			if f.Value != f.Default {
 				f.Drift = true
-				pg.Drift = append(pg.Drift, s.Key+"="+s.envValue(f.Value))
+				pg.Drift = append(pg.Drift, composeEnvLine(s.Key, s.envValue(f.Value)))
 			}
 			if v, ok := values[s.Key]; ok {
 				f.Value = v
@@ -312,7 +328,7 @@ code { font-size: .74rem; color: var(--text-dim); }
 <main>
 {{if .Drift}}<section class="driftbox">
 <header><b>{{len .Drift}} setting{{if gt (len .Drift) 1}}s differ{{else}} differs{{end}} from the env</b><button type="button" id="cp">Copy</button></header>
-<p>Put these in the env (docker-compose) so it matches what's used now:</p>
+<p>Put these under <code>environment:</code> in docker-compose so it matches what's used now:</p>
 <pre id="dl">{{range .Drift}}{{.}}
 {{end}}</pre>
 </section>{{end}}
@@ -371,9 +387,19 @@ code { font-size: .74rem; color: var(--text-dim); }
   update();
   var cp = document.getElementById("cp");
   if (cp) cp.addEventListener("click", function () {
-    navigator.clipboard.writeText(document.getElementById("dl").textContent.trim()).then(function () {
-      cp.textContent = "Copied"; setTimeout(function () { cp.textContent = "Copy"; }, 1500);
-    });
+    var text = document.getElementById("dl").textContent.trim();
+    var done = function () { cp.textContent = "Copied"; setTimeout(function () { cp.textContent = "Copy"; }, 1500); };
+    // the clipboard API only exists on https (or localhost); over plain http on
+    // the LAN, copy through a hidden text box instead
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(done);
+      return;
+    }
+    var ta = document.createElement("textarea");
+    ta.value = text; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    try { if (document.execCommand("copy")) done(); } catch (e) {}
+    document.body.removeChild(ta);
   });
 })();
 </script>

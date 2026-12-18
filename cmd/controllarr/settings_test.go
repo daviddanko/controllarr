@@ -177,3 +177,18 @@ func TestLogLevelDriftUsesEnvSpelling(t *testing.T) {
 	}
 	t.Fatal("no LOG_LEVEL setting")
 }
+
+func TestComposeEnvLine(t *testing.T) {
+	for in, want := range map[[2]string]string{
+		{"CLEANUP_DELETE", "true"}:        "CLEANUP_DELETE: true",
+		{"QBIT_MAX_RATIO", "-1"}:          "QBIT_MAX_RATIO: -1",
+		{"PLEX_STOP_TIMES", "23:00"}:      `PLEX_STOP_TIMES: "23:00"`,
+		{"PLEX_STOP_USERS", "a, b"}:       `PLEX_STOP_USERS: "a, b"`,
+		{"CLEANUP_SHARED_USER", ""}:       `CLEANUP_SHARED_USER: ""`,
+		{"PLEX_STOP_MESSAGE", `Say "hi"`}: `PLEX_STOP_MESSAGE: "Say \"hi\""`,
+	} {
+		if got := composeEnvLine(in[0], in[1]); got != want {
+			t.Errorf("%v: got %s, want %s", in, got, want)
+		}
+	}
+}

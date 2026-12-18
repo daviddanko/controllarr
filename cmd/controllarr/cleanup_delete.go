@@ -113,7 +113,12 @@ func cleanupDeleteDue(due []cleanupDue) {
 
 // cleanupDeleteOne deletes one item and, when that worked, takes it out of
 // every collection and remembers it as handled.
+//
+// Every step is logged; a step that fails goes through logError, so it
+// reaches ntfy too. The caller logs (and alerts) a returned error.
 func cleanupDeleteOne(col *cleanupCollection, it *cleanupItem) error {
+	name := it.Label()
+	logCleanup("Cleanup: deleting %s from %s (%s)", name, col.Name, humanSize(it.Size))
 	sec, folder := plexScanTarget(it)
 	var err error
 	if it.Kind == "movie" {
@@ -125,13 +130,20 @@ func cleanupDeleteOne(col *cleanupCollection, it *cleanupItem) error {
 		return err
 	}
 	if conf().SeerrURL != "" {
-		if err := seerrClear(it); err != nil {
-			logCleanup("Cleanup: couldn't clear %s in Seerr — %v", it.Label(), err)
+		if what, err := seerrClear(it); err != nil {
+			logError("Cleanup: ERROR clearing %s in Seerr — %v (it may still show as available there)", name, err)
+		} else {
+			logCleanup("Cleanup: %s — Seerr: %s", name, what)
 		}
 	}
-	if sec != "" && folder != "" {
+	switch {
+	case folder == "":
+		logError("Cleanup: ERROR finding %s's folder in Plex — it drops the item at its next library scan", name)
+	default:
 		if err := plexScanFolder(sec, folder); err != nil {
-			logCleanup("Cleanup: couldn't ask Plex to rescan %s — %v", folder, err)
+			logError("Cleanup: ERROR asking Plex to rescan %s — %v (it drops the item at its next library scan)", folder, err)
+		} else {
+			logCleanup("Cleanup: %s — Plex rescanning %s", name, folder)
 		}
 	}
 
@@ -142,7 +154,7 @@ func cleanupDeleteOne(col *cleanupCollection, it *cleanupItem) error {
 	cleanupState.Handled[it.Key] = &cleanupHandled{Title: it.Label(), At: time.Now(), Size: it.Size}
 	cleanupSaveState()
 	cleanupMu.Unlock()
-	logCleanup("Cleanup: deleted %s (%s) from %s", it.Label(), humanSize(it.Size), col.Name)
+	logCleanup("Cleanup: deleted %s from %s — %s freed", name, col.Name, humanSize(it.Size))
 	return nil
 }
 
@@ -212,6 +224,7 @@ func deleteMovie(it *cleanupItem) error {
 	if err := radarrCall("DELETE", fmt.Sprintf("/api/v3/movie/%d?deleteFiles=true&addImportExclusion=false", movies[0].ID), nil, nil); err != nil {
 		return fmt.Errorf("Radarr: %w", err)
 	}
+	logCleanup("Cleanup: %s — deleted from Radarr with its files", it.Label())
 	return nil
 }
 
@@ -270,6 +283,7 @@ func deleteSeason(col *cleanupCollection, it *cleanupItem) error {
 	if err := sonarrCall("PUT", fmt.Sprintf("/api/v3/series/%d", id), series, nil); err != nil {
 		return fmt.Errorf("Sonarr unmonitor: %w", err)
 	}
+	logCleanup("Cleanup: %s — unmonitored in Sonarr", it.Label())
 
 	var files []struct {
 		ID           int `json:"id"`
@@ -278,14 +292,17 @@ func deleteSeason(col *cleanupCollection, it *cleanupItem) error {
 	if err := sonarrCall("GET", fmt.Sprintf("/api/v3/episodefile?seriesId=%d", id), nil, &files); err != nil {
 		return fmt.Errorf("Sonarr: %w", err)
 	}
+	deleted := 0
 	for _, f := range files {
 		if f.SeasonNumber != it.Season {
 			continue
 		}
 		if err := sonarrCall("DELETE", fmt.Sprintf("/api/v3/episodefile/%d", f.ID), nil, nil); err != nil {
-			return fmt.Errorf("Sonarr delete file: %w", err)
+			return fmt.Errorf("Sonarr delete file (after %s): %w", plural(deleted, "file"), err)
 		}
+		deleted++
 	}
+	logCleanup("Cleanup: %s — %s deleted in Sonarr", it.Label(), plural(deleted, "episode file"))
 
 	if col.Action == "delete-show-if-empty" {
 		deleteShowIfEmpty(id, it)
@@ -305,23 +322,27 @@ func deleteShowIfEmpty(id int, it *cleanupItem) {
 		} `json:"statistics"`
 	}
 	if err := sonarrCall("GET", fmt.Sprintf("/api/v3/series/%d", id), nil, &s); err != nil {
-		logCleanup("Cleanup: couldn't check whether %s is empty now — %v", it.Title, err)
+		logError("Cleanup: ERROR checking whether %s is empty now — %v (the show stays in Sonarr)", it.Title, err)
 		return
 	}
 	if s.Statistics == nil || s.Statistics.EpisodeFileCount > 0 {
+		if s.Statistics != nil {
+			logCleanup("Cleanup: %s still has %s — the show stays in Sonarr", it.Title, plural(s.Statistics.EpisodeFileCount, "episode file"))
+		}
 		return
 	}
 	if conf().SeerrURL != "" && it.TMDB != 0 {
 		open, err := seerrOtherSeasonsOpen(it.TMDB, it.Season)
 		if err != nil {
-			logCleanup("Cleanup: %s is empty but Seerr couldn't say whether more is requested — kept in Sonarr (%v)", it.Title, err)
+			logError("Cleanup: ERROR asking Seerr whether more of %s is requested — %v (the empty show stays in Sonarr)", it.Title, err)
 			return
 		}
 		if open {
-			logCleanup("Cleanup: %s is empty but another season is still requested in Seerr — kept in Sonarr", it.Title)
+			logCleanup("Cleanup: %s is empty but another season is still requested in Seerr — the show stays in Sonarr", it.Title)
 			return
 		}
 	} else if s.Status != "ended" {
+		logCleanup("Cleanup: %s is empty but still running — the show stays in Sonarr", it.Title)
 		return
 	}
 	if err := sonarrCall("DELETE", fmt.Sprintf("/api/v3/series/%d?deleteFiles=true&addImportListExclusion=false", id), nil, nil); err != nil {
@@ -375,26 +396,35 @@ func seerrDelete(p string) error {
 // whole media record for a movie; for a season, the requests that cover only
 // seasons now gone (a request that still covers a season on the server is
 // kept), or the record itself when nothing is requested at all.
-func seerrClear(it *cleanupItem) error {
+func seerrClear(it *cleanupItem) (string, error) {
 	if it.TMDB == 0 {
-		return fmt.Errorf("no TMDB id")
+		return "", fmt.Errorf("no TMDB id")
 	}
 	if it.Kind == "movie" {
 		mi, err := seerrMedia("movie", it.TMDB)
-		if err != nil || mi == nil || mi.ID == 0 {
-			return err
+		if err != nil {
+			return "", err
 		}
-		return seerrDelete(fmt.Sprintf("/media/%d", mi.ID))
+		if mi == nil || mi.ID == 0 {
+			return "nothing to clear", nil
+		}
+		if err := seerrDelete(fmt.Sprintf("/media/%d", mi.ID)); err != nil {
+			return "", err
+		}
+		return "cleared, it can be requested again", nil
 	}
 	mi, err := seerrMedia("tv", it.TMDB)
-	if err != nil || mi == nil {
-		return err
+	if err != nil {
+		return "", err
+	}
+	if mi == nil {
+		return "nothing to clear", nil
 	}
 	status := map[int][2]int{}
 	for _, s := range mi.Seasons {
 		status[s.SeasonNumber] = [2]int{s.Status, s.Status4k}
 	}
-	covering := 0
+	covering, removed, kept := 0, 0, 0
 	for _, r := range mi.Requests {
 		has, shared := false, false
 		for _, s := range r.Seasons {
@@ -415,16 +445,28 @@ func seerrClear(it *cleanupItem) error {
 		}
 		covering++
 		if shared {
+			kept++
 			continue
 		}
 		if err := seerrDelete(fmt.Sprintf("/request/%d", r.ID)); err != nil {
-			return err
+			return "", err
 		}
+		removed++
 	}
-	if covering == 0 && len(mi.Requests) == 0 && mi.ID != 0 {
-		return seerrDelete(fmt.Sprintf("/media/%d", mi.ID))
+	switch {
+	case covering == 0 && len(mi.Requests) == 0 && mi.ID != 0:
+		if err := seerrDelete(fmt.Sprintf("/media/%d", mi.ID)); err != nil {
+			return "", err
+		}
+		return "cleared, it can be requested again", nil
+	case kept > 0 && removed == 0:
+		return "request kept, it also covers a season still there", nil
+	case kept > 0:
+		return fmt.Sprintf("%s removed, %s kept (it also covers a season still there)", plural(removed, "request"), plural(kept, "request")), nil
+	case removed > 0:
+		return fmt.Sprintf("%s removed, it can be requested again", plural(removed, "request")), nil
 	}
-	return nil
+	return "nothing to clear (other seasons are requested)", nil
 }
 
 // seerrOtherSeasonsOpen says whether a request that isn't declined or done
