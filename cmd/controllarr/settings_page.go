@@ -213,6 +213,8 @@ main { max-width: 820px; margin: 0 auto; }
 .field label { font-size: .9rem; font-weight: 600; color: var(--text); }
 .field .help { display: block; font-size: .78rem; color: var(--text-faint); font-weight: 400; margin-top: .05rem; }
 .box { display: flex; align-items: center; gap: .55rem; }
+/* a switch sits at the right end of its column, where the text boxes end */
+.box:has(> .sw) { justify-content: flex-end; }
 /* several boxes on one line: tag · time · or · ratio */
 .field.multi { grid-template-columns: minmax(0, 1fr) auto; }
 .field.multi .fx { flex: none; width: 7.2rem; }
