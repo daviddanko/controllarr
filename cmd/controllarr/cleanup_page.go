@@ -880,6 +880,7 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 .tile .reason { font-size: .76rem; }
 .tile .pop { left: -.4rem; right: auto; }
 .tile .why.flip .pop { left: auto; right: -.4rem; }
+.why.up .pop { top: auto; bottom: calc(100% + .5rem); }
 @media (hover: none) { .shade { opacity: 1; background: linear-gradient(to bottom, rgba(10, 11, 15, 0), rgba(10, 11, 15, .7)); } }
 
 /* ── overview: one big card per collection ── */
@@ -1095,7 +1096,7 @@ a.btn { text-decoration: none; display: inline-block; }
 {{with .Col}}
 <h3>Qualifies when</h3>
 <ol class="rules">{{range .Rules}}<li>{{if .Op}}<em class="{{.Op}}">{{.Op}}</em>{{end}}{{.Label}}</li>{{end}}</ol>
-<p class="note">Goes {{.Delay}} after it qualifies.</p>
+<p class="note">Deleted {{.Delay}} after it qualifies.</p>
 {{end}}
 {{if .Candidates}}<h3>Add by hand</h3>
 <form class="add" method="post" action="/cleanup/add"><input type="hidden" name="c" value="{{.Col.ID}}"><input type="hidden" name="back" value="{{.Back}}">
@@ -1180,11 +1181,16 @@ a.btn { text-decoration: none; display: inline-block; }
 // phones start with the rules/status folded away; wider screens always show them
 if (matchMedia("(max-width: 900px)").matches) document.querySelectorAll("details.more").forEach(function (d) { d.open = false; });
 
-// a tile's popover opens to the left when it would run off the right edge
-document.querySelectorAll(".tile .why").forEach(function (w) {
+// a popover opens upwards when it would run off the bottom of the screen
+// (and has more room above); a tile's also opens to the left near the right edge
+document.querySelectorAll(".why").forEach(function (w) {
   function place() {
+    var r = w.getBoundingClientRect(), pop = w.querySelector(".pop");
+    var below = document.documentElement.clientHeight - r.bottom, above = r.top;
+    w.classList.toggle("up", pop.offsetHeight + 16 > below && above > below);
+    if (!w.closest(".tile")) return;
     var em = parseFloat(getComputedStyle(document.documentElement).fontSize);
-    w.classList.toggle("flip", w.getBoundingClientRect().left + 22.5 * em > document.documentElement.clientWidth);
+    w.classList.toggle("flip", r.left + 22.5 * em > document.documentElement.clientWidth);
   }
   w.addEventListener("mouseenter", place);
   w.addEventListener("focusin", place);
