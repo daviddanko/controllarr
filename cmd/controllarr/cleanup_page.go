@@ -100,10 +100,12 @@ type cuCard struct {
 }
 
 // cuFanPoster is one poster on a collection card; Off is its place from the
-// middle of the fan, which says how far it moves out on hover.
+// middle of the fan, which says how far it moves out on hover, Z its layer
+// (the first one on top).
 type cuFanPoster struct {
 	Key string
 	Off float64
+	Z   int
 }
 
 // cuFanMax is how many posters a card shows: the ones leaving soonest.
@@ -533,10 +535,15 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 				c.More = len(keys) - cuFanMax
 				keys = keys[:cuFanMax]
 			}
-			// the next to leave goes last: in front, and the only one shown whole
-			for i := range keys {
-				k := keys[len(keys)-1-i]
-				c.Posters = append(c.Posters, cuFanPoster{Key: k, Off: float64(i) - float64(len(keys)-1)/2})
+			// the first poster is in front and the only one shown whole: the next
+			// to leave, unless the setting turns the order around
+			if !conf().CleanupSoonestFirst {
+				for i, j := 0, len(keys)-1; i < j; i, j = i+1, j-1 {
+					keys[i], keys[j] = keys[j], keys[i]
+				}
+			}
+			for i, k := range keys {
+				c.Posters = append(c.Posters, cuFanPoster{Key: k, Off: float64(i) - float64(len(keys)-1)/2, Z: len(keys) - i})
 			}
 			pg.Cards = append(pg.Cards, c)
 		}
@@ -1084,17 +1091,19 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
   transition: border-color .15s;
 }
 .ccard:hover, .ccard:focus-visible { border-color: var(--tint-line); outline: none; }
-/* the posters leaving soonest, fanned (the next one in front, whole), the
+/* the posters leaving soonest, fanned (the first one in front, whole), the
    rest as "+N"; on hover each moves out from the middle, however many there
    are. A faint coral wash behind them, no blur. */
 .fan {
   --pw: 5.4rem; position: relative; height: 11.5rem; display: flex; align-items: center; justify-content: center;
   padding: 0 2.2rem; overflow: hidden; background: linear-gradient(to bottom, var(--tint), transparent); /* room to fan out into */
 }
-.fan span { flex: 0 1 calc(var(--pw) - 2rem); min-width: 0; transition: transform .22s ease; }
-.fan span:last-of-type { flex: none; width: var(--pw); }
+.fan span { position: relative; display: flex; justify-content: flex-end; /* each one peeks out to the right of the one before */
+  flex: 0 1 calc(var(--pw) - 2rem); min-width: 0; transition: transform .22s ease; }
+.fan span:first-of-type { flex: none; width: var(--pw); }
+.fan img { flex: none; }
 .ccard:hover .fan span, .ccard:focus-visible .fan span { transform: translateX(calc(var(--o) * .4rem)); }
-.fan .more { position: absolute; right: .7rem; bottom: .6rem; font-style: normal; font-size: .72rem; font-weight: 600; color: var(--accent);
+.fan .more { position: absolute; z-index: 20; right: .7rem; bottom: .6rem; font-style: normal; font-size: .72rem; font-weight: 600; color: var(--accent);
   background: rgba(20, 22, 28, .8); border: 1px solid var(--tint-line); border-radius: 99px; padding: .1rem .45rem; font-variant-numeric: tabular-nums; }
 .fan img {
   display: block; width: var(--pw); height: calc(var(--pw) * 1.5); object-fit: cover; border-radius: 7px;
@@ -1247,7 +1256,7 @@ a.btn { text-decoration: none; display: inline-block; }
 {{if not .Ran}}<div class="empty" style="margin-bottom:1.1rem">The first run starts a minute after controllarr does.</div>{{end}}
 <div class="cols">
 {{range .Cards}}<a class="ccard" href="/cleanup?c={{.ID}}">
-  <div class="fan">{{range .Posters}}<span style="--o: {{.Off}}"><img src="/history/poster?key={{.Key}}" alt="" loading="lazy"></span>{{else}}<span class="none">Nothing queued</span>{{end}}{{if .More}}<em class="more">+{{.More}}</em>{{end}}</div>
+  <div class="fan">{{range .Posters}}<span style="--o: {{.Off}}; z-index: {{.Z}}"><img src="/history/poster?key={{.Key}}" alt="" loading="lazy"></span>{{else}}<span class="none">Nothing queued</span>{{end}}{{if .More}}<em class="more">+{{.More}}</em>{{end}}</div>
   <div class="cbody">
     <h3>{{.Name}}</h3>
     <p>{{.Blurb}}</p>

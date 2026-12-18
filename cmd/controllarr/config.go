@@ -48,11 +48,12 @@ type Config struct {
 	RadarrPublicURL string // browser-facing URL for calendar click-through (defaults to RadarrURL)
 
 	// Cleanup (Maintainerr-style collections)
-	SeerrURL        string
-	SeerrAPIKey     string
-	MaintainerrURL  string // shadow-mode comparison only
-	CleanupInterval time.Duration
-	CleanupRules    cleanupRuleSettings
+	SeerrURL            string
+	SeerrAPIKey         string
+	MaintainerrURL      string // shadow-mode comparison only
+	CleanupInterval     time.Duration
+	CleanupSoonestFirst bool // collection cards: the poster leaving soonest on the left
+	CleanupRules        cleanupRuleSettings
 
 	Debug bool
 }
@@ -143,6 +144,7 @@ func loadConfig() Config {
 
 	c.NtfyURL = strings.TrimRight(os.Getenv("NTFY_URL"), "/")
 	c.PlexTranscodeNotify = !strings.EqualFold(os.Getenv("PLEX_TRANSCODE_NOTIFY"), "false")
+	c.CleanupSoonestFirst = !strings.EqualFold(os.Getenv("CLEANUP_SOONEST_FIRST"), "false")
 	c.PlexHistory = !strings.EqualFold(os.Getenv("PLEX_HISTORY"), "false")
 
 	// qBittorrent config — optional

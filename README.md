@@ -219,6 +219,7 @@ Upgrades are filtered server-side — only `isUpgrade: true` events send an ntfy
 | `CLEANUP_UNWATCHED_DAYS` | `20` | An unwatched season qualifies this long after its last episode came |
 | `CLEANUP_SEASON_DELAY_DAYS` | `15` | Days a season stays queued before it is due |
 | `CLEANUP_INTERVAL_HOURS` | `6` | How often the rules run |
+| `CLEANUP_SOONEST_FIRST` | `true` | Collection cards show the poster leaving soonest first (left, in front); `false` turns the order around |
 | `MAINTAINERR_URL` | — | Optional: compare with Maintainerr's collections (no API key needed) |
 
 Uses `PLEX_URL`/`PLEX_TOKEN` (the server owner's token, so the watch history covers every user) and `SONARR_URL`/`SONARR_API_KEY`. The names are optional; without them those rules are simply left out.
