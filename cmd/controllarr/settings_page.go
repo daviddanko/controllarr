@@ -194,17 +194,17 @@ main { max-width: 820px; margin: 0 auto; }
 @media (min-width: 901px) { .jump { display: none; } }
 .jump i, .part h2 i { width: .5rem; height: .5rem; border-radius: 50%; background: var(--c); flex: none; }
 
-/* a card per part, framed in the part's colour like History's filter bar
-   (brighter on hover); its one-line header has a faint wash of that colour
-   and a hairline under it */
-.part { background: var(--surface); border: 1px solid color-mix(in srgb, var(--c) 22%, transparent); border-radius: 14px; margin-bottom: 1.1rem; overflow: hidden; scroll-margin-top: 1rem; transition: border-color .15s; }
-.part:hover, .part:focus-within { border-color: color-mix(in srgb, var(--c) 38%, transparent); }
+/* a card per part with no outline of its own: only its one-line header is
+   framed in the part's colour, on a faint wash of it (brighter on hover) */
+.part { background: var(--surface); border-radius: 14px; margin-bottom: 1.1rem; overflow: hidden; scroll-margin-top: 1rem; }
 .part > header {
   display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .15rem 1.2rem;
-  padding: .8rem 1.2rem;
+  padding: .8rem 1.2rem; border-radius: 14px 14px 0 0;
   background: color-mix(in srgb, var(--c) 8%, transparent);
-  border-bottom: 1px solid color-mix(in srgb, var(--c) 30%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c) 30%, transparent);
+  transition: border-color .15s;
 }
+.part:hover > header, .part:focus-within > header { border-color: color-mix(in srgb, var(--c) 50%, transparent); }
 .part h2 { display: flex; align-items: center; gap: .55rem; margin: 0; font-size: 1.05rem; font-weight: 650; color: var(--c); }
 .part header p { margin: 0; font-size: .82rem; color: var(--text-faint); text-align: right; }
 @media (max-width: 640px) { .part header p { text-align: left; } }
@@ -251,6 +251,10 @@ main { max-width: 820px; margin: 0 auto; }
   background: rgba(28, 31, 39, .85); border: 1px solid var(--line-soft);
   backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
 }
+/* it only pops up when there is something to save (or to say about a save) */
+.save:not(.on) { display: none; }
+.save.on { animation: pop .18s ease-out; }
+@keyframes pop { from { opacity: 0; transform: translateY(.6rem); } }
 .save .st { margin-right: auto; font-size: .84rem; color: var(--text-faint); }
 .save .st.ok { color: var(--ok); }
 .save .st.bad { color: var(--err); }
@@ -343,7 +347,11 @@ code { font-size: .74rem; color: var(--text-dim); }
     });
     sv.disabled = dirty === 0 && !f.querySelector(".field.bad");
     if (dirty) { st.className = "st"; st.textContent = dirty === 1 ? "1 unsaved change" : dirty + " unsaved changes"; }
+    bar.classList.toggle("on", dirty > 0 || shown);
   }
+  // after a save the bar stays up a moment to say how it went (an error stays)
+  var bar = sv.parentNode, shown = !!st.className.match(/\b(ok|bad)\b/) || !!f.querySelector(".field.bad");
+  if (shown && !st.classList.contains("bad") && !f.querySelector(".field.bad")) setTimeout(function () { shown = false; update(); }, 2500);
   f.addEventListener("input", update);
   f.addEventListener("change", update);
   f.querySelectorAll("[data-reset]").forEach(function (b) {

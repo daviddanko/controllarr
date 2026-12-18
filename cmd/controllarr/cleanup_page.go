@@ -79,8 +79,6 @@ type cuGroup struct {
 
 type cuOpt struct {
 	ID, Label string
-	Count     int
-	On, Warn  bool
 	Hit       bool   // test media: in a collection or qualifies for one
 	Tag       string // test media: "12d", "next run", "kept", "2 seasons"
 }
@@ -96,7 +94,8 @@ type cuCard struct {
 	Count                 int
 	Size, NextOut         string
 	Posters               []cuFanPoster
-	More                  int // queued but not on the card
+	More                  int  // queued but not on the card
+	Kept                  bool // the Kept card: items kept out of every collection
 }
 
 // cuFanPoster is one poster on a collection card; Off is its place from the
@@ -109,7 +108,7 @@ type cuFanPoster struct {
 }
 
 // cuFanMax is how many posters a card shows: the ones leaving soonest.
-const cuFanMax = 7
+const cuFanMax = 10
 
 // cuTestItem is one item on the test page: what the rules saw and which
 // checks hold, for the collection it belongs in (or would).
@@ -137,7 +136,6 @@ type cuPage struct {
 	Ran                       bool
 	Sel                       string
 	Col                       *cuSel
-	Opts                      []cuOpt
 	Candidates                []cuOpt
 	Groups                    []cuGroup
 	Empty                     string
@@ -207,7 +205,7 @@ func (it *cleanupItem) factLines() []cuFact {
 	case len(f.Requesters) > 0:
 		out = append(out, cuFact{"Requested", strings.Join(f.Requesters, ", ") + " · " + cuDay(f.RequestDate)})
 	default:
-		out = append(out, cuFact{"Requested", "not through Seerr"})
+		out = append(out, cuFact{"Requested", "nobody"})
 	}
 	last := ""
 	if !f.LastViewedAt.IsZero() {
@@ -451,17 +449,6 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 	}
 	pg.Differences = len(diff)
 
-	// sidebar
-	for _, col := range cleanupCols {
-		pg.Opts = append(pg.Opts, cuOpt{ID: col.ID, Label: col.Name, Count: counts[col.ID]})
-	}
-	pg.Opts = append(pg.Opts, cuOpt{ID: "kept", Label: "Kept", Count: len(cleanupState.Excluded)})
-	if len(diff) > 0 || pg.Sel == "diff" {
-		pg.Opts = append(pg.Opts, cuOpt{ID: "diff", Label: "Not like Maintainerr", Count: len(diff), Warn: true})
-	}
-	for i := range pg.Opts {
-		pg.Opts[i].On = pg.Opts[i].ID == pg.Sel
-	}
 	if col := cleanupCol(pg.Sel); col != nil {
 		sel := &cuSel{ID: col.ID, Name: col.Name, Delay: fmt.Sprintf("%d days", col.DeleteAfterDays)}
 		switch {
@@ -541,6 +528,37 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 				for i, j := 0, len(keys)-1; i < j; i, j = i+1, j-1 {
 					keys[i], keys[j] = keys[j], keys[i]
 				}
+			}
+			for i, k := range keys {
+				c.Posters = append(c.Posters, cuFanPoster{Key: k, Off: float64(i) - float64(len(keys)-1)/2, Z: len(keys) - i})
+			}
+			pg.Cards = append(pg.Cards, c)
+		}
+		// Kept gets a card of its own, but only once something is kept
+		if n := len(cleanupState.Excluded); n > 0 {
+			c := cuCard{ID: "kept", Name: "Kept", Kept: true, Count: n,
+				Blurb: "Never cleaned up, whatever the rules say. Undo one there to let the rules pick it again."}
+			keys := make([]string, 0, n)
+			var size int64
+			var last time.Time
+			for k, ex := range cleanupState.Excluded {
+				keys = append(keys, k)
+				if it := byKey[k]; it != nil {
+					size += it.Size
+				}
+				if ex.At.After(last) {
+					last = ex.At
+				}
+			}
+			ex := cleanupState.Excluded
+			sort.Slice(keys, func(i, j int) bool { return ex[keys[i]].At.After(ex[keys[j]].At) }) // last kept in front
+			c.Size, c.NextOut = humanSize(size), cuDay(last)
+			if size == 0 {
+				c.Size = "0 GB"
+			}
+			if len(keys) > cuFanMax {
+				c.More = len(keys) - cuFanMax
+				keys = keys[:cuFanMax]
 			}
 			for i, k := range keys {
 				c.Posters = append(c.Posters, cuFanPoster{Key: k, Off: float64(i) - float64(len(keys)-1)/2, Z: len(keys) - i})
@@ -888,30 +906,17 @@ h1 a:hover { color: var(--text-dim); }
 .filters[open] > summary .chev { transform: rotate(180deg); }
 .filters[open] { padding-bottom: 1rem; }
 .filters[open] > summary { border-bottom: 1px solid rgba(255, 138, 91, .16); margin-bottom: .1rem; }
-.fgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 0 1.75rem; }
+.fgrid { display: block; }
 .filters h3 {
   margin: 1.1rem 0 .4rem; padding: 0 .1rem;
   font-size: .68rem; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--text-faint);
 }
-.opts { display: flex; flex-direction: column; gap: 1px; }
-.opts a {
-  display: flex; justify-content: space-between; gap: .5rem; align-items: baseline;
-  padding: .3rem .6rem; border-radius: 7px; text-decoration: none; font-size: .87rem; color: var(--text-dim);
-}
-.opts a small { color: var(--text-faint); font-size: .75rem; font-variant-numeric: tabular-nums; }
-.opts a:hover { background: var(--surface-2); color: var(--text); }
-.opts a.on { background: var(--tint); box-shadow: inset 0 0 0 1px var(--tint-line); color: var(--accent); font-weight: 550; }
-.opts a.on small { color: var(--accent); opacity: .8; }
-.opts a.warn small { color: var(--err); }
-.opts .gap { height: .5rem; }
 .rules { list-style: none; margin: 0; padding: 0 .1rem; font-size: .8rem; line-height: 1.4; color: var(--text-dim); }
 .rules li { position: relative; padding: .22rem 0 .22rem .85rem; }
 .rules li::before { content: ""; position: absolute; left: .1rem; top: .78em; width: .28rem; height: .28rem; border-radius: 50%; background: var(--text-faint); }
 .rgroup + .rgroup { margin-top: .7rem; }
 /* on wide screens the rules get two columns' worth of room, their groups side by side */
 @media (min-width: 900px) {
-  .fgrid.wq { grid-template-columns: minmax(11rem, 1fr) minmax(0, 3.3fr); }
-  .fgrid.wq .status { grid-column: 2; } /* its line starts where Add by hand's does, not under Collections */
   .rgroups { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .7rem 1.75rem; }
   .rgroups .rgroup + .rgroup { margin-top: 0; }
   .qual .add { flex-direction: row; }
@@ -938,18 +943,10 @@ h1 a:hover { color: var(--text-dim); }
 }
 .btn:hover, .btn:focus-visible { background: rgba(255, 138, 91, .2); border-color: var(--accent); outline: none;
   text-shadow: .35px 0 0 currentColor, -.35px 0 0 currentColor; } /* bolder without the button changing width */
-/* run status: the least important part, so it sits in the panel's bottom-right corner */
-.status { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .5rem 1rem;
-  grid-column: 1 / -1; margin-top: 1.1rem; padding-top: .8rem; border-top: 1px solid var(--line-soft); font-size: .76rem; color: var(--text-dim); }
-.status .st { display: flex; align-items: center; gap: .5rem; }
-.status a.st { text-decoration: none; }
-.status a.st:hover { color: var(--text); }
 .dot { width: .45rem; height: .45rem; border-radius: 50%; flex: none; background: var(--text-faint); }
 .dot.shadow { background: var(--accent); box-shadow: 0 0 0 3px var(--tint); }
 .dot.ok { background: var(--ok); }
 .dot.bad { background: var(--err); }
-.status .faint { color: var(--text-faint); text-align: right; }
-.status form { margin: .35rem 0 0; }
 
 /* ── list ── */
 h2 {
@@ -1084,19 +1081,20 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 
 /* ── overview: one big card per collection ── */
 .ov { max-width: 1200px; margin: 0 auto; }
-.cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.1rem; }
+.cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.1rem; }
 .ccard {
   position: relative; display: flex; flex-direction: column; overflow: hidden; text-decoration: none;
-  background: var(--surface); border: 1px solid var(--line-soft); border-radius: 16px;
+  background: linear-gradient(rgba(255, 138, 91, .035), rgba(255, 138, 91, .035)), var(--surface); /* a slight orange hue, even all over */
+  border: 1px solid var(--line-soft); border-radius: 16px;
   transition: border-color .15s;
 }
 .ccard:hover, .ccard:focus-visible { border-color: var(--tint-line); outline: none; }
 /* the posters leaving soonest, fanned (the first one in front, whole), the
    rest as "+N"; on hover each moves out from the middle, however many there
-   are. A faint coral wash behind them, no blur. */
+   are. */
 .fan {
   --pw: 5.4rem; position: relative; height: 11.5rem; display: flex; align-items: center; justify-content: center;
-  padding: 0 2.2rem; overflow: hidden; background: linear-gradient(to bottom, var(--tint), transparent); /* room to fan out into */
+  padding: 0 2.2rem; overflow: hidden; /* room to fan out into */
 }
 .fan span { position: relative; display: flex; justify-content: flex-end; /* each one peeks out to the right of the one before */
   flex: 0 1 calc(var(--pw) - 2rem); min-width: 0; transition: transform .22s ease; }
@@ -1122,15 +1120,15 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 .cstats div:nth-child(3) { align-items: flex-end; }
 .cstats b { font-size: 1.15rem; font-weight: 650; color: var(--accent); font-variant-numeric: tabular-nums; line-height: 1.25; }
 .cstats span { font-size: .62rem; color: var(--text-faint); text-transform: uppercase; letter-spacing: .07em; font-weight: 600; }
-.strip { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.4rem; margin-top: 1.4rem; padding: .8rem 1rem; border: 1px solid var(--line-soft); border-radius: 12px; font-size: .82rem; color: var(--text-dim); }
+/* last run and the two actions: a quiet line above the cards, no box */
+.strip { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.4rem; margin: 0 .2rem 1rem; font-size: .8rem; color: var(--text-dim); }
+.strip .btn { padding: .28rem .65rem; font-size: .78rem; }
 .strip .st { display: flex; align-items: center; gap: .5rem; text-decoration: none; }
 .strip a.st:hover { color: var(--accent); }
 .strip .faint { color: var(--text-faint); }
 .strip .acts { display: flex; gap: .5rem; margin-left: auto; }
 .strip form { margin: 0; }
 a.btn { text-decoration: none; display: inline-block; }
-.status .acts { display: flex; gap: .5rem; }
-.status .acts form { margin: 0; }
 
 /* ── test media ── */
 .test { display: grid; grid-template-columns: 30rem minmax(0, 1fr); gap: 2rem; align-items: start; }
@@ -1254,6 +1252,11 @@ a.btn { text-decoration: none; display: inline-block; }
 {{if .Err}}<div class="alert">Last run failed: {{.Err}}</div>{{end}}
 {{if .MaintErr}}<div class="alert">Couldn't read Maintainerr for the comparison: {{.MaintErr}}</div>{{end}}
 {{if not .Ran}}<div class="empty" style="margin-bottom:1.1rem">The first run starts a minute after controllarr does.</div>{{end}}
+<div class="strip">
+{{if and .HasMaint .Ran (not .MaintErr) .Differences}}<a class="st" href="/cleanup?c=diff"><i class="dot bad"></i>{{.Differences}} not like Maintainerr</a>{{end}}
+{{if .Ran}}<span class="faint">Last run {{.LastRun}} in {{.RunTook}}{{if .NextRun}} · next {{.NextRun}}{{end}}</span>{{end}}
+<div class="acts"><a class="btn" href="/cleanup?c=test">Test media</a><form method="post" action="/cleanup/run"><input type="hidden" name="back" value="{{.Back}}"><button class="btn">Run now</button></form></div>
+</div>
 <div class="cols">
 {{range .Cards}}<a class="ccard" href="/cleanup?c={{.ID}}">
   <div class="fan">{{range .Posters}}<span style="--o: {{.Off}}; z-index: {{.Z}}"><img src="/history/poster?key={{.Key}}" alt="" loading="lazy"></span>{{else}}<span class="none">Nothing queued</span>{{end}}{{if .More}}<em class="more">+{{.More}}</em>{{end}}</div>
@@ -1261,46 +1264,30 @@ a.btn { text-decoration: none; display: inline-block; }
     <h3>{{.Name}}</h3>
     <p>{{.Blurb}}</p>
     <div class="cstats">
-      <div><b>{{.Count}}</b><span>Queued</span></div>
+      <div><b>{{.Count}}</b><span>{{if .Kept}}Kept{{else}}Queued{{end}}</span></div>
       <div><b>{{.Size}}</b><span>Size</span></div>
-      <div><b>{{.NextOut}}</b><span>Next out</span></div>
+      <div><b>{{.NextOut}}</b><span>{{if .Kept}}Last kept{{else}}Next out{{end}}</span></div>
     </div>
   </div>
 </a>{{end}}
-</div>
-<div class="strip">
-{{if and .HasMaint .Ran (not .MaintErr) .Differences}}<a class="st" href="/cleanup?c=diff"><i class="dot bad"></i>{{.Differences}} not like Maintainerr</a>{{end}}
-{{if .KeptCount}}<a class="st" href="/cleanup?c=kept"><i class="dot"></i>Kept: {{.KeptCount}}</a>{{end}}
-{{if .Ran}}<span class="faint">Last run {{.LastRun}} in {{.RunTook}}{{if .NextRun}} · next {{.NextRun}}{{end}}</span>{{end}}
-<div class="acts"><a class="btn" href="/cleanup?c=test">Test media</a><form method="post" action="/cleanup/run"><input type="hidden" name="back" value="{{.Back}}"><button class="btn">Run now</button></form></div>
 </div>
 </main>
 {{else}}
 <div class="layout">
 <aside class="side rail navonly">` + railHead("/cleanup") + `</aside>
 <main>
-<details class="filters">
-<summary><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M4.5 8h7M6.5 12h3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><b>{{range .Opts}}{{if .On}}{{.Label}}{{end}}{{end}}</b>{{if .Err}}<em class="bad">last run failed</em>{{else if and .HasMaint (not .MaintErr) .Ran}}{{if .Differences}}<em class="bad">{{.Differences}} not like Maintainerr</em>{{else}}<em class="ok">same as Maintainerr</em>{{end}}{{else}}<em>shadow mode</em>{{end}}<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
-<div class="fgrid{{if .Col}} wq{{end}}">
-<div class="fg"><h3>Collections</h3>
-<nav class="opts">
-{{range .Opts}}{{if eq .ID "kept"}}<div class="gap"></div>{{end}}<a href="/cleanup?c={{.ID}}" class="{{if .On}}on{{end}}{{if .Warn}} warn{{end}}">{{.Label}}<small>{{.Count}}</small></a>
-{{end}}</nav></div>
-{{with .Col}}<div class="fg qual"><h3>Qualifies when</h3>
+{{if .Col}}<details class="filters">
+<summary><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M4.5 8h7M6.5 12h3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><b>{{.Col.Name}}</b>{{if .Err}}<em class="bad">last run failed</em>{{else if and .HasMaint (not .MaintErr) .Ran}}{{if .Differences}}<em class="bad">{{.Differences}} not like Maintainerr</em>{{else}}<em class="ok">same as Maintainerr</em>{{end}}{{else}}<em>shadow mode</em>{{end}}<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+<div class="fgrid">{{with .Col}}
+<div class="fg qual"><h3>Qualifies when</h3>
 <div class="rgroups">{{range .RuleGroups}}<div class="rgroup">{{if .Head}}<div class="rhd">{{.Head}}</div>{{end}}<ul class="rules">{{range .Items}}<li>{{.}}</li>{{end}}</ul></div>{{end}}</div>
 <p class="note">Deleted {{.Delay}} after it qualifies.</p>
 {{if $.Candidates}}<div class="manual"><h3>Add by hand</h3>
 <form class="add" method="post" action="/cleanup/add"><input type="hidden" name="c" value="{{.ID}}"><input type="hidden" name="back" value="{{$.Back}}">
 <select name="key">{{range $.Candidates}}<option value="{{.ID}}">{{.Label}}</option>{{end}}</select>
 <button class="btn">Add to {{.Name}}</button></form></div>{{end}}</div>
-{{end}}
-<div class="status">
-{{if and .HasMaint .Ran (not .MaintErr) .Differences}}<a class="st" href="/cleanup?c=diff"><i class="dot bad"></i>{{.Differences}} not like Maintainerr</a>{{end}}
-{{if .Ran}}<div class="faint">Last run {{.LastRun}} · took {{.RunTook}}{{if .NextRun}} · next {{.NextRun}}{{end}}</div>{{end}}
-<div class="acts"><a class="btn" href="/cleanup?c=test">Test media</a><form method="post" action="/cleanup/run"><input type="hidden" name="back" value="{{.Back}}"><button class="btn">Run now</button></form></div>
-</div>
-</div>
-</details>
+{{end}}</div>
+</details>{{end}}
 {{if .Err}}<div class="alert">Last run failed: {{.Err}}{{if .Groups}} — showing the run before it.{{end}}</div>{{end}}
 {{if .MaintErr}}<div class="alert">Couldn't read Maintainerr for the comparison: {{.MaintErr}}</div>{{end}}
 {{$p := .}}
@@ -1433,7 +1420,10 @@ document.querySelectorAll(".why").forEach(function (w) {
       l.parentNode.querySelector(".n").textContent = n;
     });
   }
-  function go(a) { location.href = a.getAttribute("href") + (s.value ? "&q=" + encodeURIComponent(s.value) : "") + "#r"; }
+  // the jump to the result is only for narrow screens, where it sits under
+  // the lists; side by side, it would scroll the whole page down
+  var stacked = window.matchMedia("(max-width: 1000px)");
+  function go(a) { location.href = a.getAttribute("href") + (s.value ? "&q=" + encodeURIComponent(s.value) : "") + (stacked.matches ? "#r" : ""); }
   s.addEventListener("input", filter);
   s.addEventListener("keydown", function (e) {
     if (e.key !== "Enter") return;
