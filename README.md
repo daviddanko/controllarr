@@ -281,6 +281,27 @@ Upgrades are filtered server-side — only `isUpgrade: true` events send an ntfy
 
 ---
 
+## Upgrading from 2.0
+
+2.1 moves the settings out of the env and into [`settings.json`](#settingsjson), and the mount from `/logs` to `/config`. Nothing is carried over by itself:
+
+1. **The mount:** `./logs:/logs` becomes `./config:/config`. Move the files into their new places (the left side is the old `./logs`):
+
+   | 2.0 | 2.1 |
+   |---|---|
+   | `controllarr.log` | `controllarr.log` |
+   | `plex-history.jsonl` | `history/plays.jsonl` |
+   | `posters/` | `history/posters/` |
+   | `cleanup.json` | `cleanup/state.json` |
+   | `cleanup-last-run.json` | `cleanup/last-run.json` |
+   | `overlays.json`, `overlays/` | `cleanup/overlays.json`, `cleanup/overlays/` |
+   | `settings.json` | delete it: the old format (env var names) isn't read |
+
+2. **The env:** keep `TZ` and the API keys/token. Every other variable is ignored now: start once, and controllarr writes `/config/settings.json` with the defaults; put your URLs, names and values in it and restart. Most map one to one (`SONARR_URL` → `sonarr.url`, `CLEANUP_DELETE` → `cleanup.delete`, `PROWLARR_DEFAULT_INDEXERS` → `prowlarr.indexers_always_on`…).
+3. **Cleanup:** it runs once a day at `cleanup.time` (01:00) instead of every `CLEANUP_INTERVAL_HOURS`, and `CLEANUP_WATCHED_DAYS` + `CLEANUP_UNWATCHED_DAYS` became one `cleanup.season_age_days` (15).
+
+---
+
 <p align="center">
   <sub>Fully vibecoded</sub>
 </p>
