@@ -536,37 +536,6 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 			}
 			pg.Cards = append(pg.Cards, c)
 		}
-		// Kept gets a card of its own, but only once something is kept
-		if n := len(cleanupState.Excluded); n > 0 {
-			c := cuCard{ID: "kept", Name: "Kept", Kept: true, Count: n,
-				Blurb: "Never cleaned up, whatever the rules say. Undo one there to let the rules pick it again."}
-			keys := make([]string, 0, n)
-			var size int64
-			var last time.Time
-			for k, ex := range cleanupState.Excluded {
-				keys = append(keys, k)
-				if it := byKey[k]; it != nil {
-					size += it.Size
-				}
-				if ex.At.After(last) {
-					last = ex.At
-				}
-			}
-			ex := cleanupState.Excluded
-			sort.Slice(keys, func(i, j int) bool { return ex[keys[i]].At.After(ex[keys[j]].At) }) // last kept in front
-			c.Size, c.NextOut = humanSize(size), cuDay(last)
-			if size == 0 {
-				c.Size = "0 GB"
-			}
-			if len(keys) > cuFanMax {
-				c.More = len(keys) - cuFanMax
-				keys = keys[:cuFanMax]
-			}
-			for i, k := range keys {
-				c.Posters = append(c.Posters, cuFanPoster{Key: k, Off: float64(i) - float64(len(keys)-1)/2, Z: len(keys) - i})
-			}
-			pg.Cards = append(pg.Cards, c)
-		}
 		render(w, pg)
 		return
 	}
@@ -1131,6 +1100,8 @@ main.home { flex: 1; width: 100%; display: flex; flex-direction: column; }
 .strip .btn { padding: .28rem .65rem; font-size: .78rem; }
 .strip .st { display: flex; align-items: center; gap: .5rem; text-decoration: none; }
 .strip a.st:hover { color: var(--accent); }
+.strip a.st.kept { color: var(--text-faint); }
+.strip a.st.kept:hover { color: var(--accent); }
 .strip .faint { color: var(--text-faint); }
 .strip .acts { display: flex; gap: .5rem; margin-left: auto; }
 .strip form { margin: 0; }
@@ -1280,6 +1251,7 @@ a.btn { text-decoration: none; display: inline-block; }
 <div class="strip">
 {{if and .HasMaint .Ran (not .MaintErr) .Differences}}<a class="st" href="/cleanup?c=diff"><i class="dot bad"></i>{{.Differences}} not like Maintainerr</a>{{end}}
 {{if .Ran}}<span class="faint">Last run {{.LastRun}} in {{.RunTook}}{{if .NextRun}} · next {{.NextRun}}{{end}}{{if not .Deleting}} · shadow mode, nothing is deleted{{end}}</span>{{end}}
+{{if .KeptCount}}<a class="st kept" href="/cleanup?c=kept">{{.KeptCount}} kept</a>{{end}}
 <div class="acts"><form method="post" action="/cleanup/run"><input type="hidden" name="back" value="{{.Back}}"><button class="btn">Run now</button></form><a class="btn" href="/cleanup?c=test">Test media</a></div>
 </div>
 </main>
