@@ -254,16 +254,15 @@ var settingsList = []setting{
 			}
 			return nil
 		}},
-	{Key: "PROWLARR_ENABLE_DURATION_SECONDS", Label: "Keep all indexers on for", Help: "After a search starts.",
-		Part: "prowlarr", Kind: "number", Unit: "seconds",
-		get: func(c *Config) string { return strconv.Itoa(int(c.EnableDuration.Seconds())) },
+	{Key: "PROWLARR_ENABLE_DURATION_MINUTES", Label: "Keep all indexers on for", Help: "After a search starts.",
+		Part: "prowlarr", Kind: "number", Unit: "minutes",
+		get: func(c *Config) string { return fmtNum(c.EnableDuration.Minutes()) },
 		set: func(c *Config, v string) error {
-			n, err := strconv.Atoi(strings.TrimSpace(v))
-			if err != nil || n <= 0 {
-				return fmt.Errorf("whole seconds, above 0")
+			f, err := parseNum(v, 0, false)
+			if err == nil {
+				c.EnableDuration = time.Duration(f * float64(time.Minute))
 			}
-			c.EnableDuration = time.Duration(n) * time.Second
-			return nil
+			return err
 		}},
 
 	// General
@@ -308,6 +307,14 @@ func setupSettings() {
 	if err := json.Unmarshal(raw, &saved); err != nil {
 		logError("Settings: ERROR reading %s — %v (using the env vars)", settingsPath, err)
 		return
+	}
+	// saved before the duration went from seconds to minutes
+	if v, ok := saved["PROWLARR_ENABLE_DURATION_SECONDS"]; ok {
+		if _, has := saved["PROWLARR_ENABLE_DURATION_MINUTES"]; !has {
+			if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && n > 0 {
+				saved["PROWLARR_ENABLE_DURATION_MINUTES"] = fmtNum(float64(n) / 60)
+			}
+		}
 	}
 	var used []string
 	for _, s := range settingsList {

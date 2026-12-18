@@ -35,7 +35,7 @@ func TestSettingsSaveAndReload(t *testing.T) {
 	dir := testSettingsEnv(t)
 	setupSettings()
 
-	form := url.Values{"PLEX_STOP_TIMES": {"23:30, 1:05"}, "PROWLARR_ENABLE_DURATION_SECONDS": {"300"}, "LOG_LEVEL": {"false", "true"}}
+	form := url.Values{"PLEX_STOP_TIMES": {"23:30, 1:05"}, "PROWLARR_ENABLE_DURATION_MINUTES": {"5"}, "LOG_LEVEL": {"false", "true"}}
 	errs, changed := saveSettings(func(k string) (string, bool) {
 		v, ok := form[k]
 		if !ok {

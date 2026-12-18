@@ -97,7 +97,7 @@ services:
       - PROWLARR_URL=http://prowlarr:9696
       - PROWLARR_API_KEY=your-prowlarr-api-key
       - PROWLARR_DEFAULT_INDEXERS=indexer1,indexer2
-      - PROWLARR_ENABLE_DURATION_SECONDS=300
+      - PROWLARR_ENABLE_DURATION_MINUTES=5
 
       # Radarr / Sonarr — upgrade notifications via ntfy (optional)
       - NTFY_URL=https://ntfy.example.com/your-topic
@@ -151,7 +151,7 @@ A value changed on [`/settings`](#settings) wins over its env var here; the env 
 | `PROWLARR_URL` | — | e.g. `http://192.168.1.10:9696` |
 | `PROWLARR_API_KEY` | — | Settings → General |
 | `PROWLARR_DEFAULT_INDEXERS` | — | Comma-separated names to keep enabled at idle |
-| `PROWLARR_ENABLE_DURATION_SECONDS` | `300` | How long to keep all indexers enabled after a trigger |
+| `PROWLARR_ENABLE_DURATION_MINUTES` | `5` | How long to keep all indexers enabled after a trigger, in minutes (the old `PROWLARR_ENABLE_DURATION_SECONDS` still works) |
 
 ### Plex (optional — all or nothing)
 | Variable | Default | Description |

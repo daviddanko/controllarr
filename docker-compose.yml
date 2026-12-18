@@ -13,7 +13,7 @@ services:
       - PROWLARR_URL=http://prowlarr:9696
       - PROWLARR_API_KEY=your-prowlarr-api-key
       - PROWLARR_DEFAULT_INDEXERS=indexer1,indexer2
-      - PROWLARR_ENABLE_DURATION_SECONDS=300
+      - PROWLARR_ENABLE_DURATION_MINUTES=5
 
       # Radarr / Sonarr — upgrade notifications via ntfy (optional)
       - NTFY_URL=https://ntfy.example.com/your-topic
