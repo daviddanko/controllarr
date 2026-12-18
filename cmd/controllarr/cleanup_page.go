@@ -1105,17 +1105,17 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 }
 .fan .none { color: var(--text-faint); font-size: .85rem; }
 .cbody { position: relative; padding: .2rem 1.3rem 1.2rem; flex: 1; display: flex; flex-direction: column; }
-.cbody .cstats { margin-top: auto; }
+.cbody .cfoot { margin-top: auto; }
 .ck { font-size: .66rem; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--text-faint); }
-.ccard h3 { margin: .1rem 0 .3rem; font-size: 1.3rem; font-weight: 700; letter-spacing: -.01em; }
+.ccard h3 { display: flex; align-items: center; justify-content: space-between; gap: .8rem; margin: .1rem 0 .3rem; font-size: 1.3rem; font-weight: 700; letter-spacing: -.01em; }
+/* how many: a pill at the right end of the name */
+.ccard h3 .n { flex: none; font-size: .78rem; font-weight: 650; color: var(--accent); background: var(--tint); border-radius: 99px; padding: .1rem .6rem; font-variant-numeric: tabular-nums; letter-spacing: 0; }
 .ccard:hover h3 { color: var(--accent); }
 .ccard p { margin: 0 0 1rem; color: var(--text-dim); font-size: .85rem; line-height: 1.45; }
-.cstats { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: .5rem; }
-.cstats div { display: flex; flex-direction: column; }
-.cstats div:nth-child(2) { align-items: center; }
-.cstats div:nth-child(3) { align-items: flex-end; }
-.cstats b { font-size: 1.15rem; font-weight: 650; color: var(--accent); font-variant-numeric: tabular-nums; line-height: 1.25; }
-.cstats span { font-size: .62rem; color: var(--text-faint); text-transform: uppercase; letter-spacing: .07em; font-weight: 600; }
+/* next out on the left, the size on the right, under a line */
+.cfoot { display: flex; justify-content: space-between; gap: 1rem; padding-top: .75rem; border-top: 1px solid var(--line-soft);
+  font-size: .85rem; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.cfoot b { color: var(--text); font-weight: 600; }
 /* last run and the two actions: a quiet line at the bottom of the screen
    (under the cards when they run longer), no box */
 body:has(main.home) { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
@@ -1262,13 +1262,9 @@ a.btn { text-decoration: none; display: inline-block; }
 {{range .Cards}}<a class="ccard" href="/cleanup?c={{.ID}}">
   <div class="fan">{{range .Posters}}<span style="--o: {{.Off}}; z-index: {{.Z}}"><img src="/history/poster?key={{.Key}}" alt="" loading="lazy"></span>{{else}}<span class="none">Nothing queued</span>{{end}}{{if .More}}<em class="more">+{{.More}}</em>{{end}}</div>
   <div class="cbody">
-    <h3>{{.Name}}</h3>
+    <h3>{{.Name}}<span class="n">{{.Count}}</span></h3>
     <p>{{.Blurb}}</p>
-    <div class="cstats">
-      <div><b>{{.Count}}</b><span>{{if .Kept}}Kept{{else}}Queued{{end}}</span></div>
-      <div><b>{{.Size}}</b><span>Size</span></div>
-      <div><b>{{.NextOut}}</b><span>{{if .Kept}}Last kept{{else}}Next out{{end}}</span></div>
-    </div>
+    <div class="cfoot"><span>{{if .Kept}}Last kept{{else}}Next out{{end}} <b>{{.NextOut}}</b></span><span>{{.Size}}</span></div>
   </div>
 </a>{{end}}
 </div>
