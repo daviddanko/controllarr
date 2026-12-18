@@ -191,11 +191,7 @@ h1 a { text-decoration: none; }
 
 /* the header starts where every other page's does; the form keeps a readable width, centred */
 main { max-width: 820px; margin: 0 auto; }
-.jump { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 1.2rem; }
-.jump a { display: flex; align-items: center; gap: .45rem; padding: .25rem .7rem; border-radius: 99px; border: 1px solid var(--line-soft); font-size: .8rem; color: var(--text-dim); text-decoration: none; }
-.jump a:hover { color: var(--text); border-color: color-mix(in srgb, var(--c) 50%, transparent); }
-@media (min-width: 901px) { .jump { display: none; } }
-.jump i, .part h2 i { width: .5rem; height: .5rem; border-radius: 50%; background: var(--c); flex: none; }
+.part h2 i { width: .5rem; height: .5rem; border-radius: 50%; background: var(--c); flex: none; }
 
 /* a part: its header on its own, like the sidebar's current page (a solid
    button in the part's colour), and under it, apart, a plain card of fields */
@@ -295,6 +291,8 @@ code { font-size: .74rem; color: var(--text-dim); }
 @media (max-width: 640px) {
   .field, .field.multi { grid-template-columns: minmax(0, 1fr); }
   .field.multi .fx { flex: 1; width: auto; }
+  /* an on/off switch stays on its label's line */
+  .field:has(.sw) { grid-template-columns: minmax(0, 1fr) auto; }
   .msg { justify-content: flex-start; }
   .save { bottom: calc(5rem + env(safe-area-inset-bottom)); }
 }
@@ -310,7 +308,6 @@ code { font-size: .74rem; color: var(--text-dim); }
 </div></div>
 
 <main>
-<nav class="jump">{{range .Parts}}<a class="p-{{.ID}}" href="#{{.ID}}"><i></i>{{.Name}}</a>{{end}}</nav>
 {{if .Drift}}<section class="driftbox">
 <header><b>{{len .Drift}} setting{{if gt (len .Drift) 1}}s differ{{else}} differs{{end}} from the env</b><button type="button" id="cp">Copy</button></header>
 <p>Put these in the env (docker-compose) so it matches what's used now:</p>
