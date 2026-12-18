@@ -26,7 +26,7 @@ import (
 // switch (CLEANUP_OVERLAYS, or Days-left posters on /settings) goes off.
 //
 // The posters are brought up to date after every cleanup run, after a change
-// on the page or on /settings, and just after midnight, when every count goes
+// on the page or on /settings, and at 02:00, after every count went
 // down by one. Not on start.
 // controllarr's own pages keep showing the saved original.
 
@@ -80,10 +80,13 @@ func overlayLoop() {
 	for {
 		now := time.Now()
 		y, m, d := now.Date()
-		midnight := time.Date(y, m, d+1, 0, 1, 0, 0, now.Location())
+		next := time.Date(y, m, d, 2, 0, 0, 0, now.Location())
+		if !next.After(now) {
+			next = next.AddDate(0, 0, 1)
+		}
 		select {
 		case <-overlayKickCh:
-		case <-time.After(time.Until(midnight)):
+		case <-time.After(time.Until(next)):
 		case <-settingsChanged():
 		}
 		overlaySync()
