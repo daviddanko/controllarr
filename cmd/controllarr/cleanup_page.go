@@ -522,13 +522,7 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 				c.More = len(keys) - cuFanMax
 				keys = keys[:cuFanMax]
 			}
-			// the first poster is in front and the only one shown whole: the next
-			// to leave, unless the setting turns the order around
-			if !conf().CleanupSoonestFirst {
-				for i, j := 0, len(keys)-1; i < j; i, j = i+1, j-1 {
-					keys[i], keys[j] = keys[j], keys[i]
-				}
-			}
+			// the first poster is in front and the only one shown whole: the next to leave
 			for i, k := range keys {
 				c.Posters = append(c.Posters, cuFanPoster{Key: k, Off: float64(i) - float64(len(keys)-1)/2, Z: len(keys) - i})
 			}
