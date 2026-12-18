@@ -253,3 +253,32 @@ func TestDueItemsSkipWhatTheRulesNoLongerBack(t *testing.T) {
 		t.Errorf("due = %v", got)
 	}
 }
+
+// a delete asks Plex to clean bundles a while later, so the deleted item's
+// uploaded posters go the same day; several deletes ask once
+func TestDeleteCleansPlexBundles(t *testing.T) {
+	f := &fakeArrs{movieMedia: `{"mediaInfo":{"id":12}}`}
+	setupDeleteTest(t, f)
+	col := &cleanupCollection{ID: "movies", Name: "Movies", Action: "delete"}
+	cleanupState.Collections["movies"] = map[string]*cleanupEntry{"42": {Title: "Dune (2021)"}}
+	it := &cleanupItem{Key: "42", Kind: "movie", Title: "Dune", Year: 2021, TMDB: 438631}
+	if err := cleanupDeleteOne(col, it); err != nil {
+		t.Fatal(err)
+	}
+	plexCleanMu.Lock()
+	armed := plexCleanTimer != nil && plexCleanTimer.Stop()
+	plexCleanTimer = nil
+	plexCleanMu.Unlock()
+	if !armed {
+		t.Fatal("no bundle clean asked for after a delete")
+	}
+	if f.countCalls("PUT /plex/library/clean/bundles") != 0 {
+		t.Fatal("bundles cleaned at once, before the rescan dropped the item")
+	}
+	if err := plexCleanBundles(); err != nil {
+		t.Fatal(err)
+	}
+	if f.countCalls("PUT /plex/library/clean/bundles?async=1") != 1 {
+		t.Errorf("calls: %v", f.calls)
+	}
+}

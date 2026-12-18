@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -155,6 +156,49 @@ func cleanupDeleteOne(col *cleanupCollection, it *cleanupItem) error {
 	cleanupSaveState()
 	cleanupMu.Unlock()
 	logCleanup("Cleanup: deleted %s from %s — %s freed", name, col.Name, humanSize(it.Size))
+	plexCleanBundlesSoon()
+	return nil
+}
+
+// Plex keeps a deleted item's metadata folder (with every days-left poster
+// uploaded to it) until its weekly "Clean old bundles" task. Asking for that
+// a while after the last delete, once the rescans have dropped the items,
+// takes the leftovers away the same day.
+const plexCleanBundlesDelay = 10 * time.Minute
+
+var (
+	plexCleanMu    sync.Mutex
+	plexCleanTimer *time.Timer
+)
+
+func plexCleanBundlesSoon() {
+	plexCleanMu.Lock()
+	defer plexCleanMu.Unlock()
+	if plexCleanTimer != nil {
+		plexCleanTimer.Reset(plexCleanBundlesDelay)
+		return
+	}
+	plexCleanTimer = time.AfterFunc(plexCleanBundlesDelay, func() {
+		plexCleanMu.Lock()
+		plexCleanTimer = nil
+		plexCleanMu.Unlock()
+		if err := plexCleanBundles(); err != nil {
+			logError("Cleanup: ERROR asking Plex to clean bundles — %v (its weekly task does it)", err)
+			return
+		}
+		logCleanup("Cleanup: Plex cleaning bundles, so deleted items leave no posters behind")
+	})
+}
+
+func plexCleanBundles() error {
+	resp, err := plexRequest("PUT", "/library/clean/bundles?async=1")
+	if err != nil {
+		return err
+	}
+	resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		return fmt.Errorf("status %d", resp.StatusCode)
+	}
 	return nil
 }
 
