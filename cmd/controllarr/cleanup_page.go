@@ -497,7 +497,7 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 				c.Blurb = "Finished seasons of shows still running."
 			}
 			for _, row := range all {
-				if row.ColID == col.ID && len(c.Posters) < 6 {
+				if row.ColID == col.ID {
 					c.Posters = append(c.Posters, row.Key)
 				}
 			}
@@ -764,12 +764,6 @@ func render(w http.ResponseWriter, pg cuPage) {
 
 var cleanupTmpl = template.Must(template.New("cleanup").Funcs(template.FuncMap{
 	"q": url.QueryEscape,
-	"index_first": func(l []string) string {
-		if len(l) == 0 {
-			return ""
-		}
-		return l[0]
-	},
 }).Parse(`<!doctype html>
 <html lang="en">
 <head>
@@ -843,10 +837,9 @@ h1 a:hover { color: var(--text-dim); }
 .filters > summary em { flex: 1; min-width: 0; text-align: right; font-style: normal; color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .filters > summary em.ok { color: var(--ok); }
 .filters > summary em.bad { color: var(--err); }
-.filters > summary .chev { width: 1rem; height: 1rem; color: var(--text-faint); flex: none; margin-left: auto; transition: transform .15s; }
+.filters > summary .chev { width: 1rem; height: 1rem; color: var(--accent); flex: none; margin-left: auto; transition: transform .15s; }
 .filters > summary em + .chev { margin-left: 0; }
 .filters[open] > summary .chev { transform: rotate(180deg); }
-.filters > summary:hover .chev { color: var(--accent); }
 .filters[open] { padding-bottom: 1rem; }
 .filters[open] > summary { border-bottom: 1px solid var(--line-soft); margin-bottom: .1rem; }
 .fgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 0 1.75rem; }
@@ -890,11 +883,14 @@ h1 a:hover { color: var(--text-dim); }
   color: var(--text); padding: .4rem .55rem; font-size: .82rem;
 }
 .add select:focus { outline: none; border-color: var(--accent); }
+/* coral all the time; hover fills it in a bit more and goes bold */
 .btn {
-  background: var(--surface); border: 1px solid var(--line-soft); border-radius: 9px;
-  color: var(--text-dim); padding: .35rem .7rem; font-size: .8rem; cursor: pointer;
+  background: var(--tint); border: 1px solid var(--tint-line); border-radius: 9px;
+  color: var(--accent); padding: .35rem .7rem; font-size: .8rem; font-weight: 500; cursor: pointer;
+  transition: background .12s, border-color .12s, text-shadow .12s;
 }
-.btn:hover { color: var(--accent); border-color: var(--tint-line); }
+.btn:hover, .btn:focus-visible { background: rgba(255, 138, 91, .2); border-color: var(--accent); outline: none;
+  text-shadow: .35px 0 0 currentColor, -.35px 0 0 currentColor; } /* bolder without the button changing width */
 .status { font-size: .8rem; color: var(--text-dim); display: flex; flex-direction: column; gap: .35rem; }
 .status .st { display: flex; align-items: center; gap: .5rem; }
 .status a.st { text-decoration: none; }
@@ -1044,15 +1040,21 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
   transition: border-color .15s;
 }
 .ccard:hover, .ccard:focus-visible { border-color: var(--tint-line); outline: none; }
-.fan { position: relative; height: 11.5rem; display: flex; align-items: center; justify-content: center; padding-left: 2rem; overflow: hidden; }
-.fan .glow { position: absolute; inset: -30px; background-size: cover; background-position: center; filter: blur(28px) saturate(140%); opacity: .35; }
-.fan::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(28, 31, 39, 0) 40%, var(--surface)); }
-.fan img {
-  position: relative; z-index: 1; width: 5.4rem; height: 8.1rem; object-fit: cover; border-radius: 7px; margin-left: -2rem;
-  box-shadow: 0 8px 22px rgba(0, 0, 0, .55); background: var(--surface-2); transition: margin .2s ease;
+/* every queued poster, fanned: each sits in a slot that shrinks as more
+   come, so they overlap more instead of being cut off; the last is whole.
+   A faint coral wash behind them, no blur. */
+.fan {
+  --pw: 5.4rem; position: relative; height: 11.5rem; display: flex; align-items: center; justify-content: center;
+  padding: 0 1.3rem; overflow: hidden; background: linear-gradient(to bottom, var(--tint), transparent);
 }
-.ccard:hover .fan img:not(:only-of-type) { margin-left: -1.3rem; }
-.fan .none { position: relative; z-index: 1; margin-left: -2rem; color: var(--text-faint); font-size: .85rem; }
+.fan span { flex: 0 1 calc(var(--pw) - 2rem); min-width: 0; transition: flex-basis .2s ease; }
+.fan span:last-of-type { flex: none; width: var(--pw); }
+.ccard:hover .fan span:not(:last-of-type) { flex-basis: calc(var(--pw) - 1.3rem); }
+.fan img {
+  display: block; width: var(--pw); height: calc(var(--pw) * 1.5); object-fit: cover; border-radius: 7px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .55); background: var(--surface-2);
+}
+.fan .none { color: var(--text-faint); font-size: .85rem; }
 .cbody { position: relative; padding: .2rem 1.3rem 1.2rem; flex: 1; display: flex; flex-direction: column; }
 .cbody .cstats { margin-top: auto; }
 .ck { font-size: .66rem; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--text-faint); }
@@ -1118,7 +1120,7 @@ a.btn { text-decoration: none; display: inline-block; }
   .plist { height: 15rem; }
   .cols { grid-template-columns: minmax(0, 1fr); }
   .fan { height: 9.5rem; }
-  .fan img { width: 4.6rem; height: 6.9rem; }
+  .fan { --pw: 4.6rem; }
 }
 @media (max-width: 900px) {
   html { font-size: 17px; }
@@ -1199,7 +1201,7 @@ a.btn { text-decoration: none; display: inline-block; }
 {{if not .Ran}}<div class="empty" style="margin-bottom:1.1rem">The first run starts a minute after controllarr does.</div>{{end}}
 <div class="cols">
 {{range .Cards}}<a class="ccard" href="/cleanup?c={{.ID}}">
-  <div class="fan">{{with index_first .Posters}}<div class="glow" style="background-image:url('/history/poster?key={{.}}')"></div>{{end}}{{range .Posters}}<img src="/history/poster?key={{.}}" alt="" loading="lazy">{{else}}<span class="none">Nothing queued</span>{{end}}</div>
+  <div class="fan">{{range .Posters}}<span><img src="/history/poster?key={{.}}" alt="" loading="lazy"></span>{{else}}<span class="none">Nothing queued</span>{{end}}</div>
   <div class="cbody">
     <h3>{{.Name}}</h3>
     <p>{{.Blurb}}</p>

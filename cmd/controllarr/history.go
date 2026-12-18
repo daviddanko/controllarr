@@ -1179,10 +1179,9 @@ h1 a:hover { color: var(--text-dim); }
 .filters > summary b { color: var(--accent); font-weight: 600; }
 .filters > summary svg.fi { width: 1rem; height: 1rem; color: var(--accent); flex: none; }
 .filters > summary em { flex: 1; min-width: 0; text-align: right; font-style: normal; color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.filters > summary .chev { width: 1rem; height: 1rem; color: var(--text-faint); flex: none; margin-left: auto; transition: transform .15s; }
+.filters > summary .chev { width: 1rem; height: 1rem; color: var(--accent); flex: none; margin-left: auto; transition: transform .15s; }
 .filters > summary em + .reset + .chev { margin-left: 0; }
 .filters[open] > summary .chev { transform: rotate(180deg); }
-.filters > summary:hover .chev { color: var(--accent); }
 .filters[open] { padding-bottom: 1rem; }
 .filters[open] > summary { border-bottom: 1px solid rgba(255, 209, 102, .16); margin-bottom: 1rem; }
 /* One line per filter: its name on the left, its choices as chips. */

@@ -9,7 +9,7 @@ import (
 // ── /settings page ────────────────────────────────────────────────────────────
 //
 // One form, a card per part, each in the colour that part has on the Logs
-// page (Cleanup coral, Plex yellow, qBittorrent teal, Prowlarr orange). No
+// page (Cleanup coral, Plex yellow, qBittorrent teal, Prowlarr rose). No
 // accent of its own. A value that differs from its env var says so, with a
 // button that puts the env value back in the box.
 
@@ -161,7 +161,7 @@ var settingsTmpl = template.Must(template.New("settings").Parse(`<!doctype html>
 .p-cleanup  { --c: #ff8a5b; }
 .p-plex     { --c: #ffd166; }
 .p-qbit     { --c: #2ab7a9; }
-.p-prowlarr { --c: #ff9e3d; }
+.p-prowlarr { --c: #ff7eb6; }
 .p-general  { --c: #6ea8ff; }
 * { box-sizing: border-box; }
 body {

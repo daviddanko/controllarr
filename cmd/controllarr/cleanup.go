@@ -105,7 +105,7 @@ func cleanupLoadLast() {
 	cleanupMu.Lock()
 	cleanupLast = &run
 	cleanupMu.Unlock()
-	logInfo("Cleanup: showing the run from %s until the next one", run.At.Local().Format("2 Jan 15:04"))
+	logCleanup("Cleanup: showing the run from %s until the next one", run.At.Local().Format("2 Jan 15:04"))
 }
 
 func cleanupCol(id string) *cleanupCollection {
@@ -120,7 +120,7 @@ func cleanupCol(id string) *cleanupCollection {
 func setupCleanup() {
 	cleanupCols = cleanupCollections(conf().CleanupRules)
 	if conf().SeerrURL == "" {
-		logInfo("Cleanup: SEERR_URL not set — off")
+		logCleanup("Cleanup: SEERR_URL not set — off")
 		return
 	}
 	if conf().PlexURL == "" || conf().PlexToken == "" || conf().SonarrURL == "" {
@@ -139,7 +139,7 @@ func setupCleanup() {
 	cleanupLoadLast()
 	cleanupOn = true
 	s := conf().CleanupRules
-	logInfo("Cleanup: shadow mode, nothing is deleted | movies %dd + %dd, seasons %dd/%dd + %dd | every %s",
+	logCleanup("Cleanup: shadow mode, nothing is deleted | movies %dd + %dd, seasons %dd/%dd + %dd | every %s",
 		s.MovieAgeDays, s.MovieDelay, s.WatchedDays, s.UnwatchedDays, s.SeasonDelay, formatDuration(conf().CleanupInterval))
 	go cleanupLoop()
 }
@@ -282,7 +282,7 @@ func runCleanup() {
 	if conf().MaintainerrURL != "" {
 		if run.Maint, err = maintainerrCollections(); err != nil {
 			run.MaintErr = err.Error()
-			logInfo("Cleanup: couldn't read Maintainerr for the comparison — %v", err)
+			logCleanup("Cleanup: couldn't read Maintainerr for the comparison — %v", err)
 		}
 	}
 
@@ -310,17 +310,17 @@ func runCleanup() {
 			case ev.Match && e == nil:
 				entries[it.Key] = &cleanupEntry{Added: start, Title: it.Label()}
 				added++
-				logInfo("Cleanup: + %s → %s (due in %d days)", it.Label(), col.Name, col.DeleteAfterDays)
+				logCleanup("Cleanup: + %s → %s (due in %d days)", it.Label(), col.Name, col.DeleteAfterDays)
 			case !ev.Match && e != nil && !e.Manual && !ev.Transient:
 				delete(entries, it.Key)
 				removed++
-				logInfo("Cleanup: − %s left %s (no longer matches)", it.Label(), col.Name)
+				logCleanup("Cleanup: − %s left %s (no longer matches)", it.Label(), col.Name)
 			}
 			if e := entries[it.Key]; e != nil {
 				e.Title = it.Label()
 				if !e.Due && !start.Before(dueAt(e, col)) {
 					e.Due = true
-					logInfo("Cleanup: %s in %s is due — shadow mode, not deleted", it.Label(), col.Name)
+					logCleanup("Cleanup: %s in %s is due — shadow mode, not deleted", it.Label(), col.Name)
 				}
 			}
 		}
@@ -328,12 +328,12 @@ func runCleanup() {
 			if !present[k] {
 				delete(entries, k)
 				removed++
-				logInfo("Cleanup: − %s left %s (gone from Plex)", e.Title, col.Name)
+				logCleanup("Cleanup: − %s left %s (gone from Plex)", e.Title, col.Name)
 			}
 		}
 	}
 	cleanupSaveState()
-	logInfo("Cleanup: run done in %d ms — %d added, %d removed", time.Since(start).Milliseconds(), added, removed)
+	logCleanup("Cleanup: run done in %d ms — %d added, %d removed", time.Since(start).Milliseconds(), added, removed)
 }
 
 func (s *cleanupSnapshot) items(col *cleanupCollection) []*cleanupItem {
@@ -371,7 +371,7 @@ func handleCleanupAction(w http.ResponseWriter, r *http.Request) {
 	case "run":
 		select {
 		case cleanupKick <- struct{}{}:
-			logInfo("Cleanup: run requested from the page")
+			logCleanup("Cleanup: run requested from the page")
 		default:
 		}
 		// give a quick run the chance to land before the page reloads
@@ -385,13 +385,13 @@ func handleCleanupAction(w http.ResponseWriter, r *http.Request) {
 		}
 		cleanupSaveState()
 		cleanupMu.Unlock()
-		logInfo("Cleanup: keep %s — excluded from every collection", title)
+		logCleanup("Cleanup: keep %s — excluded from every collection", title)
 	case "unkeep":
 		cleanupMu.Lock()
 		if ex := cleanupState.Excluded[key]; ex != nil {
 			delete(cleanupState.Excluded, key)
 			cleanupSaveState()
-			logInfo("Cleanup: %s is no longer kept (back on the next run if it matches)", ex.Title)
+			logCleanup("Cleanup: %s is no longer kept (back on the next run if it matches)", ex.Title)
 		}
 		cleanupMu.Unlock()
 	case "add":
@@ -401,13 +401,13 @@ func handleCleanupAction(w http.ResponseWriter, r *http.Request) {
 			entries[key] = &cleanupEntry{Added: time.Now(), Title: title, Manual: true}
 			delete(cleanupState.Excluded, key)
 			cleanupSaveState()
-			logInfo("Cleanup: + %s → %s (added by hand)", title, cleanupCol(colID).Name)
+			logCleanup("Cleanup: + %s → %s (added by hand)", title, cleanupCol(colID).Name)
 		}
 		cleanupMu.Unlock()
 	case "drop":
 		cleanupMu.Lock()
 		if entries := cleanupState.Collections[colID]; entries != nil && entries[key] != nil && entries[key].Manual {
-			logInfo("Cleanup: − %s taken out of %s by hand", entries[key].Title, cleanupCol(colID).Name)
+			logCleanup("Cleanup: − %s taken out of %s by hand", entries[key].Title, cleanupCol(colID).Name)
 			delete(entries, key)
 			cleanupSaveState()
 		}

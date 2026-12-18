@@ -13,7 +13,8 @@ import (
 const (
 	colorReset  = "\033[0m"
 	colorBlue   = "\033[38;5;39m"  // general
-	colorOrange = "\033[38;5;208m" // Prowlarr
+	colorRose   = "\033[38;5;211m" // Prowlarr
+	colorCoral  = "\033[38;5;209m" // Cleanup
 	colorGold   = "\033[93m"       // Plex
 	colorRed    = "\033[38;5;196m" // errors
 	colorTeal   = "\033[38;5;37m"  // qBittorrent
@@ -34,7 +35,11 @@ func logSeparator() {
 }
 
 func logProwlarr(format string, args ...interface{}) {
-	log.Printf(colorOrange+format+colorReset, args...)
+	log.Printf(colorRose+format+colorReset, args...)
+}
+
+func logCleanup(format string, args ...interface{}) {
+	log.Printf(colorCoral+format+colorReset, args...)
 }
 
 func logPlex(format string, args ...interface{}) {
