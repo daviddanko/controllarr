@@ -1059,6 +1059,10 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 .tt { margin-top: .55rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tsn { font-size: .82rem; color: var(--text-dim); margin-top: .05rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ts { font-size: .76rem; color: var(--text-faint); margin-top: .05rem; font-variant-numeric: tabular-nums; }
+/* under a poster: the leave day on the left, the size against the right edge */
+.tmeta { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; margin-top: .15rem; }
+.tday { min-width: 0; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tsz { flex: none; }
 .nq { color: var(--accent); }
 /* pointing at a poster (or tapping it) opens the rule checks in a popover beside it;
    it hangs off the tile, so it scrolls with the page instead of being moved by script */
@@ -1319,7 +1323,7 @@ a.btn { text-decoration: none; display: inline-block; }
   </div>{{end}}
   <div class="tt" title="{{.Title}}">{{.Title}}</div>
   {{if .Season}}<div class="tsn">{{.Season}}</div>{{end}}
-  <div class="ts">{{if not .Due}}{{.LeaveDay}}{{if .Size}} · {{end}}{{end}}{{.Size}}{{if .Manual}} · added by hand{{end}}{{if and .Checks (not .Match)}} · <span class="nq" title="Doesn't qualify right now">doesn't qualify</span>{{end}}</div>
+  <div class="ts tmeta"><span class="tday">{{if not .Due}}{{.LeaveDay}}{{end}}{{if .Manual}}{{if not .Due}} · {{end}}added by hand{{end}}{{if and .Checks (not .Match)}}{{if or (not .Due) .Manual}} · {{end}}<span class="nq" title="Doesn't qualify right now">doesn't qualify</span>{{end}}</span>{{if .Size}}<span class="tsz">{{.Size}}</span>{{end}}</div>
 </div>{{end}}
 </div>
 {{else}}
