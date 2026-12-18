@@ -223,6 +223,22 @@ func (it *cleanupItem) factLines() []cuFact {
 	return append(out, cuFact{"Downloaded", cuDay(f.AddDate)})
 }
 
+// currentLabels gives a saved result the wording of the rules as they are now:
+// the last run is kept on disk with the labels it had then, so a wording or
+// name change would otherwise only show after the next run.
+func currentLabels(ev evalResult, col *cleanupCollection) evalResult {
+	if col == nil || len(ev.Sections) != len(col.sections) {
+		return ev
+	}
+	secs := make([]sectionTrace, len(ev.Sections))
+	copy(secs, ev.Sections)
+	for i := range secs {
+		secs[i].Label = col.sections[i].Label
+	}
+	ev.Sections = secs
+	return ev
+}
+
 func cuChecks(ev evalResult) []cuCheck {
 	var out []cuCheck
 	for i, s := range ev.Sections {
@@ -316,7 +332,7 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 			return evalResult{}, false
 		}
 		ev, ok := run.Evals[colID][key]
-		return ev, ok
+		return currentLabels(ev, cleanupCol(colID)), ok
 	}
 
 	// every queued item, as rows
@@ -721,6 +737,7 @@ func cleanupTestItem(run *cleanupRun, it *cleanupItem, now time.Time) cuTestItem
 		ti.Sub = fmt.Sprintf("%d episodes · %s", it.Facts.Episodes, ti.Sub)
 	}
 	ev, ok := run.Evals[col.ID][it.Key]
+	ev = currentLabels(ev, col)
 	if ok {
 		ti.Checks = cuChecks(ev)
 	}
@@ -826,7 +843,8 @@ h1 a:hover { color: var(--text-dim); }
 .layout { max-width: 1200px; margin: 0 auto; }
 
 /* ── collections, rules and status: a closed panel at the top, like History's filters ── */
-.filters { background: var(--surface); border: 1px solid var(--line-soft); border-radius: 12px; padding: 0 1rem; margin-bottom: 1.25rem; }
+.filters { background: var(--surface); border: 1px solid rgba(255, 138, 91, .22); border-radius: 12px; padding: 0 1rem; margin-bottom: 1.25rem; transition: border-color .12s; }
+.filters:hover, .filters[open] { border-color: rgba(255, 138, 91, .38); }
 .filters > summary {
   display: flex; align-items: center; gap: .6rem; padding: .65rem 0; cursor: pointer; list-style: none;
   font-size: .9rem; color: var(--text-dim); -webkit-tap-highlight-color: transparent;
@@ -841,7 +859,7 @@ h1 a:hover { color: var(--text-dim); }
 .filters > summary em + .chev { margin-left: 0; }
 .filters[open] > summary .chev { transform: rotate(180deg); }
 .filters[open] { padding-bottom: 1rem; }
-.filters[open] > summary { border-bottom: 1px solid var(--line-soft); margin-bottom: .1rem; }
+.filters[open] > summary { border-bottom: 1px solid rgba(255, 138, 91, .16); margin-bottom: .1rem; }
 .fgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 0 1.75rem; }
 .filters h3 {
   margin: 1.1rem 0 .4rem; padding: 0 .1rem;
@@ -864,7 +882,7 @@ h1 a:hover { color: var(--text-dim); }
 .rgroup + .rgroup { margin-top: .7rem; }
 /* on wide screens the rules get two columns' worth of room, their groups side by side */
 @media (min-width: 900px) {
-  .fgrid.wq { grid-template-columns: minmax(11rem, 1fr) minmax(0, 2.3fr) minmax(11rem, 1fr); }
+  .fgrid.wq { grid-template-columns: minmax(11rem, 1fr) minmax(0, 3.3fr); }
   .rgroups { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .7rem 1.75rem; }
   .rgroups .rgroup + .rgroup { margin-top: 0; }
   .qual .add { flex-direction: row; }
@@ -891,7 +909,9 @@ h1 a:hover { color: var(--text-dim); }
 }
 .btn:hover, .btn:focus-visible { background: rgba(255, 138, 91, .2); border-color: var(--accent); outline: none;
   text-shadow: .35px 0 0 currentColor, -.35px 0 0 currentColor; } /* bolder without the button changing width */
-.status { font-size: .8rem; color: var(--text-dim); display: flex; flex-direction: column; gap: .35rem; }
+/* run status: the least important part, so it sits in the panel's bottom-right corner */
+.status { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .5rem 1rem;
+  margin-top: 1.1rem; padding-top: .8rem; border-top: 1px solid var(--line-soft); font-size: .76rem; color: var(--text-dim); }
 .status .st { display: flex; align-items: center; gap: .5rem; }
 .status a.st { text-decoration: none; }
 .status a.st:hover { color: var(--text); }
@@ -899,7 +919,7 @@ h1 a:hover { color: var(--text-dim); }
 .dot.shadow { background: var(--accent); box-shadow: 0 0 0 3px var(--tint); }
 .dot.ok { background: var(--ok); }
 .dot.bad { background: var(--err); }
-.status .faint { color: var(--text-faint); font-size: .74rem; }
+.status .faint { color: var(--text-faint); text-align: right; }
 .status form { margin: .35rem 0 0; }
 
 /* ── list ── */
@@ -995,7 +1015,7 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 
 /* ── a collection: big posters, season art for seasons ── */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 1.4rem 1rem; }
-.tile { min-width: 0; }
+.tile { min-width: 0; position: relative; }
 .art { position: relative; aspect-ratio: 2 / 3; border-radius: 10px; overflow: hidden; background: var(--surface-2); border: 1px solid var(--line-soft); }
 .art img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .badge {
@@ -1018,16 +1038,18 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 .tsn { font-size: .82rem; color: var(--text-dim); margin-top: .05rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ts { font-size: .76rem; color: var(--text-faint); margin-top: .05rem; font-variant-numeric: tabular-nums; }
 .nq { color: var(--accent); }
-/* pointing at a poster (or tapping it) opens the rule checks in a popover beside it */
+/* pointing at a poster (or tapping it) opens the rule checks in a popover beside it;
+   it hangs off the tile, so it scrolls with the page instead of being moved by script */
 .art { outline: none; }
 .art:focus-visible { border-color: var(--tint-line); }
 .art .badge, .art .shade { z-index: 2; }
 .tpop {
-  display: block; position: fixed; left: 0; top: 0; right: auto;
+  display: block; position: absolute; left: 0; top: 0; right: auto;
   opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(4px);
   transition: opacity .14s, visibility .14s, transform .14s;
 }
-.art:hover ~ .tpop, .art:focus-within ~ .tpop { opacity: 1; visibility: visible; transform: none; }
+.art:focus-within ~ .tpop { opacity: 1; visibility: visible; transform: none; }
+@media (hover: hover) { .art:hover ~ .tpop { opacity: 1; visibility: visible; transform: none; } }
 .why.up .pop { top: auto; bottom: calc(100% + .5rem); }
 @media (hover: none) { .shade { opacity: 1; background: linear-gradient(to bottom, rgba(10, 11, 15, 0), rgba(10, 11, 15, .7)); } }
 
@@ -1074,7 +1096,7 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 .strip .acts { display: flex; gap: .5rem; margin-left: auto; }
 .strip form { margin: 0; }
 a.btn { text-decoration: none; display: inline-block; }
-.status .acts { display: flex; gap: .5rem; margin-top: .35rem; }
+.status .acts { display: flex; gap: .5rem; }
 .status .acts form { margin: 0; }
 
 /* ── test media ── */
@@ -1239,12 +1261,11 @@ a.btn { text-decoration: none; display: inline-block; }
 <select name="key">{{range $.Candidates}}<option value="{{.ID}}">{{.Label}}</option>{{end}}</select>
 <button class="btn">Add to {{.Name}}</button></form></div>{{end}}</div>
 {{end}}
-<div class="fg"><h3>Status</h3>
+</div>
 <div class="status">
 {{if and .HasMaint .Ran (not .MaintErr) .Differences}}<a class="st" href="/cleanup?c=diff"><i class="dot bad"></i>{{.Differences}} not like Maintainerr</a>{{end}}
-{{if .Ran}}<div class="faint">Last run {{.LastRun}} · took {{.RunTook}}{{if .NextRun}}<br>Next run {{.NextRun}}{{end}}</div>{{end}}
+{{if .Ran}}<div class="faint">Last run {{.LastRun}} · took {{.RunTook}}{{if .NextRun}} · next {{.NextRun}}{{end}}</div>{{end}}
 <div class="acts"><a class="btn" href="/cleanup?c=test">Test media</a><form method="post" action="/cleanup/run"><input type="hidden" name="back" value="{{.Back}}"><button class="btn">Run now</button></form></div>
-</div></div>
 </div>
 </details>
 {{if .Err}}<div class="alert">Last run failed: {{.Err}}{{if .Groups}} — showing the run before it.{{end}}</div>{{end}}
@@ -1329,11 +1350,11 @@ document.querySelectorAll(".why").forEach(function (w) {
 // a poster's popover sits beside it: to the right, or to the left near the
 // right edge, or under/over it when neither side has room (phones)
 (function () {
-  var cur = null, gap = 10, edge = 8;
+  var gap = 10, edge = 8;
   function place(art) {
     var pop = art.parentNode.querySelector(".tpop");
     if (!pop) return;
-    cur = art;
+    var t = art.parentNode.getBoundingClientRect();
     var r = art.getBoundingClientRect(), vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
     var w = pop.offsetWidth, h = pop.offsetHeight, x, y;
     if (r.right + gap + w <= vw - edge) x = r.right + gap;
@@ -1343,14 +1364,20 @@ document.querySelectorAll(".why").forEach(function (w) {
       x = Math.max(edge, Math.min(r.left, vw - w - edge));
       y = vh - r.bottom >= h + gap + edge || r.top < h + gap ? r.bottom + gap : r.top - gap - h;
     }
-    pop.style.left = x + "px";
-    pop.style.top = y + "px";
+    pop.style.left = (x - t.left) + "px";
+    pop.style.top = (y - t.top) + "px";
   }
   document.querySelectorAll(".tile .art").forEach(function (a) {
     a.addEventListener("mouseenter", function () { place(a); });
     a.addEventListener("focusin", function () { place(a); });
+    // a second tap on the poster (not on its buttons) closes the popover again
+    var open = false;
+    a.addEventListener("pointerdown", function (e) { open = a.contains(document.activeElement) && !e.target.closest("button, form"); });
+    a.addEventListener("click", function (e) {
+      if (e.target.closest("button, form")) return;
+      if (open) { a.blur(); if (document.activeElement && a.contains(document.activeElement)) document.activeElement.blur(); }
+    });
   });
-  addEventListener("scroll", function () { if (cur && (cur.matches(":hover") || cur.matches(":focus-within"))) place(cur); }, { passive: true });
 })();
 
 // test media: filter both lists as you type; Enter opens the first match
