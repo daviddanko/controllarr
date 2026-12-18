@@ -670,7 +670,7 @@ var calTmpl = template.Must(template.New("cal").Parse(`<!doctype html>
 <title>Calendar</title>
 <link rel="icon" type="image/png" sizes="256x256" href="/favicon.png">
 <script>try { var f = localStorage.getItem('calFilter'); if (f === 'tv' || f === 'movie') document.documentElement.dataset.f = f; } catch (e) {}</script>
-<style>
+<style>` + fontCSS + `
 :root {
   color-scheme: dark;
   --bg:        #14161c;
@@ -699,7 +699,7 @@ body {
   margin: 0; padding: 0 1.25rem calc(4rem + env(safe-area-inset-bottom));
   background: var(--bg);
   color: var(--text);
-  font: 15px/1.55 ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font: 15px/1.55 "Inter", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 main { max-width: 1200px; margin: 0 auto; }

@@ -840,7 +840,7 @@ var cleanupTmpl = template.Must(template.New("cleanup").Funcs(template.FuncMap{
 <link rel="manifest" href="/manifest.webmanifest">
 <title>Cleanup</title>
 <link rel="icon" type="image/png" sizes="256x256" href="/favicon.png">
-<style>
+<style>` + fontCSS + `
 :root {
   color-scheme: dark;
   --bg:        #14161c;
@@ -860,7 +860,7 @@ var cleanupTmpl = template.Must(template.New("cleanup").Funcs(template.FuncMap{
 body {
   margin: 0; padding: 0 1.25rem calc(4rem + env(safe-area-inset-bottom));
   background: var(--bg); color: var(--text);
-  font: 15px/1.5 ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font: 15px/1.5 "Inter", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 a { color: inherit; }
