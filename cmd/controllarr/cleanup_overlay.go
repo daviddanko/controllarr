@@ -26,7 +26,8 @@ import (
 // switch (CLEANUP_OVERLAYS, or Days-left posters on /settings) goes off.
 //
 // The posters are brought up to date after every cleanup run, after a change
-// on the page, and just after midnight, when every count goes down by one.
+// on the page or on /settings, and just after midnight, when every count goes
+// down by one. Not on start.
 // controllarr's own pages keep showing the saved original.
 
 type overlayEntry struct {
@@ -73,11 +74,10 @@ func overlayKick() {
 	}
 }
 
+// Not on start: the state on disk says what Plex shows, and the next cleanup
+// run brings it up to date.
 func overlayLoop() {
-	// Plex may still be coming up after a host reboot.
-	time.Sleep(time.Minute)
 	for {
-		overlaySync()
 		now := time.Now()
 		y, m, d := now.Date()
 		midnight := time.Date(y, m, d+1, 0, 1, 0, 0, now.Location())
@@ -86,6 +86,7 @@ func overlayLoop() {
 		case <-time.After(time.Until(midnight)):
 		case <-settingsChanged():
 		}
+		overlaySync()
 	}
 }
 
