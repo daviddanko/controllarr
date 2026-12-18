@@ -123,6 +123,10 @@ func setupCleanup() {
 		logError("Cleanup: needs PLEX_URL, PLEX_TOKEN and SONARR_URL as well as SEERR_URL — off")
 		return
 	}
+	if conf().CleanupDelete && conf().RadarrURL == "" {
+		logError("Cleanup: CLEANUP_DELETE is on but RADARR_URL isn't set, and movies are deleted through Radarr — off")
+		return
+	}
 	cleanupDir = "logs"
 	if logFilePath != "" {
 		cleanupDir = filepath.Dir(logFilePath)

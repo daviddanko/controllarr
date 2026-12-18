@@ -176,7 +176,13 @@ var settingsList = []setting{
 	{Key: "CLEANUP_DELETE", Label: "Delete when due", Help: "Off: shadow mode, nothing is deleted. At most 10 a run, oldest first.",
 		Part: "cleanup", Kind: "bool",
 		get: func(c *Config) string { return strconv.FormatBool(c.CleanupDelete) },
-		set: func(c *Config, v string) error { c.CleanupDelete = v == "true"; return nil }},
+		set: func(c *Config, v string) error {
+			if v == "true" && c.RadarrURL == "" {
+				return fmt.Errorf("needs RADARR_URL: movies are deleted through Radarr")
+			}
+			c.CleanupDelete = v == "true"
+			return nil
+		}},
 	{Key: "CLEANUP_OVERLAYS", Label: "Days-left posters", Help: "Writes N DAYS LEFT on the Plex poster of everything queued. Off, or once it leaves: the original poster is back.",
 		Part: "cleanup", Kind: "bool",
 		get: func(c *Config) string { return strconv.FormatBool(c.CleanupOverlays) },
