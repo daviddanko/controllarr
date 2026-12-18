@@ -147,11 +147,11 @@ func TestCleanupPagesRender(t *testing.T) {
 		}
 		switch q {
 		case "?c=test&key=1":
-			if !strings.Contains(body, "<b>In Movies</b><span>leaves") || !strings.Contains(body, `tcard hit`) {
+			if !strings.Contains(body, "In Movies · leaves") || !strings.Contains(body, `tcard hit`) {
 				t.Fatalf("movie test result missing:\n%s", body)
 			}
 		case "?c=test&key=2&q=wire":
-			if !strings.Contains(body, "Season 1") || !strings.Contains(body, "<b>Qualifies for Ended shows</b><span>joins on the next run") {
+			if !strings.Contains(body, "Season 1") || !strings.Contains(body, "Qualifies for Ended shows · joins on the next run") {
 				t.Fatalf("show test result missing:\n%s", body)
 			}
 		case "":

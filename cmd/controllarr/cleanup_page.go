@@ -113,8 +113,7 @@ const cuFanMax = 7
 // cuTestItem is one item on the test page: what the rules saw and which
 // checks hold, for the collection it belongs in (or would).
 type cuTestItem struct {
-	Key, Title, Sub string
-	Verdict, Detail     string // the bar over the card: "In Movies" / "leaves Sun 20 Dec, in 2 days"
+	Key, Title, Sub, Status string
 	Hit                     bool // in a collection, or joins one on the next run
 	Checks                  []cuCheck
 	Facts                   []cuFact
@@ -783,31 +782,30 @@ func cleanupTestItem(run *cleanupRun, it *cleanupItem, now time.Time) cuTestItem
 	e := cleanupState.Collections[col.ID][it.Key]
 	switch {
 	case cleanupState.Excluded[it.Key] != nil:
-		ti.Verdict, ti.Detail = "Kept", "never cleaned up"
+		ti.Status = "Kept · never cleaned up"
 	case e != nil:
 		ti.Hit = true
-		ti.Verdict = "In " + col.Name
 		due := dueAt(e, col)
 		switch n := cuDaysLeft(due, now); {
 		case !now.Before(due):
-			ti.Detail = "due"
+			ti.Status = "In " + col.Name + " · due"
 		case n == 0:
-			ti.Detail = "leaves today"
+			ti.Status = "In " + col.Name + " · leaves today"
 		case n == 1:
-			ti.Detail = "leaves tomorrow"
+			ti.Status = "In " + col.Name + " · leaves tomorrow"
 		default:
-			ti.Detail = fmt.Sprintf("leaves %s, in %d days", due.Local().Format("Mon 2 Jan"), n)
+			ti.Status = fmt.Sprintf("In %s · leaves %s, in %d days", col.Name, due.Local().Format("Mon 2 Jan"), n)
 		}
 		if e.Manual {
-			ti.Detail += " · added by hand"
+			ti.Status += " · added by hand"
 		}
 	case ev.Match:
 		ti.Hit = true
-		ti.Verdict, ti.Detail = "Qualifies for "+col.Name, "joins on the next run"
+		ti.Status = "Qualifies for " + col.Name + " · joins on the next run"
 	case ev.Transient:
-		ti.Verdict, ti.Detail = "Doesn't qualify for "+col.Name, "couldn't check everything"
+		ti.Status = "Doesn't qualify for " + col.Name + " · couldn't check everything"
 	default:
-		ti.Verdict = "Doesn't qualify for " + col.Name
+		ti.Status = "Doesn't qualify for " + col.Name
 	}
 	return ti
 }
@@ -1082,26 +1080,13 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 /* ── overview: one big card per collection ── */
 .ov { max-width: 1200px; margin: 0 auto; }
 .cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.1rem; }
-/* the solid bar on its own above a card, like the parts on /settings */
-.sbar {
-  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .15rem 1rem;
-  padding: .68rem .9rem; border-radius: 10px; margin-bottom: .5rem;
-  background: var(--accent); color: #14161c;
-}
-.sbar h3, .sbar b { margin: 0; font-size: 1.02rem; font-weight: 650; letter-spacing: 0; }
-.sbar span { font-size: .82rem; font-weight: 500; color: rgba(20, 22, 28, .72); font-variant-numeric: tabular-nums; }
-.sbar.off { background: var(--surface-2); color: var(--text-dim); }
-.sbar.off b { font-weight: 600; }
-.ccol { display: flex; flex-direction: column; text-decoration: none; color: inherit; outline: none; }
-.ccol .sbar { transition: filter .15s; }
-.ccol:hover .sbar, .ccol:focus-visible .sbar { filter: brightness(1.08); }
 .ccard {
-  position: relative; flex: 1; display: flex; flex-direction: column; overflow: hidden;
+  position: relative; display: flex; flex-direction: column; overflow: hidden; text-decoration: none;
   background: linear-gradient(rgba(255, 138, 91, .035), rgba(255, 138, 91, .035)), var(--surface); /* a slight orange hue, even all over */
   border: 1px solid var(--line-soft); border-radius: 10px;
   transition: border-color .15s;
 }
-.ccol:hover .ccard, .ccol:focus-visible .ccard { border-color: var(--tint-line); }
+.ccard:hover, .ccard:focus-visible { border-color: var(--tint-line); outline: none; }
 /* the posters leaving soonest, fanned (the first one in front, whole), the
    rest as "+N"; on hover each moves out from the middle, however many there
    are. */
@@ -1113,7 +1098,7 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
   flex: 0 1 calc(var(--pw) - 2rem); min-width: 0; transition: transform .22s ease; }
 .fan span:first-of-type { flex: none; width: var(--pw); }
 .fan img { flex: none; }
-.ccol:hover .fan span, .ccol:focus-visible .fan span { transform: translateX(calc(var(--o) * .4rem)); }
+.ccard:hover .fan span, .ccard:focus-visible .fan span { transform: translateX(calc(var(--o) * .4rem)); }
 .fan .more { position: absolute; z-index: 20; right: .7rem; bottom: .6rem; font-style: normal; font-size: .72rem; font-weight: 600; color: var(--accent);
   background: rgba(20, 22, 28, .8); border: 1px solid var(--tint-line); border-radius: 99px; padding: .1rem .45rem; font-variant-numeric: tabular-nums; }
 .fan img {
@@ -1121,10 +1106,13 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
   box-shadow: 0 8px 22px rgba(0, 0, 0, .55); background: var(--surface-2);
 }
 .fan .none { color: var(--text-faint); font-size: .85rem; }
-.cbody { position: relative; padding: .1rem 1.3rem 1.2rem; flex: 1; display: flex; flex-direction: column; }
+.cbody { position: relative; padding: .2rem 1.3rem 1.2rem; flex: 1; display: flex; flex-direction: column; }
 .cbody .cfoot { margin-top: auto; }
 .ck { font-size: .66rem; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--text-faint); }
+.ccard h3 { display: flex; align-items: center; justify-content: space-between; gap: .8rem; margin: .1rem 0 .3rem; font-size: 1.3rem; font-weight: 700; letter-spacing: -.01em; }
 /* how many: a pill at the right end of the name */
+.ccard h3 .n { flex: none; font-size: .78rem; font-weight: 650; color: var(--accent); background: var(--tint); border-radius: 99px; padding: .1rem .6rem; font-variant-numeric: tabular-nums; letter-spacing: 0; }
+.ccard:hover h3 { color: var(--accent); }
 .ccard p { margin: 0 0 1rem; color: var(--text-dim); font-size: .85rem; line-height: 1.45; }
 /* next out on the left, the size on the right, under a line */
 .cfoot { display: flex; justify-content: space-between; gap: 1rem; padding-top: .75rem; border-top: 1px solid var(--line-soft);
@@ -1168,14 +1156,16 @@ a.btn { text-decoration: none; display: inline-block; }
 .plist .none { padding: .5rem; font-size: .8rem; color: var(--text-faint); }
 .tres h2:first-child { margin-top: .35rem; }
 .tcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(22rem, 1fr)); gap: 1rem; }
-.tcol { display: flex; flex-direction: column; min-width: 0; }
-.tcard { flex: 1; display: flex; gap: 1rem; padding: .9rem; background: var(--surface); border: 1px solid var(--line-soft); border-radius: 10px; font-size: .8rem; line-height: 1.45; }
+.tcard { display: flex; gap: 1rem; padding: .9rem; background: var(--surface); border: 1px solid var(--line-soft); border-radius: 10px; font-size: .8rem; line-height: 1.45; }
 .tcard.hit { border-color: var(--tint-line); }
 .tcard > img { width: 6rem; height: 9rem; flex: none; object-fit: cover; border-radius: 10px; background: var(--surface-2); }
 .tcard .tb { min-width: 0; flex: 1; }
-.thd { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .6rem; margin-bottom: .8rem; }
+.thd { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .6rem; }
 .tcard .tt { margin: 0; font-size: .95rem; font-weight: 600; }
 .tcard .ts { color: var(--text-faint); }
+.tstat { display: inline-block; margin: .45rem 0 .8rem; padding: .12rem .6rem; border-radius: 99px; font-size: .74rem; font-weight: 600;
+  color: var(--text-dim); background: var(--surface-2); }
+.tcard.hit .tstat { color: var(--accent); background: var(--tint); }
 /* what the rules saw: one fact a line, the label on the left, the value on the right */
 .tfacts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .35rem 1rem; align-items: baseline; margin: 0 0 .85rem; padding-bottom: .85rem; border-bottom: 1px solid var(--line-soft); }
 .tfacts div { display: contents; }
@@ -1252,16 +1242,14 @@ a.btn { text-decoration: none; display: inline-block; }
 <div class="tres" id="r">
 {{if .Items}}{{if .Head}}<h2>{{.Head}}<span>{{len .Items}} {{if eq (len .Items) 1}}season{{else}}seasons{{end}}</span></h2>{{end}}
 <div class="tcards">
-{{range .Items}}<div class="tcol">
-<header class="sbar {{if not .Hit}}off{{end}}"><b>{{.Verdict}}</b>{{if .Detail}}<span>{{.Detail}}</span>{{end}}</header>
-<div class="tcard {{if .Hit}}hit{{end}}">
+{{range .Items}}<div class="tcard {{if .Hit}}hit{{end}}">
   <img src="/cleanup/poster?key={{.Key}}" alt="" loading="lazy">
   <div class="tb">
     <div class="thd"><span class="tt">{{.Title}}</span><span class="ts">{{.Sub}}</span></div>
+    <div class="tstat">{{.Status}}</div>
     {{if .Facts}}<dl class="tfacts">{{range .Facts}}<div><dt>{{.K}}</dt><dd>{{.V}}</dd></div>{{end}}</dl>{{end}}
     <ul class="checks">{{range .Checks}}<li class="{{if .OK}}y{{else if .Unknown}}u{{end}}"><span>{{if .Op}}<em class="{{.Op}}">{{.Op}}</em>{{end}}{{.Label}}</span></li>{{end}}</ul>
   </div>
-</div>
 </div>{{end}}
 </div>
 {{else if .Key}}<div class="empty">Not in Plex as of the last run.</div>
@@ -1276,14 +1264,12 @@ a.btn { text-decoration: none; display: inline-block; }
 {{if .MaintErr}}<div class="alert">Couldn't read Maintainerr for the comparison: {{.MaintErr}}</div>{{end}}
 {{if not .Ran}}<div class="empty" style="margin-bottom:1.1rem">The first run starts a minute after Controllarr does.</div>{{end}}
 <div class="cols">
-{{range .Cards}}<a class="ccol" href="/cleanup?c={{.ID}}">
-  <header class="sbar"><h3>{{.Name}}</h3><span>{{if .Count}}{{.Count}} queued{{else}}empty{{end}}</span></header>
-  <div class="ccard">
+{{range .Cards}}<a class="ccard" href="/cleanup?c={{.ID}}">
   <div class="fan">{{range .Posters}}<span style="--o: {{.Off}}; z-index: {{.Z}}"><img src="/history/poster?key={{.Key}}&amp;v=` + posterVersion + `" alt="" loading="lazy"></span>{{else}}<span class="none">Nothing queued</span>{{end}}{{if .More}}<em class="more">+{{.More}}</em>{{end}}</div>
   <div class="cbody">
+    <h3>{{.Name}}<span class="n">{{.Count}}</span></h3>
     <p>{{.Blurb}}</p>
     <div class="cfoot"><span>{{if .Kept}}Last kept{{else}}Next out{{end}} <b>{{.NextOut}}</b></span><span>{{.Size}}</span></div>
-  </div>
   </div>
 </a>{{end}}
 </div>
