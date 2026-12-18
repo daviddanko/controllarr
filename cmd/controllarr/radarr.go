@@ -72,7 +72,7 @@ func handleRadarrWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := sendNtfy("Movie upgraded", msg); err != nil {
-		logError("Radarr: ERROR sending ntfy notification: %v", err)
+		logError("Radarr: ERROR sending ntfy notification — %v", err)
 		http.Error(w, "notification failed", http.StatusInternalServerError)
 		return
 	}

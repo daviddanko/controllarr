@@ -252,7 +252,7 @@ func runQbitMaintenance() (qbitRunResult, error) {
 
 	tagged, err := qbitApplyLimits(torrents)
 	if err != nil {
-		logError("qBit: ERROR applying limits: %v", err)
+		logError("qBit: ERROR applying limits — %v", err)
 		res.TagErr = err
 	}
 	res.Tagged = tagged
@@ -283,7 +283,7 @@ func runQbitMaintenance() (qbitRunResult, error) {
 		}
 
 		if err := qbitDelete(t.Hash); err != nil {
-			logError("qBit: ERROR removing %q: %v", t.Name, err)
+			logError("qBit: ERROR removing %q — %v", t.Name, err)
 			errored = append(errored, t.Name)
 		} else {
 			logQbit("qBit: removed %q (%s)", t.Name, strings.Join(reasons, ", "))
@@ -297,7 +297,7 @@ func runQbitMaintenance() (qbitRunResult, error) {
 		return res, nil
 	}
 	if len(errored) > 0 {
-		logQbit("qBit: FAILED to remove: %s", strings.Join(errored, ", "))
+		logQbit("qBit: FAILED to remove — %s", strings.Join(errored, ", "))
 	}
 	return res, nil
 }
@@ -339,8 +339,8 @@ func startQbitReconnect() {
 		} else {
 			var torrents []QbitTorrent
 			json.Unmarshal(body, &torrents)
-			logQbit("qBit: connected — %d torrent(s) | cleanup interval: %s | max seed time: %.0fd | max ratio: %.1f",
-				len(torrents), formatDuration(conf().QbitInterval), conf().QbitMaxSeedDays, conf().QbitMaxRatio)
+			logQbit("qBit: connected — %s | cleanup interval: %s | max seed time: %.0fd | max ratio: %.1f",
+				plural(len(torrents), "torrent"), formatDuration(conf().QbitInterval), conf().QbitMaxSeedDays, conf().QbitMaxRatio)
 			if alerted {
 				notifyRecovered(fmt.Sprintf("qBit: connection to %s restored", conf().QbitURL))
 			}
@@ -364,7 +364,7 @@ func handleQbitTag(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := runQbitMaintenance()
 	if err != nil {
-		logError("qBit: manual run — FAILED: %v", err)
+		logError("qBit: manual run FAILED — %v", err)
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}

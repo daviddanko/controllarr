@@ -16,6 +16,7 @@ import (
 type stField struct {
 	Key, Label, Help, Kind, Unit, Lead string
 	Value, Default, Err                string
+	EnvDefault                         string // Default as the env var spells it
 	Changed, On                        bool
 	Drift                              bool // the saved value isn't the env var's
 }
@@ -96,14 +97,15 @@ func handleSettings(w http.ResponseWriter, r *http.Request) {
 	for _, p := range settingsParts {
 		part := stPart{ID: p.ID, Name: p.Name, Blurb: p.Blurb}
 		for _, s := range settingsList {
-			if s.Part != p.ID || !settingShown(c, s.Part) {
+			if s.Part != p.ID || !settingShown(c, s) {
 				continue
 			}
 			f := stField{Key: s.Key, Label: s.Label, Help: s.Help, Kind: s.Kind, Unit: s.Unit, Lead: s.Lead,
 				Value: s.get(c), Default: settingsDefaults[s.Key], Err: errs[s.Key]}
+			f.EnvDefault = s.envValue(f.Default)
 			if f.Value != f.Default {
 				f.Drift = true
-				pg.Drift = append(pg.Drift, s.Key+"="+f.Value)
+				pg.Drift = append(pg.Drift, s.Key+"="+s.envValue(f.Value))
 			}
 			if v, ok := values[s.Key]; ok {
 				f.Value = v
@@ -319,7 +321,7 @@ code { font-size: .74rem; color: var(--text-dim); }
 <header><h2><i></i>{{.Name}}</h2>{{if .Blurb}}<p>{{.Blurb}}</p>{{end}}</header>
 <div class="pbody">
 {{range .Rows}}{{$multi := .Multi}}<div class="field{{range .Fields}}{{if .Err}} bad{{end}}{{end}}{{if .Multi}} multi{{end}}">
-  <label{{if not .Multi}} for="{{(index .Fields 0).Key}}"{{end}}>{{.Label}}{{range .Fields}}{{if .Drift}}<span class="drift" title="{{.Key}} in the env is {{if .Default}}{{.Default}}{{else}}empty{{end}}">≠ env</span>{{break}}{{end}}{{end}}{{if .Help}}<span class="help">{{.Help}}</span>{{end}}</label>
+  <label{{if not .Multi}} for="{{(index .Fields 0).Key}}"{{end}}>{{.Label}}{{range .Fields}}{{if .Drift}}<span class="drift" title="{{.Key}} in the env is {{if .EnvDefault}}{{.EnvDefault}}{{else}}empty{{end}}">≠ env</span>{{break}}{{end}}{{end}}{{if .Help}}<span class="help">{{.Help}}</span>{{end}}</label>
   <div class="box">
   {{range .Fields}}{{if .Lead}}<span class="lead">{{.Lead}}</span>{{end}}{{if eq .Kind "bool"}}<input type="hidden" name="{{.Key}}" value="false"><span class="sw"><input type="checkbox" id="{{.Key}}" name="{{.Key}}" value="true" {{if .On}}checked{{end}} data-default="{{.Default}}"><span></span></span>
   {{else}}<span class="fx{{if eq .Kind "text"}} tag{{end}}"><input type="text" id="{{.Key}}" name="{{.Key}}" value="{{.Value}}" data-default="{{.Default}}" {{if eq .Kind "number"}}inputmode="decimal"{{end}} autocomplete="off" spellcheck="false"{{if $multi}} aria-label="{{.Label}}"{{end}}>{{if .Unit}}<label class="unit" for="{{.Key}}">{{.Unit}}</label>{{else if $multi}}<label class="unit" for="{{.Key}}">tag</label>{{end}}</span>{{end}}{{end}}

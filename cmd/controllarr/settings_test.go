@@ -161,3 +161,19 @@ func TestCleanupPagesRender(t *testing.T) {
 		}
 	}
 }
+
+func TestLogLevelDriftUsesEnvSpelling(t *testing.T) {
+	for _, s := range settingsList {
+		if s.Key != "LOG_LEVEL" {
+			continue
+		}
+		if got := s.envValue("true"); got != "debug" {
+			t.Errorf("on: got LOG_LEVEL=%s, want debug", got)
+		}
+		if got := s.envValue("false"); got != "info" {
+			t.Errorf("off: got LOG_LEVEL=%s, want info", got)
+		}
+		return
+	}
+	t.Fatal("no LOG_LEVEL setting")
+}

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -20,7 +21,7 @@ var (
 	mu         sync.Mutex
 	timer      *time.Timer
 	active     bool
-	prowlarrOK bool
+	prowlarrOK atomic.Bool // set by the startup check or the reconnect loop, read by triggers
 )
 
 func prowlarrRequest(method, path string, body io.Reader) (*http.Response, error) {
@@ -88,7 +89,7 @@ func isDefault(name string) bool {
 func enableAllIndexers() error {
 	indexers, err := getIndexers()
 	if err != nil {
-		logError("Prowlarr: ERROR fetching indexers: %v", err)
+		logError("Prowlarr: ERROR fetching indexers — %v", err)
 		return err
 	}
 
@@ -111,7 +112,7 @@ func enableAllIndexers() error {
 			err := setIndexerEnabled(idx.ID, true)
 			warn.Stop()
 			if err != nil {
-				logError("Prowlarr: ERROR enabling %s: %v", idx.Name, err)
+				logError("Prowlarr: ERROR enabling %s — %v", idx.Name, err)
 				ch <- result{idx.Name, "error"}
 			} else {
 				ch <- result{idx.Name, "enabled"}
@@ -178,7 +179,7 @@ func restoreDefaultIndexersOnce() error {
 				err := setIndexerEnabled(idx.ID, false)
 				warn.Stop()
 				if err != nil {
-					logError("Prowlarr: ERROR disabling %s: %v", idx.Name, err)
+					logError("Prowlarr: ERROR disabling %s — %v", idx.Name, err)
 					ch <- result{idx.Name, "error"}
 				} else {
 					ch <- result{idx.Name, "disabled"}
@@ -223,19 +224,19 @@ func prowlarrSyncApps() {
 	body := strings.NewReader(`{"name":"ApplicationIndexerSync"}`)
 	req, err := http.NewRequest("POST", conf().ProwlarrURL+"/api/v1/command", body)
 	if err != nil {
-		logError("Prowlarr: ERROR building sync request: %v", err)
+		logError("Prowlarr: ERROR building sync request — %v", err)
 		return
 	}
 	req.Header.Set("X-Api-Key", conf().ProwlarrAPIKey)
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		logError("Prowlarr: ERROR syncing apps: %v", err)
+		logError("Prowlarr: ERROR syncing apps — %v", err)
 		return
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusCreated && resp.StatusCode != http.StatusOK {
-		logError("Prowlarr: ERROR syncing apps: status %d", resp.StatusCode)
+		logError("Prowlarr: ERROR syncing apps — status %d", resp.StatusCode)
 		return
 	}
 	logProwlarr("Prowlarr: apps synced")
@@ -249,7 +250,7 @@ func triggerEnable() {
 		logProwlarr("Prowlarr: already active — timer reset to %s", formatDuration(conf().EnableDuration))
 		return
 	}
-	if !prowlarrOK {
+	if !prowlarrOK.Load() {
 		logProwlarr("Prowlarr: not connected — skipping indexer enable")
 		return
 	}
@@ -295,9 +296,9 @@ func startProwlarrReconnect() {
 				notifyError(fmt.Sprintf("Prowlarr: connection to %s FAILED — %v", conf().ProwlarrURL, err))
 			}
 		} else {
-			prowlarrOK = true
-			logProwlarr("Prowlarr: connected — found %d indexer(s) | default: %s | window: %s",
-				len(indexers), strings.Join(conf().DefaultIndexerNames, ", "), formatDuration(conf().EnableDuration))
+			prowlarrOK.Store(true)
+			logProwlarr("Prowlarr: connected — found %s | default: %s | window: %s",
+				plural(len(indexers), "indexer"), strings.Join(conf().DefaultIndexerNames, ", "), formatDuration(conf().EnableDuration))
 			if alerted {
 				notifyRecovered(fmt.Sprintf("Prowlarr: connection to %s restored", conf().ProwlarrURL))
 			}

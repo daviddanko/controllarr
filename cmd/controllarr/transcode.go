@@ -62,7 +62,7 @@ func notifyTranscode(s PlexSession, transcoding bool) {
 	msg := s.mediaLabel() + " on " + s.playerLabel()
 	logPlex("Plex: %s — %s", title, msg)
 	if err := sendNtfy(title, msg); err != nil {
-		logError("Plex: ERROR sending transcode notification: %v", err)
+		logError("Plex: ERROR sending transcode notification — %v", err)
 	}
 }
 

@@ -57,8 +57,6 @@ type customSpec struct {
 	Value string
 }
 
-func (c *cleanupCollection) seasons() bool { return c.Seasons }
-
 // Properties the rules read, with whether each is a date (a custom_days value
 // only turns into a date against a date property).
 var cleanupProps = map[string]bool{

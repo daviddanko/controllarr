@@ -35,6 +35,19 @@ services:
       - PLEX_TRANSCODE_NOTIFY=true
       - PLEX_HISTORY=true          # /history page, stored in /logs/plex-history.jsonl
 
+      # Cleanup — Maintainerr-style collections (optional, needs Plex and Sonarr above)
+      - SEERR_URL=http://seerr:5055
+      - SEERR_API_KEY=your-seerr-api-key
+      - CLEANUP_OWNER=owner-plex-username
+      - CLEANUP_SHARED_USER=shared-seerr-username
+      - CLEANUP_ALWAYS_USER=seerr-username
+      - CLEANUP_INTERVAL_HOURS=6
+      - CLEANUP_MOVIE_AGE_DAYS=30
+      - CLEANUP_MOVIE_DELAY_DAYS=30
+      - CLEANUP_WATCHED_DAYS=15
+      - CLEANUP_UNWATCHED_DAYS=20
+      - CLEANUP_SEASON_DELAY_DAYS=15
+
       # qBittorrent — periodic maintenance (optional)
       - QBIT_URL=http://qbittorrent:8080
       - QBIT_API_KEY=your-qbit-api-key

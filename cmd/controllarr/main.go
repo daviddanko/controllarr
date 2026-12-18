@@ -32,9 +32,9 @@ func main() {
 	http.DefaultClient.Timeout = 30 * time.Second
 	logSeparator()
 	if version == "dev" {
-		logInfo("Starting controllarr...")
+		logInfo("Starting Controllarr...")
 	} else {
-		logInfo("Starting controllarr %s...", version)
+		logInfo("Starting Controllarr %s...", version)
 	}
 
 	setConf(loadConfig())
@@ -56,9 +56,9 @@ func main() {
 			startProwlarrReconnect()
 			return
 		}
-		prowlarrOK = true
-		logProwlarr("Prowlarr: OK — found %d indexer(s) | default: %s | window: %s",
-			len(indexers), strings.Join(conf().DefaultIndexerNames, ", "), formatDuration(conf().EnableDuration))
+		prowlarrOK.Store(true)
+		logProwlarr("Prowlarr: OK — found %s | default: %s | window: %s",
+			plural(len(indexers), "indexer"), strings.Join(conf().DefaultIndexerNames, ", "), formatDuration(conf().EnableDuration))
 	}()
 
 	// ── Plex connection check ─────────────────────────────────────────────────
@@ -75,8 +75,8 @@ func main() {
 			for _, t := range conf().PlexStopTimes {
 				ts = append(ts, fmt.Sprintf("%02d:%02d", t.hour, t.min))
 			}
-			logPlex("Plex: OK — %d active session(s) | users: %s | schedule: %s",
-				len(sessions), strings.Join(conf().PlexStopUsers, ", "), strings.Join(ts, ", "))
+			logPlex("Plex: OK — %s | users: %s | schedule: %s",
+				plural(len(sessions), "active session"), strings.Join(conf().PlexStopUsers, ", "), strings.Join(ts, ", "))
 			startPlexScheduler()
 		}()
 		if conf().NtfyURL != "" || conf().PlexHistory {
@@ -96,8 +96,8 @@ func main() {
 			}
 			var torrents []QbitTorrent
 			json.Unmarshal(body, &torrents)
-			logQbit("qBit: OK — %d torrent(s) | cleanup interval: %s | max seed time: %.0fd | max ratio: %.1f",
-				len(torrents), formatDuration(conf().QbitInterval), conf().QbitMaxSeedDays, conf().QbitMaxRatio)
+			logQbit("qBit: OK — %s | cleanup interval: %s | max seed time: %.0fd | max ratio: %.1f",
+				plural(len(torrents), "torrent"), formatDuration(conf().QbitInterval), conf().QbitMaxSeedDays, conf().QbitMaxRatio)
 			startQbitScheduler()
 		}()
 	}

@@ -32,6 +32,19 @@ type cleanupItem struct {
 	PosterKey string
 }
 
+// withYear adds " (year)" unless the title already ends with it, as Plex
+// titles of remakes often do ("Scrubs (2026)").
+func withYear(title string, year int) string {
+	if year <= 0 {
+		return title
+	}
+	y := fmt.Sprintf(" (%d)", year)
+	if strings.HasSuffix(title, y) {
+		return title
+	}
+	return title + y
+}
+
 func (it *cleanupItem) Label() string {
 	if it.Kind == "season" {
 		if it.Season == 0 {
@@ -39,10 +52,7 @@ func (it *cleanupItem) Label() string {
 		}
 		return fmt.Sprintf("%s — Season %d", it.Title, it.Season)
 	}
-	if it.Year > 0 {
-		return fmt.Sprintf("%s (%d)", it.Title, it.Year)
-	}
-	return it.Title
+	return withYear(it.Title, it.Year)
 }
 
 type plexGuid struct {

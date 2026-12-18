@@ -70,7 +70,7 @@ func handleSonarrWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := sendNtfy("Episode upgraded", msg); err != nil {
-		logError("Sonarr: ERROR sending ntfy notification: %v", err)
+		logError("Sonarr: ERROR sending ntfy notification — %v", err)
 		http.Error(w, "notification failed", http.StatusInternalServerError)
 		return
 	}

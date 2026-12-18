@@ -78,7 +78,7 @@ func getPlexSessions() ([]PlexSession, error) {
 	}
 	var sessions PlexSessions
 	if err := json.Unmarshal(body, &sessions); err != nil {
-		logError("Plex: ERROR decoding sessions: %v", err)
+		logError("Plex: ERROR decoding sessions — %v", err)
 		return nil, fmt.Errorf("decode sessions: %w", err)
 	}
 	return sessions.MediaContainer.Metadata, nil
@@ -156,7 +156,7 @@ func shouldStopUser(username string) bool {
 func stopPlexSessions() {
 	sessions, err := getPlexSessions()
 	if err != nil {
-		logError("Plex: ERROR fetching sessions: %v", err)
+		logError("Plex: ERROR fetching sessions — %v", err)
 		return
 	}
 	if len(sessions) == 0 {
@@ -190,14 +190,14 @@ func stopPlexSessions() {
 			})
 		if stopErr != nil {
 			errored = append(errored, s.User.Title)
-			logError("Plex: ERROR stopping session for %s (sessionKey=%s sessionId=%q player=%s): %v",
+			logError("Plex: ERROR stopping session for %s (sessionKey=%s sessionId=%q player=%s) — %v",
 				s.User.Title, s.SessionKey, s.Session.ID, s.Player.MachineIdentifier, stopErr)
 		} else {
 			stopped = append(stopped, s.User.Title)
 		}
 	}
 	if len(skipped) > 0 {
-		logPlexDebug("Plex: skipped %d untargeted session(s): %s", len(skipped), strings.Join(skipped, ", "))
+		logPlexDebug("Plex: skipped %s: %s", plural(len(skipped), "untargeted session"), strings.Join(skipped, ", "))
 	}
 	switch len(stopped) {
 	case 0:
@@ -257,8 +257,8 @@ func startPlexReconnect() {
 				notifyError(fmt.Sprintf("Plex: connection to %s FAILED — %v", conf().PlexURL, err))
 			}
 		} else {
-			logPlex("Plex: connected — %d active session(s) | users: %s | schedule: %s",
-				len(sessions),
+			logPlex("Plex: connected — %s | users: %s | schedule: %s",
+				plural(len(sessions), "active session"),
 				strings.Join(conf().PlexStopUsers, ", "),
 				func() string {
 					var ts []string
@@ -390,7 +390,7 @@ func handlePlexSessions(w http.ResponseWriter, r *http.Request) {
 	if who == "" {
 		who = "all users"
 	}
-	logPlex("Plex: manual stop — listed %d stream(s) for %s", len(opts), who)
+	logPlex("Plex: manual stop — listed %s for %s", plural(len(opts), "stream"), who)
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(opts)
 }
@@ -424,7 +424,7 @@ func handlePlexStop(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := stopPlexSession(s, plexManualStopMsg); err != nil {
-		logError("Plex: manual stop — ERROR stopping %s's stream (%s on %s): %v",
+		logError("Plex: manual stop — ERROR stopping %s's stream (%s on %s) — %v",
 			s.User.Title, s.mediaLabel(), s.playerLabel(), err)
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return

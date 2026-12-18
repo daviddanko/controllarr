@@ -61,13 +61,6 @@ var (
 	cleanupKick  = make(chan struct{}, 1)
 )
 
-// Collection names from the first build, when the state was keyed by name.
-var cleanupOldNames = map[string]string{
-	"Movies":                "movies",
-	"TV shows (ended)":      "ended",
-	"TV shows (continuing)": "continuing",
-}
-
 func cleanupStatePath() string { return filepath.Join(cleanupDir, "cleanup.json") }
 
 // The last good run is kept on disk too, so after a restart the page shows
@@ -132,7 +125,7 @@ func setupCleanup() {
 		cleanupDir = filepath.Dir(logFilePath)
 	}
 	if err := os.MkdirAll(cleanupDir, 0755); err != nil {
-		logError("Cleanup: ERROR — can't create %s: %v", cleanupDir, err)
+		logError("Cleanup: ERROR creating %s — %v", cleanupDir, err)
 		return
 	}
 	cleanupLoadState()
@@ -158,14 +151,6 @@ func cleanupLoadState() {
 	}
 	if cleanupState.Excluded == nil {
 		cleanupState.Excluded = map[string]*cleanupExclusion{}
-	}
-	for old, id := range cleanupOldNames {
-		if entries, ok := cleanupState.Collections[old]; ok {
-			if cleanupState.Collections[id] == nil {
-				cleanupState.Collections[id] = entries
-			}
-			delete(cleanupState.Collections, old)
-		}
 	}
 	for _, c := range cleanupCols {
 		if cleanupState.Collections[c.ID] == nil {

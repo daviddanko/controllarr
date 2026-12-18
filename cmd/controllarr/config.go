@@ -92,7 +92,6 @@ func loadConfig() Config {
 		log.Fatal("PROWLARR_DEFAULT_INDEXERS must contain at least one name")
 	}
 
-	// minutes; the old PROWLARR_ENABLE_DURATION_SECONDS still works when it's the only one set
 	enableFor := 5 * time.Minute
 	if v := os.Getenv("PROWLARR_ENABLE_DURATION_MINUTES"); v != "" {
 		m, err := strconv.ParseFloat(strings.ReplaceAll(strings.TrimSpace(v), ",", "."), 64)
@@ -100,12 +99,6 @@ func loadConfig() Config {
 			log.Fatalf("Invalid PROWLARR_ENABLE_DURATION_MINUTES: %v", v)
 		}
 		enableFor = time.Duration(m * float64(time.Minute))
-	} else if v := os.Getenv("PROWLARR_ENABLE_DURATION_SECONDS"); v != "" {
-		secs, err := strconv.Atoi(strings.TrimSpace(v))
-		if err != nil || secs <= 0 {
-			log.Fatalf("Invalid PROWLARR_ENABLE_DURATION_SECONDS: %v", v)
-		}
-		enableFor = time.Duration(secs) * time.Second
 	}
 
 	c := Config{

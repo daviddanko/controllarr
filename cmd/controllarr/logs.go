@@ -32,7 +32,7 @@ func classifyLogLine(msg string) string {
 		return "err"
 	case strings.HasPrefix(msg, "ntfy:"):
 		return "ntfy"
-	case strings.Contains(msg, "calendar:"):
+	case strings.HasPrefix(msg, "Calendar:"), strings.HasPrefix(msg, "calendar:"): // lowercase before 2.0
 		return "calendar"
 	case strings.HasPrefix(msg, "Cleanup:"):
 		return "cleanup"
@@ -67,7 +67,7 @@ func handleLogs(w http.ResponseWriter, r *http.Request) {
 
 	data, err := os.ReadFile(logFilePath)
 	if err != nil {
-		logError("logs: ERROR reading %s: %v", logFilePath, err)
+		logError("Logs: ERROR reading %s — %v", logFilePath, err)
 		http.Error(w, "could not read log file", http.StatusInternalServerError)
 		return
 	}
@@ -117,7 +117,7 @@ func handleLogs(w http.ResponseWriter, r *http.Request) {
 		Truncated: truncated,
 		Tail:      tail,
 	}); err != nil {
-		logError("logs: ERROR rendering page: %v", err)
+		logError("Logs: ERROR rendering page — %v", err)
 	}
 }
 

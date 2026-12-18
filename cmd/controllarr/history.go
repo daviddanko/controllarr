@@ -267,7 +267,7 @@ func saveRecord(r playRecord) {
 	line, _ := json.Marshal(r)
 	f, err := os.OpenFile(historyPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
 	if err != nil {
-		logError("Plex: ERROR writing history: %v", err)
+		logError("Plex: ERROR writing history — %v", err)
 		return
 	}
 	defer f.Close()
@@ -422,8 +422,7 @@ func (p *play) byDay() []*play {
 	return views
 }
 
-func (p *play) first() playRecord { return p.sessions[0] }
-func (p *play) last() playRecord  { return p.sessions[len(p.sessions)-1] }
+func (p *play) last() playRecord { return p.sessions[len(p.sessions)-1] }
 
 func (p *play) played() int64 {
 	var n int64
@@ -775,7 +774,7 @@ const (
 func handleHistory(w http.ResponseWriter, r *http.Request) {
 	recs, err := readHistory()
 	if err != nil {
-		logError("Plex: ERROR reading history: %v", err)
+		logError("Plex: ERROR reading history — %v", err)
 		http.Error(w, "could not read history", http.StatusInternalServerError)
 		return
 	}
@@ -1094,7 +1093,7 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 		Truncated: truncated, MoreURL: template.URL("/history?" + more.Encode()), More: moreN, Rows: rowsNav, Focus: focus, FocusURL: focusClear,
 		Disabled: conf().PlexURL == "" || conf().PlexToken == "" || !conf().PlexHistory,
 	}); err != nil {
-		logError("Plex: ERROR rendering history page: %v", err)
+		logError("Plex: ERROR rendering history page — %v", err)
 	}
 }
 

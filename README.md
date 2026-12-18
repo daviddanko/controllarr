@@ -9,14 +9,12 @@
 </p>
 
 <p align="center">
-  Controllarr ties Prowlarr, Sonarr, Radarr, Plex, and qBittorrent together and handles the recurring jobs between them — on-demand indexer windows, upgrade notifications, scheduled Plex session kills, torrent maintenance, and an upcoming-releases calendar.
+  Controllarr ties Prowlarr, Sonarr, Radarr, Plex, Seerr and qBittorrent together and handles the recurring jobs between them — on-demand indexer windows, upgrade and transcode notifications, scheduled Plex session kills, torrent maintenance, an upcoming-releases calendar, a Plex watch history, and Maintainerr-style cleanup collections — with a settings page to change it all while it runs.
 </p>
 
 ---
 
 ## What it does
-
-The web pages (`/calendar`, `/history`, `/cleanup`, `/logs`, `/settings`) share one sidebar on wider screens with the five pages and their icons; nothing else goes in it. Below 900px a bottom tab bar takes its place.
 
 ### Prowlarr — on-demand indexer enable
 Listens on port **5678**. A GET to `/enable-prowlarr` enables all Prowlarr indexers for a configurable window (default 5 min), then restores only the default indexers. Hitting the endpoint while the window is active resets the timer.
@@ -25,16 +23,17 @@ Listens on port **5678**. A GET to `/enable-prowlarr` enables all Prowlarr index
 Receives Radarr webhook events at `POST /radarr-webhook` and Sonarr webhook events at `POST /sonarr-webhook`. Both apps require "On File Import" and "On File Upgrade" to be checked, so filtering is done server-side: only upgrades (`isUpgrade: true`) trigger an ntfy push. Fresh downloads are silently ignored.
 
 ### Sonarr / Radarr — upcoming calendar
-Serves a plain HTML page at **`/calendar`** (also at `/`): a month-style wall-calendar grid
-(Mon–Sun) of upcoming Sonarr episodes and Radarr
-**digital** releases. Each item shows its poster, tinted cyan for TV and amber for movies; monitored
-items only; ones already downloaded are dimmed with a tick. On narrow screens the grid collapses to a
-per-day list. Posters are proxied through `/calendar/poster` (the arr API key never reaches the
-browser) and cached in memory. Calendar data is pulled live from each app's `/api/v3` and cached for
-5 minutes (`?nocache=1` to force). Header arrows step between months — up to 2 back and 4 forward.
-Each half is optional — configure only Sonarr, only Radarr, or
-both. The page has no auth of its own; put it behind the same reverse proxy / access control as your
-other arr services.
+Serves **`/calendar`** (also at `/`): a wall-calendar grid (Mon–Sun) of upcoming monitored Sonarr
+episodes and Radarr **digital** releases — this week and the next four by default, with arrows to step
+whole months (up to 2 back and 4 forward). Each item is its poster with the title under it and, for
+episodes, the code (`2x01`): green for a premiere, red for a finale, blue otherwise. Several episodes
+of a show on one day share one poster with the range (`2x01`–`2x10`). Something already downloaded
+gets a green tick after its title. Today is highlighted. *All / Movies / Shows* tabs filter it (the
+choice is remembered per browser); on phones the grid becomes a per-day list and one button cycles
+the filter. Clicking an item opens it in Sonarr/Radarr. Posters are proxied through
+`/calendar/poster` (the arr API key never reaches the browser) and cached in memory. Data is pulled
+live from each app's `/api/v3` and cached for 5 minutes (`?nocache=1` to force). Each half is
+optional — configure only Sonarr, only Radarr, or both.
 
 ### Plex — scheduled session kills
 At configured times (e.g. midnight, 1am), kills active Plex sessions for specific users. Sends a message before terminating so they know it wasn't a crash.
@@ -44,7 +43,7 @@ On demand: `GET /plex/sessions[?user=name]` lists active streams as `[{"id","lab
 ### Plex — watch history
 A lightweight replacement for Tautulli's history. The same 30s `/status/sessions` poll that drives the transcode alerts follows each stream; when it ends (gone for 3 polls), one line is appended to **`/logs/plex-history.jsonl`** ([JSON Lines](https://jsonlines.org): one JSON object per line, so saving a play is a plain append). Each line is one *session*: user, title, show, library, player, IP and LAN/remote, quality (e.g. `1080p HEVC`), stream decision (video only — an audio-only transcode counts as direct stream), start/stop, time actually played (pauses excluded), and where in the runtime it started and stopped. Sessions under a minute are dropped. Streams still playing are saved on shutdown (SIGTERM). Kept forever (~350 bytes a session).
 
-**`/history`** shows it: *Now playing* on top (with a Stop button per stream), then plays grouped by day. Finished plays (90%+) get a ✓ and plays dropped without being resumed within two weeks are dimmed. Clicking a title lists every play of it (the whole show, for an episode). Rows have posters (the show's, for episodes) served by `/history/poster`: taken from Plex, or — for titles no longer in Plex — from Sonarr/Radarr's lookup search (TVDB/TMDB artwork), then shrunk and saved once to `/logs/posters` (~6 KB each) so it never has to be fetched again. Keys and tokens stay server-side. A user's consecutive sessions of the same item are joined into one play until it passes 90% (or two weeks go by), like Tautulli's grouping; the progress bar shows each session as its own coloured segment, and hovering (or tapping) it lists the sessions with their times and ranges. Video transcodes get a tag with red text, audio-only transcodes and plain container remuxes (“direct stream”) a grey one like the resolution; each explains itself on hover or tap. Filters live in a closed panel at the top of the page, one line of chips each: search (title, show, library, player, IP), user with watch time, media type, progress (unfinished / finished), period and stream (direct play / direct stream / video transcode / audio transcode) — all kept in the URL. *Rows per page* in that panel sets the default page length (50 / 100 / 250 / 500 / all; default 100, remembered in a cookie); `?n=` overrides it; `?format=json` returns the raw session records. Auto-refreshes every 60s. `PLEX_HISTORY=false` turns it off. No auth of its own — keep it behind your reverse proxy like `/calendar`.
+**`/history`** shows it: *Now playing* on top (with a Stop button per stream), then plays grouped by day. Finished plays (90%+) get a ✓ and plays dropped without being resumed within two weeks are dimmed. Clicking a title lists every play of it (the whole show, for an episode). Rows have posters (the show's, for episodes) served by `/history/poster`: taken from Plex, or — for titles no longer in Plex — from Sonarr/Radarr's lookup search (TVDB/TMDB artwork), then shrunk and saved once to `/logs/posters` (~6 KB each) so it never has to be fetched again. Keys and tokens stay server-side. A user's consecutive sessions of the same item are joined into one play until it passes 90% (or two weeks go by), like Tautulli's grouping; the progress bar shows each session as its own coloured segment, and hovering (or tapping) it lists the sessions with their times and ranges. Video transcodes get a tag with red text, audio-only transcodes and plain container remuxes (“direct stream”) a grey one like the resolution; each explains itself on hover or tap. Filters live in a closed panel at the top of the page, one line of chips each: search (title, show, library, player, IP), user with watch time, media type, progress (unfinished / finished), period and stream (direct play / direct stream / video transcode / audio transcode) — all kept in the URL. *Rows per page* in that panel sets the default page length (50 / 100 / 250 / 500 / all; default 100, remembered in a cookie); `?n=` overrides it; `?format=json` returns the raw session records. Auto-refreshes every 60s. `PLEX_HISTORY=false` turns it off.
 
 ### Cleanup — Maintainerr-style collections (shadow mode)
 A lean replacement for [Maintainerr](https://github.com/Maintainerr/Maintainerr)'s collections, on when `SEERR_URL` is set. Three fixed collections, evaluated exactly the way Maintainerr evaluates the same rules:
@@ -55,7 +54,7 @@ A lean replacement for [Maintainerr](https://github.com/Maintainerr/Maintainerr)
 
 Every `CLEANUP_INTERVAL_HOURS` (default 6, first run a minute after start) controllarr reads Plex (items and the whole watch history), Seerr (every request) and Sonarr (status and airing). Matching items enter their collection with that date; items that stop matching leave (unless added by hand, or a value couldn't be read this run). If any source fails, the run stops and nothing changes. State lives in `/logs/cleanup.json`.
 
-**`/cleanup`** opens on one card per collection, three a row: a fan of the posters leaving soonest (the next one in front), how many are queued, their size and the next leave date. A *Kept* card joins them once something is kept. The last run, the Maintainerr comparison, **Test media** and **Run now** sit on one quiet line at the bottom of the screen. A card opens the collection: big posters (the season's own art for seasons, with season, days left and episode count on them), in the order they leave (anything already due on top), each with its leave day, days left and size. Each poster's reason opens what the rules saw (requests, who watched, Sonarr status) and every check, ✓ or ✗. **Test media** (`/cleanup?c=test`) lists every movie and show in two columns, filtered as you type; pick one to see, for the movie or each season, which checks hold and whether it is in a collection, joins one on the next run, or doesn't qualify. Inside a collection, the closed panel at the top shows its rules in plain words (grouped as *Any of* / *And all of* / *Or*), then how long after qualifying an item is deleted, and **Add by hand**; **Keep** on a poster keeps an item out of every collection for good (undo it on the *Kept* card's page). With `MAINTAINERR_URL` set, each collection is compared with Maintainerr's and any difference is listed under *Not like Maintainerr*.
+**`/cleanup`** opens on one card per collection, three a row: a fan of the posters leaving soonest (the next one in front), how many are queued, their size and the next leave date. A *Kept* card joins them once something is kept. The last run, the Maintainerr comparison, **Test media** and **Run now** sit on one quiet line at the bottom of the screen. A card opens the collection: big posters (the season's own art for seasons) in the order they leave, anything already due first under its own *Due* header. Each poster has its days left on it, and the title, season, leave day and size under it; pointing at it (or tapping it) shows the episode count, a **Keep** button, and what the rules saw (requests, who watched, Sonarr status) with every check, ✓ or ✗. **Test media** (`/cleanup?c=test`) lists every movie and show in two columns, filtered as you type; pick one to see, for the movie or each season, which checks hold and whether it is in a collection, joins one on the next run, or doesn't qualify. Inside a collection, the closed panel at the top shows its rules in plain words (grouped as *Any of* / *And all of* / *Or*), then how long after qualifying an item is deleted, and **Add by hand**; **Keep** on a poster keeps an item out of every collection for good (undo it on the *Kept* card's page). With `MAINTAINERR_URL` set, each collection is compared with Maintainerr's and any difference is listed under *Not like Maintainerr*.
 
 **Shadow mode:** nothing is deleted yet. Items that are due only say so, so it can run beside Maintainerr until both agree.
 
@@ -68,14 +67,13 @@ On a configurable interval, applies share limits and removes finished torrents t
 **`/settings`** changes, while running and without a restart, the env vars that are safe to change live, in the sidebar's order: Plex stop times, users, stop message and transcode alerts; the cleanup interval, day counts and user names; the qBittorrent intervals, limits and tags; the Prowlarr default indexers and window; debug logging. Only parts that are set up are shown, each in its colour from `/logs`. The env vars stay the defaults: a value changed on the page is kept in `/logs/settings.json` and wins over its env var, also after a restart; set it back to the env value (the *Use it* link) and it drops out of the file. URLs, API keys and which parts are on stay env-only.
 
 ### Pages
-`/calendar`, `/history`, `/cleanup`, `/logs` and `/settings` link to each other from the header; on phones they share a bottom tab bar. They are set in [Inter](https://rsms.me/inter/) (SIL OFL), bundled in the binary and served from `/fonts`, so no page loads anything from a font CDN.
+`/calendar`, `/history`, `/cleanup`, `/logs` and `/settings` share one sidebar on wider screens; below 900px a bottom tab bar takes its place. Each page has its own colour (Calendar sky, History Plex yellow, Cleanup coral, Logs green, Settings red-coral). They are set in [Inter](https://rsms.me/inter/) (SIL OFL), bundled in the binary and served from `/fonts`, so no page loads anything from a font CDN. None of them has a login of its own: run Controllarr on your LAN, or behind the same reverse proxy / access control as your other arr services.
 
 ### Logging
 Writes to `/logs/controllarr.log` (plain text, ANSI stripped). Lines older than 30 days are trimmed nightly.
 The log is also viewable in the browser at **`/logs`** — colour-coded per subsystem, newest first,
 auto-refreshing every 20s, with a search box that filters as you type (`?q=`); `?n=` sets how many
-trailing lines to show (default 2000). Like `/calendar`, it has no auth of its own — keep it
-behind your reverse proxy / access control.
+trailing lines to show (default 2000).
 
 ---
 
@@ -117,6 +115,20 @@ services:
       - PLEX_STOP_TIMES=23:00
       - PLEX_STOP_USERS=user1,user2
       - PLEX_TRANSCODE_NOTIFY=true
+      - PLEX_HISTORY=true
+
+      # Cleanup — Maintainerr-style collections (optional, needs Plex and Sonarr above)
+      - SEERR_URL=http://seerr:5055
+      - SEERR_API_KEY=your-seerr-api-key
+      - CLEANUP_OWNER=owner-plex-username
+      - CLEANUP_SHARED_USER=shared-seerr-username
+      - CLEANUP_ALWAYS_USER=seerr-username
+      - CLEANUP_INTERVAL_HOURS=6
+      - CLEANUP_MOVIE_AGE_DAYS=30
+      - CLEANUP_MOVIE_DELAY_DAYS=30
+      - CLEANUP_WATCHED_DAYS=15
+      - CLEANUP_UNWATCHED_DAYS=20
+      - CLEANUP_SEASON_DELAY_DAYS=15
 
       # qBittorrent — periodic maintenance (optional)
       - QBIT_URL=http://qbittorrent:8080
@@ -151,7 +163,7 @@ A value changed on [`/settings`](#settings) wins over its env var here; the env 
 | `PROWLARR_URL` | — | e.g. `http://192.168.1.10:9696` |
 | `PROWLARR_API_KEY` | — | Settings → General |
 | `PROWLARR_DEFAULT_INDEXERS` | — | Comma-separated names to keep enabled at idle |
-| `PROWLARR_ENABLE_DURATION_MINUTES` | `5` | How long to keep all indexers enabled after a trigger, in minutes (the old `PROWLARR_ENABLE_DURATION_SECONDS` still works) |
+| `PROWLARR_ENABLE_DURATION_MINUTES` | `5` | How long to keep all indexers enabled after a trigger, in minutes |
 
 ### Plex (optional — all or nothing)
 | Variable | Default | Description |
@@ -219,7 +231,7 @@ Upgrades are filtered server-side — only `isUpgrade: true` events send an ntfy
 | `CLEANUP_UNWATCHED_DAYS` | `20` | An unwatched season qualifies this long after its last episode came |
 | `CLEANUP_SEASON_DELAY_DAYS` | `15` | Days a season stays queued before it is due |
 | `CLEANUP_INTERVAL_HOURS` | `6` | How often the rules run |
-| `MAINTAINERR_URL` | — | Optional: compare with Maintainerr's collections (no API key needed) |
+| `MAINTAINERR_URL` | — | Optional, for moving over from Maintainerr: compare with its collections (no API key needed) |
 
 Uses `PLEX_URL`/`PLEX_TOKEN` (the server owner's token, so the watch history covers every user) and `SONARR_URL`/`SONARR_API_KEY`. The names are optional; without them those rules are simply left out.
 

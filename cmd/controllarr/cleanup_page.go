@@ -302,8 +302,8 @@ func cuTitle(it *cleanupItem, fallback string) string {
 	if it == nil {
 		return fallback
 	}
-	if it.Kind == "movie" && it.Year > 0 {
-		return fmt.Sprintf("%s (%d)", it.Title, it.Year)
+	if it.Kind == "movie" {
+		return withYear(it.Title, it.Year)
 	}
 	return it.Title
 }
@@ -621,7 +621,7 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 		}
 		pg.Empty = "Nothing queued."
 		if !pg.Ran {
-			pg.Empty = "The first run starts a minute after controllarr does."
+			pg.Empty = "The first run starts a minute after Controllarr does."
 		}
 	}
 	render(w, pg)
@@ -644,10 +644,7 @@ func cleanupTest(run *cleanupRun, key, q string, now time.Time) *cuTest {
 	for _, it := range run.Snap.Seasons {
 		i, ok := shows[it.ShowKey]
 		if !ok {
-			label := it.Title
-			if it.Year > 0 {
-				label = fmt.Sprintf("%s (%d)", it.Title, it.Year)
-			}
+			label := withYear(it.Title, it.Year)
 			i = len(t.Shows)
 			shows[it.ShowKey] = i
 			t.Shows = append(t.Shows, cuOpt{ID: it.ShowKey, Label: label})
@@ -691,10 +688,7 @@ func cleanupTest(run *cleanupRun, key, q string, now time.Time) *cuTest {
 	sort.Slice(seasons, func(i, j int) bool { return seasons[i].Season < seasons[j].Season })
 	for _, it := range seasons {
 		if t.Head == "" {
-			t.Head = it.Title
-			if it.Year > 0 {
-				t.Head = fmt.Sprintf("%s (%d)", it.Title, it.Year)
-			}
+			t.Head = withYear(it.Title, it.Year)
 		}
 		t.Items = append(t.Items, cleanupTestItem(run, it, now))
 	}
@@ -1177,6 +1171,9 @@ a.btn { text-decoration: none; display: inline-block; }
 }
 @media (max-width: 900px) {
   html { font-size: 17px; }
+  /* Test media: Movies above Shows, full width, so titles aren't cut to "The L…" */
+  .pcols { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+  .plist { height: 12rem; }
   .strip .acts { margin-left: 0; }
   .tcards { grid-template-columns: minmax(0, 1fr); }
   .tcard > img { width: 4.5rem; height: 6.75rem; }
@@ -1250,7 +1247,7 @@ a.btn { text-decoration: none; display: inline-block; }
 <main class="ov home">
 {{if .Err}}<div class="alert">Last run failed: {{.Err}}</div>{{end}}
 {{if .MaintErr}}<div class="alert">Couldn't read Maintainerr for the comparison: {{.MaintErr}}</div>{{end}}
-{{if not .Ran}}<div class="empty" style="margin-bottom:1.1rem">The first run starts a minute after controllarr does.</div>{{end}}
+{{if not .Ran}}<div class="empty" style="margin-bottom:1.1rem">The first run starts a minute after Controllarr does.</div>{{end}}
 <div class="cols">
 {{range .Cards}}<a class="ccard" href="/cleanup?c={{.ID}}">
   <div class="fan">{{range .Posters}}<span style="--o: {{.Off}}; z-index: {{.Z}}"><img src="/history/poster?key={{.Key}}" alt="" loading="lazy"></span>{{else}}<span class="none">Nothing queued</span>{{end}}{{if .More}}<em class="more">+{{.More}}</em>{{end}}</div>

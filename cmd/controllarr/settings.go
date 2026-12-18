@@ -31,6 +31,15 @@ type setting struct {
 	Row, Lead        string                          // fields sharing a Row sit on one line; Lead goes before the box ("or")
 	get              func(c *Config) string          // the value as the page shows it
 	set              func(c *Config, v string) error // parses and sets; error = not saved
+	env              func(v string) string           // the page's value as the env var spells it (nil: the same)
+}
+
+// envValue is v as it would be written in the env (LOG_LEVEL=debug, not true).
+func (s setting) envValue(v string) string {
+	if s.env != nil {
+		return s.env(v)
+	}
+	return v
 }
 
 var (
@@ -265,12 +274,22 @@ var settingsList = []setting{
 	{Key: "LOG_LEVEL", Label: "Debug logging", Help: "Log every step, not just what happened.",
 		Part: "general", Kind: "bool",
 		get: func(c *Config) string { return strconv.FormatBool(c.Debug) },
-		set: func(c *Config, v string) error { c.Debug = v == "true"; return nil }},
+		set: func(c *Config, v string) error { c.Debug = v == "true"; return nil },
+		env: func(v string) string {
+			if v == "true" {
+				return "debug"
+			}
+			return "info"
+		}},
 }
 
-// settingShown says whether a part is set up, so its settings mean something.
-func settingShown(c *Config, part string) bool {
-	switch part {
+// settingShown says whether a setting means something here: its part is set
+// up, and for transcode alerts, ntfy is too.
+func settingShown(c *Config, s setting) bool {
+	if s.Key == "PLEX_TRANSCODE_NOTIFY" && c.NtfyURL == "" {
+		return false
+	}
+	switch s.Part {
 	case "cleanup":
 		return cleanupOn
 	case "plex":
@@ -304,14 +323,6 @@ func setupSettings() {
 		logError("Settings: ERROR reading %s — %v (using the env vars)", settingsPath, err)
 		return
 	}
-	// saved before the duration went from seconds to minutes
-	if v, ok := saved["PROWLARR_ENABLE_DURATION_SECONDS"]; ok {
-		if _, has := saved["PROWLARR_ENABLE_DURATION_MINUTES"]; !has {
-			if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && n > 0 {
-				saved["PROWLARR_ENABLE_DURATION_MINUTES"] = fmtNum(float64(n) / 60)
-			}
-		}
-	}
 	var used []string
 	for _, s := range settingsList {
 		v, ok := saved[s.Key]
@@ -343,7 +354,7 @@ func saveSettings(form func(key string) (string, bool)) (map[string]string, []st
 	errs := map[string]string{}
 	var changed []string
 	for _, s := range settingsList {
-		if !settingShown(&old, s.Part) {
+		if !settingShown(&old, s) {
 			continue
 		}
 		v, ok := form(s.Key)
@@ -368,7 +379,7 @@ func saveSettings(form func(key string) (string, bool)) (map[string]string, []st
 	for _, s := range settingsList {
 		if v := s.get(&c); v == settingsDefaults[s.Key] {
 			delete(over, s.Key)
-		} else if settingShown(&old, s.Part) {
+		} else if settingShown(&old, s) {
 			over[s.Key] = v
 		}
 	}

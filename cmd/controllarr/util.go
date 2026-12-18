@@ -22,6 +22,14 @@ func formatDuration(d time.Duration) string {
 	return strings.Join(parts, " ")
 }
 
+// plural spells out a count with its noun: 1 indexer, 3 indexers.
+func plural(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
+}
+
 func joinOrNone(names []string) string {
 	if len(names) == 0 {
 		return "(none)"
@@ -46,7 +54,7 @@ func withRetryBackoff(name string, logFn func(string, ...interface{}), backoff [
 			logFn("%s: succeeded on retry %d", name, i+1)
 			return
 		} else if i == len(backoff)-1 {
-			logFn("%s: gave up after %d retries: %v", name, len(backoff), err)
+			logFn("%s: gave up after %d retries — %v", name, len(backoff), err)
 		}
 	}
 }
