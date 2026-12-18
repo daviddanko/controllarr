@@ -150,7 +150,6 @@ type cuPage struct {
 	Back                      string
 	Deleting                  bool   // CLEANUP_DELETE is on
 	Msg                       string // what a Delete now did
-	Overlays                  int    // Plex posters with days left on them
 }
 
 func humanSize(b int64) string {
@@ -315,7 +314,7 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 	cleanupMu.Lock()
 	defer cleanupMu.Unlock()
 	q := r.URL.Query()
-	pg := cuPage{Sel: q.Get("c"), HasMaint: conf().MaintainerrURL != "", Deleting: conf().CleanupDelete, Msg: q.Get("msg"), Overlays: overlayCount()}
+	pg := cuPage{Sel: q.Get("c"), HasMaint: conf().MaintainerrURL != "", Deleting: conf().CleanupDelete, Msg: q.Get("msg")}
 	q.Del("msg")
 	pg.Back = r.URL.Path
 	if len(q) > 0 {
@@ -1264,7 +1263,6 @@ a.btn { text-decoration: none; display: inline-block; }
 </main>
 {{end}}{{else if .Overview}}
 <main class="ov home">
-{{if .Msg}}<div class="alert note">{{.Msg}}</div>{{end}}
 {{if .Err}}<div class="alert">Last run failed: {{.Err}}</div>{{end}}
 {{if .MaintErr}}<div class="alert">Couldn't read Maintainerr for the comparison: {{.MaintErr}}</div>{{end}}
 {{if not .Ran}}<div class="empty" style="margin-bottom:1.1rem">The first run starts a minute after Controllarr does.</div>{{end}}
@@ -1281,7 +1279,7 @@ a.btn { text-decoration: none; display: inline-block; }
 <div class="strip">
 {{if and .HasMaint .Ran (not .MaintErr) .Differences}}<a class="st" href="/cleanup?c=diff"><i class="dot bad"></i>{{.Differences}} not like Maintainerr</a>{{end}}
 {{if .Ran}}<span class="faint">Last run {{.LastRun}} in {{.RunTook}}{{if .NextRun}} · next {{.NextRun}}{{end}}{{if not .Deleting}} · shadow mode, nothing is deleted{{end}}</span>{{end}}
-<div class="acts"><a class="btn" href="/cleanup?c=test">Test media</a>{{if .Overlays}}<form method="post" action="/cleanup/purge-posters" onsubmit="return confirm({{printf "Put the original poster back on %d items in Plex, and turn Days-left posters off?" .Overlays}})"><button class="btn" title="Original posters back in Plex, and Days-left posters off">Purge posters</button></form>{{end}}<form method="post" action="/cleanup/run"><input type="hidden" name="back" value="{{.Back}}"><button class="btn">Run now</button></form></div>
+<div class="acts"><a class="btn" href="/cleanup?c=test">Test media</a><form method="post" action="/cleanup/run"><input type="hidden" name="back" value="{{.Back}}"><button class="btn">Run now</button></form></div>
 </div>
 </main>
 {{else}}

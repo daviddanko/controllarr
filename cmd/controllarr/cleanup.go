@@ -444,7 +444,7 @@ func handleCleanupAction(w http.ResponseWriter, r *http.Request) {
 		}
 		cleanupMu.Unlock()
 	case "purge-posters":
-		back = "/cleanup?msg=" + url.QueryEscape(overlayPurge())
+		back = "/settings?purged=" + url.QueryEscape(overlayPurge()) + "#cleanup"
 	case "delete":
 		msg := cleanupDeleteNow(key, colID)
 		sep := "?"

@@ -42,11 +42,13 @@ var settingsRows = map[string]struct{ Label, Help string }{
 }
 
 type stPage struct {
-	Parts   []stPart
-	Drift   []string // "KEY: value" lines for docker-compose's environment, so it matches the page
-	Saved   bool
-	Err     string
-	Changed int
+	Parts    []stPart
+	Drift    []string // "KEY: value" lines for docker-compose's environment, so it matches the page
+	Saved    bool
+	Err      string
+	Changed  int
+	Overlays int    // Plex posters with days left on them: Purge posters shows
+	Purged   string // what Purge posters did
 }
 
 var settingsParts = []struct{ ID, Name, Blurb string }{
@@ -78,7 +80,10 @@ func composeEnvLine(key, v string) string {
 func handleSettings(w http.ResponseWriter, r *http.Request) {
 	var errs map[string]string
 	values := map[string]string{}
-	pg := stPage{Saved: r.URL.Query().Get("saved") != ""}
+	pg := stPage{Saved: r.URL.Query().Get("saved") != "", Purged: r.URL.Query().Get("purged")}
+	if cleanupOn {
+		pg.Overlays = overlayCount()
+	}
 	if r.Method == http.MethodPost {
 		if err := r.ParseForm(); err != nil {
 			http.Error(w, "bad form", http.StatusBadRequest)
@@ -344,6 +349,7 @@ code { font-size: .74rem; color: var(--text-dim); }
   </div>
   {{range .Fields}}{{if .Err}}<div class="msg err">{{if $multi}}{{.Label}}: {{end}}{{.Err}}</div>{{end}}{{end}}
   {{range .Fields}}<div class="msg def" data-for="{{.Key}}" {{if not .Changed}}hidden{{end}}>Env default: {{if eq .Kind "bool"}}{{if eq .Default "true"}}on{{else}}off{{end}}{{else if .Default}}{{.Default}}{{if $multi}} {{if .Unit}}{{.Unit}}{{else}}tag{{end}}{{end}}{{else}}empty{{end}} <button type="button" data-reset="{{.Key}}">Use it</button></div>{{end}}
+  {{range .Fields}}{{if eq .Key "CLEANUP_OVERLAYS"}}{{if $.Purged}}<div class="msg def">{{$.Purged}}</div>{{else if $.Overlays}}<div class="msg def">{{$.Overlays}} Plex poster{{if gt $.Overlays 1}}s show{{else}} shows{{end}} days left now. <button type="submit" form="purge">Purge posters</button></div>{{end}}{{end}}{{end}}
 </div>
 {{end}}</div></section>
 {{end}}
@@ -352,6 +358,7 @@ code { font-size: .74rem; color: var(--text-dim); }
   <button id="sv">Save</button>
 </div>
 </form>
+{{if .Overlays}}<form method="post" action="/cleanup/purge-posters" id="purge" onsubmit="return confirm({{printf "Put the original poster back on %d items in Plex, and turn Days-left posters off?" .Overlays}})"></form>{{end}}
 <p class="note">The env vars are the starting values. Change one here and the page's value is used from then on (it's kept in <code>settings.json</code> next to the log) and marked <em>≠ env</em> until the env says the same; <em>Use it</em> goes back to the env value. URLs, API keys and which parts are on are set only in the env.</p>
 </main>
 <script>

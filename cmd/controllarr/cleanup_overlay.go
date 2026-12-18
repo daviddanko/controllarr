@@ -195,8 +195,8 @@ func overlayPurge() string {
 	}
 	overlaySave()
 	done := len(keys) - len(fails)
-	logCleanup("Cleanup: days-left posters purged from the page — %d back to the original, switched off", done)
-	msg := fmt.Sprintf("%s back to the original. Days-left posters are off (Settings turns them on again).", plural(done, "poster"))
+	logCleanup("Cleanup: days-left posters purged on the settings page — %d back to the original, switched off", done)
+	msg := fmt.Sprintf("Purged: %s back to the original, and Days-left posters switched off.", plural(done, "poster"))
 	if len(fails) > 0 {
 		logError("Cleanup: ERROR putting %s back — %s", plural(len(fails), "original poster"), strings.Join(fails, "; "))
 		msg += fmt.Sprintf(" %d failed, tried again at the next run: %s", len(fails), strings.Join(fails, "; "))
@@ -261,11 +261,12 @@ func overlayPut(key, title, text string) error {
 // overlayRestore puts the original poster back. The caller holds overlayMu.
 func overlayRestore(key string, cur *overlayEntry) error {
 	err := plexSelectPoster(key, cur.Orig)
-	if err != nil {
-		var orig []byte
-		if orig, err = os.ReadFile(overlayOrigPath(key)); err == nil {
+	if err != nil && !errorsIsGone(err) {
+		if orig, rerr := os.ReadFile(overlayOrigPath(key)); rerr == nil {
 			err = plexUploadPoster(key, orig)
-		}
+		} else if cur.Orig == "" {
+			err = fmt.Errorf("no saved original")
+		} // else: keep Plex's answer to the select
 	}
 	if err != nil && !errorsIsGone(err) {
 		return err
