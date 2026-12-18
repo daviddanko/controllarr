@@ -1169,7 +1169,8 @@ h1 a:hover { color: var(--text-dim); }
 .stat span { font-size: .64rem; color: var(--text-faint); text-transform: uppercase; letter-spacing: .07em; font-weight: 600; }
 
 /* ── filters: a closed panel at the top of the list; the bar says what's on ── */
-.filters { background: var(--surface); border: 1px solid var(--line-soft); border-radius: 12px; padding: 0 1rem; margin-bottom: 1.25rem; }
+.filters { background: var(--surface); border: 1px solid rgba(255, 209, 102, .22); border-radius: 12px; padding: 0 1rem; margin-bottom: 1.25rem; }
+.filters:hover, .filters[open] { border-color: rgba(255, 209, 102, .38); }
 .filters > summary {
   display: flex; align-items: center; gap: .6rem; padding: .65rem 0; cursor: pointer; list-style: none;
   font-size: .9rem; color: var(--text-dim); -webkit-tap-highlight-color: transparent;
@@ -1183,8 +1184,10 @@ h1 a:hover { color: var(--text-dim); }
 .filters[open] > summary .chev { transform: rotate(180deg); }
 .filters > summary:hover .chev { color: var(--accent); }
 .filters[open] { padding-bottom: 1rem; }
-.filters[open] > summary { border-bottom: 1px solid var(--line-soft); margin-bottom: 1rem; }
-.fgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 0 1.75rem; }
+.filters[open] > summary { border-bottom: 1px solid rgba(255, 209, 102, .16); margin-bottom: 1rem; }
+/* One line per filter: its name on the left, its choices as chips. */
+.fgrid { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: .7rem 1rem; align-items: start; margin-top: 1.1rem; }
+.fgrid .sep { grid-column: 1 / -1; height: 1px; background: var(--line-soft); margin: .15rem 0; }
 .search input {
   width: 100%; background: var(--bg); border: 1px solid var(--line-soft); border-radius: 9px;
   color: var(--text); padding: .45rem .7rem; font-size: .85rem;
@@ -1193,25 +1196,20 @@ h1 a:hover { color: var(--text-dim); }
 .filters input::placeholder { color: var(--text-faint); opacity: .55; }
 .filters input.on { border-color: rgba(255, 209, 102, .45); color: var(--accent); }
 .filters h3 {
-  margin: 1.1rem 0 .4rem; padding: 0 .1rem;
+  margin: 0; padding-top: .45rem;
   font-size: .68rem; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--text-faint);
 }
-.opts { display: flex; flex-direction: column; gap: 1px; }
-.opts a {
-  display: flex; justify-content: space-between; gap: .5rem; align-items: baseline;
-  padding: .3rem .6rem; border-radius: 7px; text-decoration: none; font-size: .87rem; color: var(--text-dim);
-}
-.opts a small { color: var(--text-faint); font-size: .75rem; font-variant-numeric: tabular-nums; }
-.opts a:hover { background: var(--surface-2); color: var(--text); }
-.opts a.on { background: rgba(255, 209, 102, .1); box-shadow: inset 0 0 0 1px rgba(255, 209, 102, .45); color: var(--accent); font-weight: 550; }
-.opts a.on small { color: var(--accent); opacity: .8; }
-.chips { display: flex; flex-wrap: wrap; gap: .3rem; }
+/* Every choice is the same chip: one height, one radius. */
+.chips { display: flex; flex-wrap: wrap; gap: .35rem; }
 .chips a {
-  padding: .2rem .6rem; border-radius: 999px; border: 1px solid var(--line-soft);
-  text-decoration: none; font-size: .8rem; color: var(--text-dim);
+  display: inline-flex; align-items: baseline; gap: .45rem;
+  padding: .3rem .7rem; border-radius: 8px; border: 1px solid var(--line-soft); background: var(--bg);
+  text-decoration: none; font-size: .82rem; line-height: 1.25; color: var(--text-dim); white-space: nowrap;
 }
+.chips a small { color: var(--text-faint); font-size: .72rem; font-variant-numeric: tabular-nums; }
 .chips a:hover { color: var(--text); border-color: var(--text-faint); }
-.chips a.on { background: rgba(255, 209, 102, .1); border-color: rgba(255, 209, 102, .45); color: var(--accent); }
+.chips a.on { background: rgba(255, 209, 102, .1); border-color: rgba(255, 209, 102, .45); color: var(--accent); font-weight: 550; }
+.chips a.on small { color: var(--accent); opacity: .75; }
 /* Reset: quiet, only there while a filter is on, in the Filters bar. */
 .reset { display: inline-flex; align-items: center; gap: .25rem; line-height: 1; font-size: .72rem; color: var(--text-faint); text-decoration: none; opacity: .75; flex: none; }
 .reset svg { width: .8rem; height: .8rem; }
@@ -1386,6 +1384,9 @@ a.media:hover { color: var(--accent); }
   .sub + .sub { display: none; }
   .swap { display: block; position: absolute; inset: -.4rem -.6rem; -webkit-tap-highlight-color: transparent; }
   .filters { margin-bottom: .75rem; }
+  .fgrid { grid-template-columns: minmax(0, 1fr); gap: .35rem; }
+  .fgrid h3 { padding-top: .5rem; }
+  .fgrid .sep { margin: .5rem 0 .2rem; }
   .row { grid-template-columns: 2.6rem minmax(0, 1fr); gap: 0 .8rem; align-items: start; padding: .7rem .8rem; }
   .poster { width: 2.6rem; height: 3.9rem; grid-row: span 2; }
   .when { display: none; }
@@ -1442,18 +1443,19 @@ a.media:hover { color: var(--accent); }
 <input type="search" name="q" value="{{.Query}}"{{if .Query}} class="on"{{end}} placeholder="Search title, library, IP…" autocomplete="off">
 </form>
 <div class="fgrid">
-<div class="fg"><h3>Users</h3>
-<nav class="opts">{{range .Users}}<a{{if .On}} class="on"{{end}} href="{{.URL}}"><span>{{.Label}}</span><small>{{.Note}}</small></a>{{end}}</nav></div>
-<div class="fg"><h3>Media</h3>
+<h3>Users</h3>
+<nav class="chips">{{range .Users}}<a{{if .On}} class="on"{{end}} href="{{.URL}}">{{.Label}}{{if .Note}}<small>{{.Note}}</small>{{end}}</a>{{end}}</nav>
+<h3>Media</h3>
 <nav class="chips">{{range .Types}}<a{{if .On}} class="on"{{end}} href="{{.URL}}">{{.Label}}</a>{{end}}</nav>
 <h3>Progress</h3>
-<nav class="chips">{{range .Progress}}<a{{if .On}} class="on"{{end}} href="{{.URL}}">{{.Label}}</a>{{end}}</nav></div>
-<div class="fg"><h3>Period</h3>
+<nav class="chips">{{range .Progress}}<a{{if .On}} class="on"{{end}} href="{{.URL}}">{{.Label}}</a>{{end}}</nav>
+<h3>Period</h3>
 <nav class="chips">{{range .Periods}}<a{{if .On}} class="on"{{end}} href="{{.URL}}">{{.Label}}</a>{{end}}</nav>
+<h3>Stream</h3>
+<nav class="chips">{{range .Streams}}<a{{if .On}} class="on"{{end}} href="{{.URL}}"{{if .Tip}} title="{{.Tip}}"{{end}}>{{.Label}}</a>{{end}}</nav>
+<div class="sep"></div>
 <h3>Rows per page</h3>
-<nav class="chips">{{range .Rows}}<a{{if .On}} class="on"{{end}} href="{{.URL}}">{{.Label}}</a>{{end}}</nav></div>
-<div class="fg"><h3>Stream</h3>
-<nav class="opts">{{range .Streams}}<a{{if .On}} class="on"{{end}} href="{{.URL}}"{{if .Tip}} title="{{.Tip}}"{{end}}><span>{{.Label}}</span></a>{{end}}</nav></div>
+<nav class="chips">{{range .Rows}}<a{{if .On}} class="on"{{end}} href="{{.URL}}">{{.Label}}</a>{{end}}</nav>
 </div>
 </details>
 <main id="content">
