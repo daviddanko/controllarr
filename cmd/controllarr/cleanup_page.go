@@ -34,7 +34,7 @@ type cuRow struct {
 	Reason             string
 	Match              bool
 	Checks             []cuCheck
-	Facts              []string
+	Facts              []cuFact
 	Note               string
 	Episodes           int
 }
@@ -71,7 +71,7 @@ type cuTestItem struct {
 	Key, Title, Sub, Status string
 	Hit                     bool // in a collection, or joins one on the next run
 	Checks                  []cuCheck
-	Facts                   []string
+	Facts                   []cuFact
 }
 
 type cuTest struct {
@@ -148,46 +148,46 @@ func cuClock(t time.Time) string {
 	return t.Format("2 Jan 15:04")
 }
 
+// cuFact is one line of what the rules saw: a short label and its value.
+type cuFact struct{ K, V string }
+
 // factLines says in words what the rules saw.
-func (it *cleanupItem) factLines() []string {
+func (it *cleanupItem) factLines() []cuFact {
 	f := &it.Facts
-	var out []string
+	var out []cuFact
 	switch {
 	case f.SeerrUnknown:
-		out = append(out, "Couldn't look it up in Seerr")
+		out = append(out, cuFact{"Requested", "couldn't look it up in Seerr"})
 	case len(f.Requesters) > 0:
-		out = append(out, "Requested by "+strings.Join(f.Requesters, ", ")+" on "+cuDay(f.RequestDate))
+		out = append(out, cuFact{"Requested", strings.Join(f.Requesters, ", ") + " · " + cuDay(f.RequestDate)})
 	default:
-		out = append(out, "Not requested through Seerr")
+		out = append(out, cuFact{"Requested", "not through Seerr"})
 	}
 	last := ""
 	if !f.LastViewedAt.IsZero() {
-		last = " · last " + cuDay(f.LastViewedAt)
+		last = " · " + cuDay(f.LastViewedAt)
 	}
 	if it.Kind == "season" {
-		out = append(out, fmt.Sprintf("%d of %d episodes watched%s", f.ViewedEpisodes, f.Episodes, last))
+		out = append(out, cuFact{"Watched", fmt.Sprintf("%d of %d episodes%s", f.ViewedEpisodes, f.Episodes, last)})
 		if len(f.AllEpisodesSeenBy) > 0 {
-			out = append(out, "Every episode seen by "+strings.Join(f.AllEpisodesSeenBy, ", "))
+			out = append(out, cuFact{"Seen all", strings.Join(f.AllEpisodesSeenBy, ", ")})
 		}
 		switch {
 		case !f.SonarrSeries:
-			out = append(out, "Not in Sonarr")
+			out = append(out, cuFact{"Show", "not in Sonarr"})
 		case !f.SonarrSeasonListed:
-			out = append(out, "Sonarr doesn't list this season")
+			out = append(out, cuFact{"Show", "Sonarr doesn't list this season"})
 		case f.Unaired:
-			out = append(out, "Show "+f.SonarrStatus+" · season still airing")
+			out = append(out, cuFact{"Show", f.SonarrStatus + " · season still airing"})
 		default:
-			out = append(out, "Show "+f.SonarrStatus+" · season finished airing")
+			out = append(out, cuFact{"Show", f.SonarrStatus + " · season finished airing"})
 		}
+	} else if len(f.SeenBy) > 0 {
+		out = append(out, cuFact{"Watched", strings.Join(f.SeenBy, ", ") + last})
 	} else {
-		if len(f.SeenBy) > 0 {
-			out = append(out, "Watched by "+strings.Join(f.SeenBy, ", ")+last)
-		} else {
-			out = append(out, "Never watched")
-		}
+		out = append(out, cuFact{"Watched", "never"})
 	}
-	out = append(out, "On Plex since "+cuDay(f.AddDate))
-	return out
+	return append(out, cuFact{"On Plex", cuDay(f.AddDate)})
 }
 
 func cuChecks(ev evalResult) []cuCheck {
@@ -876,14 +876,23 @@ h2.due { color: var(--accent); }
 .reason.no::before { content: "?"; color: var(--accent); }
 .why:hover .reason, .why:focus .reason { color: var(--text); }
 .pop {
-  display: none; position: absolute; right: -.4rem; top: calc(100% + .5rem); z-index: 10; width: 22rem;
+  display: none; position: absolute; right: -.4rem; top: calc(100% + .5rem); z-index: 10;
   background: #1d2129; border: 1px solid #2c313c; border-radius: 12px;
   padding: .75rem .9rem; box-shadow: 0 16px 40px rgba(0, 0, 0, .5); font-size: .78rem; line-height: 1.45;
 }
 .why:hover .pop, .why:focus .pop, .why:focus-within .pop { display: block; }
 .row:has(.why:hover), .row:has(.why:focus) { position: relative; z-index: 5; }
-.facts { list-style: none; margin: 0 0 .6rem; padding: 0 0 .6rem; border-bottom: 1px solid #2c313c; color: var(--text); }
-.facts li { padding: .05rem 0; }
+/* what the rules saw: small labels on the left, values beside them */
+.facts {
+  display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .2rem .8rem; align-items: baseline;
+  margin: 0 0 .6rem; padding: 0 0 .65rem; border-bottom: 1px solid #2c313c; color: var(--text);
+}
+.facts dt { font-size: .64rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--text-faint); }
+.facts dd { margin: 0; min-width: 0; }
+/* popovers: one line per fact and per rule, the box as wide as the longest */
+.pop { width: max-content; max-width: min(30rem, calc(100vw - 1rem)); }
+.pop .facts dd, .pop .checks li span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pop .checks li span { min-width: 0; }
 .checks { list-style: none; margin: 0; padding: 0; color: var(--text-faint); }
 .checks li { display: flex; gap: .45rem; padding: .12rem 0; }
 .checks li::before { content: "✗"; color: var(--text-faint); width: .7rem; flex: none; font-weight: 700; }
@@ -955,7 +964,7 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 .art:focus-visible { border-color: var(--tint-line); }
 .art .badge, .art .shade { z-index: 2; }
 .tpop {
-  display: block; position: fixed; left: 0; top: 0; right: auto; width: 19rem; max-width: calc(100vw - 1rem);
+  display: block; position: fixed; left: 0; top: 0; right: auto;
   opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(4px);
   transition: opacity .14s, visibility .14s, transform .14s;
 }
@@ -1087,7 +1096,7 @@ a.btn { text-decoration: none; display: inline-block; }
   .stat div.wide { display: none; }
   .l2 .tm.due { color: var(--accent); }
   .why { grid-column: 2 / -1; grid-row: 2; }
-  .pop { left: -3.4rem; right: auto; width: min(22rem, calc(100vw - 2.5rem)); }
+  .pop { left: -3.4rem; right: auto; max-width: calc(100vw - 2.5rem); }
   form.i { grid-column: 3; grid-row: 1; }
 }
 @media (min-width: 901px) {
@@ -1132,7 +1141,7 @@ a.btn { text-decoration: none; display: inline-block; }
     <div class="tt">{{.Title}}</div>
     <div class="ts">{{.Sub}}</div>
     <div class="tstat">{{.Status}}</div>
-    {{if .Facts}}<ul class="facts">{{range .Facts}}<li>{{.}}</li>{{end}}</ul>{{end}}
+    {{if .Facts}}<dl class="facts">{{range .Facts}}<dt>{{.K}}</dt><dd>{{.V}}</dd>{{end}}</dl>{{end}}
     <ul class="checks">{{range .Checks}}<li class="{{if .OK}}y{{else if .Unknown}}u{{end}}"><span>{{if .Op}}<em class="{{.Op}}">{{.Op}}</em>{{end}}{{.Label}}</span></li>{{end}}</ul>
   </div>
 </div>{{end}}
@@ -1215,7 +1224,7 @@ a.btn { text-decoration: none; display: inline-block; }
     </div>
   </div>
   {{if .Checks}}<div class="pop tpop" role="tooltip">
-    {{if .Facts}}<ul class="facts">{{range .Facts}}<li>{{.}}</li>{{end}}</ul>{{end}}
+    {{if .Facts}}<dl class="facts">{{range .Facts}}<dt>{{.K}}</dt><dd>{{.V}}</dd>{{end}}</dl>{{end}}
     <ul class="checks">{{range .Checks}}<li class="{{if .OK}}y{{else if .Unknown}}u{{end}}"><span>{{if .Op}}<em class="{{.Op}}">{{.Op}}</em>{{end}}{{.Label}}</span></li>{{end}}
     {{if not .Match}}<li class="verdict">Doesn't qualify right now</li>{{end}}</ul>
   </div>{{end}}
@@ -1242,7 +1251,7 @@ a.btn { text-decoration: none; display: inline-block; }
   {{if .Checks}}<div class="why" tabindex="0">
     <span class="reason {{if not .Match}}no{{end}}">{{.Reason}}</span>
     <div class="pop">
-      {{if .Facts}}<ul class="facts">{{range .Facts}}<li>{{.}}</li>{{end}}</ul>{{end}}
+      {{if .Facts}}<dl class="facts">{{range .Facts}}<dt>{{.K}}</dt><dd>{{.V}}</dd>{{end}}</dl>{{end}}
       <ul class="checks">{{range .Checks}}<li class="{{if .OK}}y{{else if .Unknown}}u{{end}}"><span>{{if .Op}}<em class="{{.Op}}">{{.Op}}</em>{{end}}{{.Label}}</span></li>{{end}}
       <li class="verdict">{{if .Match}}Qualifies for {{.ColName}}{{else}}Doesn't qualify for {{.ColName}} right now{{end}}</li></ul>
     </div>

@@ -175,14 +175,18 @@ main { max-width: 820px; margin: 0 auto; }
 .field label { font-size: .9rem; font-weight: 600; color: var(--text); }
 .field .help { display: block; font-size: .78rem; color: var(--text-faint); font-weight: 400; margin-top: .05rem; }
 .box { display: flex; align-items: center; gap: .55rem; }
-.box input[type=text] {
-  flex: 1; min-width: 0; background: var(--bg); border: 1px solid var(--surface-2); border-radius: 9px;
-  color: var(--text); padding: .45rem .65rem; font-size: .9rem; font-variant-numeric: tabular-nums;
+/* every field is one box the full width of the column; a unit sits inside it on the right */
+.fx {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: .5rem; background: var(--bg); border: 1px solid var(--surface-2); border-radius: 9px;
+  padding: 0 .65rem; transition: border-color .12s, box-shadow .12s;
 }
-.box input[type=text]:focus { outline: none; border-color: var(--c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 18%, transparent); }
-.box input.num { flex: 0 0 6rem; text-align: right; }
-.box .unit { font-size: .82rem; color: var(--text-faint); }
-.field.bad input[type=text] { border-color: var(--err); }
+.fx:focus-within { border-color: var(--c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 18%, transparent); }
+.fx input[type=text] {
+  flex: 1; min-width: 0; background: none; border: 0; outline: none; padding: .45rem 0;
+  color: var(--text); font-size: .9rem; font-variant-numeric: tabular-nums;
+}
+.fx .unit { flex: none; font-size: .82rem; font-weight: 400; color: var(--text-faint); cursor: text; }
+.field.bad .fx { border-color: var(--err); }
 .msg { grid-column: 1 / -1; font-size: .76rem; display: flex; gap: .5rem; align-items: center; justify-content: flex-end; }
 .msg.err { color: var(--err); }
 .msg.def { color: var(--text-faint); }
@@ -243,7 +247,7 @@ code { font-size: .74rem; color: var(--text-dim); }
   <label for="{{.Key}}">{{.Label}}{{if .Help}}<span class="help">{{.Help}}</span>{{end}}</label>
   <div class="box">
   {{if eq .Kind "bool"}}<input type="hidden" name="{{.Key}}" value="false"><span class="sw"><input type="checkbox" id="{{.Key}}" name="{{.Key}}" value="true" {{if .On}}checked{{end}} data-default="{{.Default}}"><span></span></span>
-  {{else}}<input type="text" id="{{.Key}}" name="{{.Key}}" value="{{.Value}}" data-default="{{.Default}}" class="{{if eq .Kind "number"}}num{{end}}" {{if eq .Kind "number"}}inputmode="decimal"{{end}} autocomplete="off" spellcheck="false">{{if .Unit}}<span class="unit">{{.Unit}}</span>{{end}}{{end}}
+  {{else}}<span class="fx"><input type="text" id="{{.Key}}" name="{{.Key}}" value="{{.Value}}" data-default="{{.Default}}" {{if eq .Kind "number"}}inputmode="decimal"{{end}} autocomplete="off" spellcheck="false">{{if .Unit}}<label class="unit" for="{{.Key}}">{{.Unit}}</label>{{end}}</span>{{end}}
   </div>
   {{if .Err}}<div class="msg err">{{.Err}}</div>{{end}}
   <div class="msg def" {{if not .Changed}}hidden{{end}}>Env default: {{if eq .Kind "bool"}}{{if eq .Default "true"}}on{{else}}off{{end}}{{else if .Default}}{{.Default}}{{else}}empty{{end}} <button type="button" data-reset="{{.Key}}">Use it</button></div>
