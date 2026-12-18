@@ -1109,10 +1109,9 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 .cbody { position: relative; padding: .2rem 1.3rem 1.2rem; flex: 1; display: flex; flex-direction: column; }
 .cbody .cfoot { margin-top: auto; }
 .ck { font-size: .66rem; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--text-faint); }
-.ccard h3 { display: flex; align-items: center; justify-content: space-between; gap: .8rem; margin: .1rem 0 .3rem; font-size: 1.3rem; font-weight: 700; letter-spacing: -.01em; }
+.ccard h3 { display: flex; align-items: center; justify-content: space-between; gap: .8rem; margin: .1rem 0 .3rem; font-size: 1.3rem; font-weight: 700; letter-spacing: -.01em; color: var(--accent); }
 /* how many: a pill at the right end of the name */
 .ccard h3 .n { flex: none; font-size: .78rem; font-weight: 650; color: var(--accent); background: var(--tint); border-radius: 99px; padding: .1rem .6rem; font-variant-numeric: tabular-nums; letter-spacing: 0; }
-.ccard:hover h3 { color: var(--accent); }
 .ccard p { margin: 0 0 1rem; color: var(--text-dim); font-size: .85rem; line-height: 1.45; }
 /* next out on the left, the size on the right, under a line */
 .cfoot { display: flex; justify-content: space-between; gap: 1rem; padding-top: .75rem; border-top: 1px solid var(--line-soft);
@@ -1243,7 +1242,7 @@ a.btn { text-decoration: none; display: inline-block; }
 {{if .Items}}{{if .Head}}<h2>{{.Head}}<span>{{len .Items}} {{if eq (len .Items) 1}}season{{else}}seasons{{end}}</span></h2>{{end}}
 <div class="tcards">
 {{range .Items}}<div class="tcard {{if .Hit}}hit{{end}}">
-  <img src="/cleanup/poster?key={{.Key}}" alt="" loading="lazy">
+  <img src="/cleanup/poster?key={{.Key}}&amp;v=` + posterVersion + `" alt="" loading="lazy">
   <div class="tb">
     <div class="thd"><span class="tt">{{.Title}}</span><span class="ts">{{.Sub}}</span></div>
     <div class="tstat">{{.Status}}</div>
@@ -1304,7 +1303,7 @@ a.btn { text-decoration: none; display: inline-block; }
 <div class="grid">
 {{range .Rows}}<div class="tile">
   <div class="art" tabindex="0">
-    <img src="/cleanup/poster?key={{.Key}}" alt="" loading="lazy">
+    <img src="/cleanup/poster?key={{.Key}}&amp;v=` + posterVersion + `" alt="" loading="lazy">
     <span class="badge left {{if .Due}}due{{end}}">{{if .Due}}Due{{else if eq .DaysLeft 0}}Today{{else}}{{.DaysLeft}}d{{end}}</span>
     <div class="shade">
       {{if .Episodes}}<span class="eps">{{.Episodes}} {{if eq .Episodes 1}}episode{{else}}episodes{{end}}</span>{{else}}<span></span>{{end}}
