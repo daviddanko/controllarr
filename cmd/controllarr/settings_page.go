@@ -14,14 +14,29 @@ import (
 // button that puts the env value back in the box.
 
 type stField struct {
-	Key, Label, Help, Kind, Unit string
-	Value, Default, Err          string
-	Changed, On                  bool
+	Key, Label, Help, Kind, Unit, Lead string
+	Value, Default, Err                string
+	Changed, On                        bool
+}
+
+// stRow is one line of a card: a single setting, or several that belong
+// together (qBittorrent's tag, seed time and ratio).
+type stRow struct {
+	Label, Help string
+	Multi       bool
+	Fields      []stField
 }
 
 type stPart struct {
 	ID, Name, Blurb string
-	Fields          []stField
+	Rows            []stRow
+}
+
+// What a row of several settings is called on the page.
+var settingsRows = map[string]struct{ Label, Help string }{
+	"Untagged": {"Untagged torrents", "Removed after this long or at this ratio, whichever comes first."},
+	"Long":     {"Long seeding", "Torrents with this tag. -1 means no limit."},
+	"Short":    {"Short seeding", "Torrents with this tag. -1 means no limit."},
 }
 
 type stPage struct {
@@ -34,7 +49,7 @@ type stPage struct {
 var settingsParts = []struct{ ID, Name, Blurb string }{
 	{"cleanup", "Cleanup", "The rules that fill the collections, and how often they run."},
 	{"plex", "Plex", "Bedtime stream stops and transcode alerts."},
-	{"qbit", "qBittorrent", "How long finished torrents seed before they're removed."},
+	{"qbit", "qBittorrent", "When finished torrents are removed. A tag gives a torrent other limits."},
 	{"prowlarr", "Prowlarr", "Which indexers stay on between searches."},
 	{"general", "General", ""},
 }
@@ -80,16 +95,22 @@ func handleSettings(w http.ResponseWriter, r *http.Request) {
 			if s.Part != p.ID || !settingShown(c, s.Part) {
 				continue
 			}
-			f := stField{Key: s.Key, Label: s.Label, Help: s.Help, Kind: s.Kind, Unit: s.Unit,
+			f := stField{Key: s.Key, Label: s.Label, Help: s.Help, Kind: s.Kind, Unit: s.Unit, Lead: s.Lead,
 				Value: s.get(c), Default: settingsDefaults[s.Key], Err: errs[s.Key]}
 			if v, ok := values[s.Key]; ok {
 				f.Value = v
 			}
 			f.Changed = f.Value != f.Default
 			f.On = f.Value == "true"
-			part.Fields = append(part.Fields, f)
+			if n := len(part.Rows); s.Row != "" && n > 0 && part.Rows[n-1].Multi && part.Rows[n-1].Label == settingsRows[s.Row].Label {
+				part.Rows[n-1].Fields = append(part.Rows[n-1].Fields, f)
+			} else if s.Row != "" {
+				part.Rows = append(part.Rows, stRow{Label: settingsRows[s.Row].Label, Help: settingsRows[s.Row].Help, Multi: true, Fields: []stField{f}})
+			} else {
+				part.Rows = append(part.Rows, stRow{Label: f.Label, Help: f.Help, Fields: []stField{f}})
+			}
 		}
-		if len(part.Fields) > 0 {
+		if len(part.Rows) > 0 {
 			pg.Parts = append(pg.Parts, part)
 		}
 	}
@@ -180,6 +201,11 @@ main { max-width: 820px; margin: 0 auto; }
 .field label { font-size: .9rem; font-weight: 600; color: var(--text); }
 .field .help { display: block; font-size: .78rem; color: var(--text-faint); font-weight: 400; margin-top: .05rem; }
 .box { display: flex; align-items: center; gap: .55rem; }
+/* several boxes on one line: tag · time · or · ratio */
+.field.multi { grid-template-columns: minmax(0, 1fr) auto; }
+.field.multi .fx { flex: none; width: 7.2rem; }
+.field.multi .fx.tag { width: 8rem; }
+.lead { font-size: .82rem; color: var(--text-faint); }
 /* every field is one box the full width of the column; a unit sits inside it on the right */
 .fx {
   flex: 1; min-width: 0; display: flex; align-items: center; gap: .5rem; background: var(--bg); border: 1px solid var(--surface-2); border-radius: 9px;
@@ -221,6 +247,7 @@ main { max-width: 820px; margin: 0 auto; }
 }
 .save button:disabled { background: var(--surface-2); color: var(--text-faint); cursor: default; }
 .note { font-size: .78rem; color: var(--text-faint); margin: 1rem .2rem 0; line-height: 1.5; }
+.note em { font-style: normal; color: var(--text-dim); }
 code { font-size: .74rem; color: var(--text-dim); }
 
 @media (max-width: 900px) {
@@ -229,7 +256,8 @@ code { font-size: .74rem; color: var(--text-dim); }
   .sub + .sub { display: none; }
 }
 @media (max-width: 640px) {
-  .field { grid-template-columns: minmax(0, 1fr); }
+  .field, .field.multi { grid-template-columns: minmax(0, 1fr); }
+  .field.multi .fx { flex: 1; width: auto; }
   .msg { justify-content: flex-start; }
   .save { bottom: calc(5rem + env(safe-area-inset-bottom)); }
 }
@@ -249,14 +277,14 @@ code { font-size: .74rem; color: var(--text-dim); }
 <form method="post" action="/settings" id="f">
 {{range .Parts}}<section class="part p-{{.ID}}" id="{{.ID}}">
 <header><h2><i></i>{{.Name}}</h2>{{if .Blurb}}<p>{{.Blurb}}</p>{{end}}</header>
-{{range .Fields}}<div class="field {{if .Err}}bad{{end}}">
-  <label for="{{.Key}}">{{.Label}}{{if .Help}}<span class="help">{{.Help}}</span>{{end}}</label>
+{{range .Rows}}{{$multi := .Multi}}<div class="field{{range .Fields}}{{if .Err}} bad{{end}}{{end}}{{if .Multi}} multi{{end}}">
+  <label{{if not .Multi}} for="{{(index .Fields 0).Key}}"{{end}}>{{.Label}}{{if .Help}}<span class="help">{{.Help}}</span>{{end}}</label>
   <div class="box">
-  {{if eq .Kind "bool"}}<input type="hidden" name="{{.Key}}" value="false"><span class="sw"><input type="checkbox" id="{{.Key}}" name="{{.Key}}" value="true" {{if .On}}checked{{end}} data-default="{{.Default}}"><span></span></span>
-  {{else}}<span class="fx"><input type="text" id="{{.Key}}" name="{{.Key}}" value="{{.Value}}" data-default="{{.Default}}" {{if eq .Kind "number"}}inputmode="decimal"{{end}} autocomplete="off" spellcheck="false">{{if .Unit}}<label class="unit" for="{{.Key}}">{{.Unit}}</label>{{end}}</span>{{end}}
+  {{range .Fields}}{{if .Lead}}<span class="lead">{{.Lead}}</span>{{end}}{{if eq .Kind "bool"}}<input type="hidden" name="{{.Key}}" value="false"><span class="sw"><input type="checkbox" id="{{.Key}}" name="{{.Key}}" value="true" {{if .On}}checked{{end}} data-default="{{.Default}}"><span></span></span>
+  {{else}}<span class="fx{{if eq .Kind "text"}} tag{{end}}"><input type="text" id="{{.Key}}" name="{{.Key}}" value="{{.Value}}" data-default="{{.Default}}" {{if eq .Kind "number"}}inputmode="decimal"{{end}} autocomplete="off" spellcheck="false"{{if $multi}} aria-label="{{.Label}}"{{end}}>{{if .Unit}}<label class="unit" for="{{.Key}}">{{.Unit}}</label>{{else if $multi}}<label class="unit" for="{{.Key}}">tag</label>{{end}}</span>{{end}}{{end}}
   </div>
-  {{if .Err}}<div class="msg err">{{.Err}}</div>{{end}}
-  <div class="msg def" {{if not .Changed}}hidden{{end}}>Env default: {{if eq .Kind "bool"}}{{if eq .Default "true"}}on{{else}}off{{end}}{{else if .Default}}{{.Default}}{{else}}empty{{end}} <button type="button" data-reset="{{.Key}}">Use it</button></div>
+  {{range .Fields}}{{if .Err}}<div class="msg err">{{if $multi}}{{.Label}}: {{end}}{{.Err}}</div>{{end}}{{end}}
+  {{range .Fields}}<div class="msg def" data-for="{{.Key}}" {{if not .Changed}}hidden{{end}}>Env default: {{if eq .Kind "bool"}}{{if eq .Default "true"}}on{{else}}off{{end}}{{else if .Default}}{{.Default}}{{if $multi}} {{if .Unit}}{{.Unit}}{{else}}tag{{end}}{{end}}{{else}}empty{{end}} <button type="button" data-reset="{{.Key}}">Use it</button></div>{{end}}
 </div>
 {{end}}</section>
 {{end}}
@@ -265,7 +293,7 @@ code { font-size: .74rem; color: var(--text-dim); }
   <button id="sv">Save</button>
 </div>
 </form>
-<p class="note">Values here win over the env vars and are kept in <code>settings.json</code> next to the log. Put a value back to its env default and the env var counts again. URLs, API keys and which parts are on stay in the env.</p>
+<p class="note">The env vars are the starting values. Change one here and the page's value is used from then on (it's kept in <code>settings.json</code> next to the log); <em>Use it</em> goes back to the env value. URLs, API keys and which parts are on are set only in the env.</p>
 </main>
 <script>
 (function () {
@@ -278,7 +306,7 @@ code { font-size: .74rem; color: var(--text-dim); }
     var dirty = 0;
     els.forEach(function (el) {
       if (val(el) !== start[el.name]) dirty++;
-      var d = el.closest(".field").querySelector(".msg.def");
+      var d = f.querySelector('.msg.def[data-for="' + el.name + '"]');
       if (d) d.hidden = val(el) === el.dataset.default;
     });
     sv.disabled = dirty === 0 && !f.querySelector(".field.bad");

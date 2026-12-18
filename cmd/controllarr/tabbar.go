@@ -43,16 +43,17 @@ html { background: #14161c; color-scheme: dark; }
     color: #e8eaef; text-decoration: none; font-size: 1.05rem; font-weight: 650; letter-spacing: -.01em;
   }
   .rail .brand img { width: 1.6rem; height: 1.6rem; border-radius: 7px; }
-  .rail .rnav { display: flex; flex-direction: column; gap: 2px; }
+  /* Like dankoot: big rows, the current page a solid button in its colour. */
+  .rail .rnav { display: flex; flex-direction: column; gap: .35rem; }
   .rail .rnav a {
-    display: flex; align-items: center; gap: .7rem; padding: .48rem .65rem; border-radius: 8px;
-    color: #9aa1af; text-decoration: none; font-size: .9rem; font-weight: 550; line-height: 1.2;
+    display: flex; align-items: center; gap: .8rem; padding: .68rem .8rem; border-radius: 10px;
+    color: #b4bac6; text-decoration: none; font-size: 1.02rem; font-weight: 600; line-height: 1.2;
+    transition: background .12s, color .12s;
   }
-  .rail .rnav a svg { width: 1.2rem; height: 1.2rem; flex: none; color: #6b7280; }
-  .rail .rnav a:hover { background: rgba(255, 255, 255, .04); color: #e8eaef; }
-  .rail .rnav a:hover svg { color: var(--c); }
-  .rail .rnav a.on { background: rgba(255, 255, 255, .065); color: #e8eaef; }
-  .rail .rnav a.on svg { color: var(--c); stroke-width: 2.2; }
+  .rail .rnav a svg { width: 1.4rem; height: 1.4rem; flex: none; color: var(--c); stroke-width: 1.9; }
+  .rail .rnav a:hover { background: color-mix(in srgb, var(--c) 12%, transparent); color: #e8eaef; }
+  .rail .rnav a.on { background: var(--c); color: #14161c; }
+  .rail .rnav a.on svg { color: #14161c; stroke-width: 2.2; }
   /* The page's own sections start under a line. */
   .rail .rhead:not(:last-child) { margin: 0 -1rem 1.1rem; padding: 0 1rem 1rem; border-bottom: 1px solid #262a35; }
 }

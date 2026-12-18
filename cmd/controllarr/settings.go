@@ -28,6 +28,7 @@ type setting struct {
 	Part             string                          // cleanup | plex | qbit | prowlarr | general
 	Kind             string                          // number | text | list | times | bool
 	Unit             string                          // shown after the box
+	Row, Lead        string                          // fields sharing a Row sit on one line; Lead goes before the box ("or")
 	get              func(c *Config) string          // the value as the page shows it
 	set              func(c *Config, v string) error // parses and sets; error = not saved
 }
@@ -138,6 +139,9 @@ func textSetting(part, key, label, help string, field func(c *Config) *string) s
 		set: func(c *Config, v string) error { *field(c) = strings.TrimSpace(v); return nil }}
 }
 
+// inRow puts s on one line with the other fields of that row.
+func inRow(s setting, row, lead string) setting { s.Row, s.Lead = row, lead; return s }
+
 func numSetting(part, key, label, help, unit string, unlimited bool, field func(c *Config) *float64) setting {
 	return setting{Key: key, Label: label, Help: help, Part: part, Kind: "number", Unit: unit,
 		get: func(c *Config) string { return fmtNum(*field(c)) },
@@ -220,22 +224,20 @@ var settingsList = []setting{
 			c.QbitInterval = time.Duration(f * float64(time.Hour))
 			return err
 		}},
-	numSetting("qbit", "QBIT_MAX_SEED_DAYS", "Seed for", "Then the torrent is removed.", "days", false,
-		func(c *Config) *float64 { return &c.QbitMaxSeedDays }),
-	numSetting("qbit", "QBIT_MAX_RATIO", "Or up to ratio", "", "", false,
-		func(c *Config) *float64 { return &c.QbitMaxRatio }),
-	textSetting("qbit", "QBIT_LONG_TAG", "Long tag", "Torrents with this tag use the long limits.",
-		func(c *Config) *string { return &c.QbitLongTag }),
-	numSetting("qbit", "QBIT_LONG_SEED_DAYS", "Long: seed for", "-1: no limit.", "days", true,
-		func(c *Config) *float64 { return &c.QbitLongDays }),
-	numSetting("qbit", "QBIT_LONG_RATIO", "Long: up to ratio", "-1: no limit.", "", true,
-		func(c *Config) *float64 { return &c.QbitLongRatio }),
-	textSetting("qbit", "QBIT_SHORT_TAG", "Short tag", "Torrents with this tag use the short limits.",
-		func(c *Config) *string { return &c.QbitShortTag }),
-	numSetting("qbit", "QBIT_SHORT_SEED_HOURS", "Short: seed for", "-1: no limit.", "hours", true,
-		func(c *Config) *float64 { return &c.QbitShortHours }),
-	numSetting("qbit", "QBIT_SHORT_RATIO", "Short: up to ratio", "-1: no limit.", "", true,
-		func(c *Config) *float64 { return &c.QbitShortRatio }),
+	inRow(numSetting("qbit", "QBIT_MAX_SEED_DAYS", "Untagged: seed days", "", "days", false,
+		func(c *Config) *float64 { return &c.QbitMaxSeedDays }), "Untagged", ""),
+	inRow(numSetting("qbit", "QBIT_MAX_RATIO", "Untagged: ratio", "", "ratio", false,
+		func(c *Config) *float64 { return &c.QbitMaxRatio }), "Untagged", "or"),
+	inRow(textSetting("qbit", "QBIT_LONG_TAG", "Long: tag", "", func(c *Config) *string { return &c.QbitLongTag }), "Long", ""),
+	inRow(numSetting("qbit", "QBIT_LONG_SEED_DAYS", "Long: seed days", "", "days", true,
+		func(c *Config) *float64 { return &c.QbitLongDays }), "Long", ""),
+	inRow(numSetting("qbit", "QBIT_LONG_RATIO", "Long: ratio", "", "ratio", true,
+		func(c *Config) *float64 { return &c.QbitLongRatio }), "Long", "or"),
+	inRow(textSetting("qbit", "QBIT_SHORT_TAG", "Short: tag", "", func(c *Config) *string { return &c.QbitShortTag }), "Short", ""),
+	inRow(numSetting("qbit", "QBIT_SHORT_SEED_HOURS", "Short: seed hours", "", "hours", true,
+		func(c *Config) *float64 { return &c.QbitShortHours }), "Short", ""),
+	inRow(numSetting("qbit", "QBIT_SHORT_RATIO", "Short: ratio", "", "ratio", true,
+		func(c *Config) *float64 { return &c.QbitShortRatio }), "Short", "or"),
 
 	// Prowlarr
 	{Key: "PROWLARR_DEFAULT_INDEXERS", Label: "Indexers always on", Help: "Comma-separated. The others are switched on only while a search runs.",
