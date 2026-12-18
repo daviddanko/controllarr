@@ -841,18 +841,16 @@ a.item { cursor: pointer; }
   transition: transform .15s ease;
 }
 .poster { display: block; width: 100%; height: 100%; object-fit: cover; }
-.check {
-  position: absolute; right: 4px; bottom: 4px;
-  width: 4px; height: 4px; border-radius: 50%;
-  background: var(--done); box-shadow: 0 0 0 1.5px rgba(0,0,0,.3);
-}
 .item.done .poster { opacity: .5; }
 .cell.today .item.done .poster { opacity: .82; }
 .cap { display: block; width: 110px; margin-top: .4rem; line-height: 1.25; }
 .cap-t {
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  display: flex; align-items: flex-end; gap: .3em;
   font-size: .72rem; font-weight: 600; color: var(--text);
 }
+/* the title gives way (two lines, then …); the downloaded tick after it never does */
+.cap-t .ctx { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-width: 0; }
+.tick { flex: none; width: 1em; height: 1em; margin-bottom: .12em; color: var(--done); }
 .cap-c {
   display: block; margin-top: .12rem;
   font-size: .66rem; font-weight: 700; color: var(--ep-mid);
@@ -954,9 +952,6 @@ a.item:hover .cap-t { color: #fff; }
   .pw {
     width: 78px; height: 117px; flex-shrink: 0; border-radius: 10px;
   }
-  .check { width: 18px; height: 18px; right: 5px; bottom: 5px; box-shadow: 0 0 0 2px rgba(0,0,0,.35); }
-  .check::after { content: "✓"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-    font-size: 11px; font-weight: 900; color: #06210f; line-height: 1; }
   a.item:hover .pw { transform: none; }
   .cap { width: auto; margin-top: 0; flex: 1; min-width: 0; }
   .cap-t { font-size: .92rem; }
@@ -1013,8 +1008,8 @@ a.item:hover .cap-t { color: #fff; }
 <span class="daynum"><span class="dnum"><span class="wd"><span class="ws">{{.Weekday}}</span><span class="wf">{{.WeekdayFull}}</span></span><span class="n">{{.DayNum}}</span></span><span class="mon{{if .MonStart}} at-start{{end}}{{if .MonthPill}} pill-g{{end}}{{if .ListPill}} pill-l{{end}}">{{.Month}}</span></span>
 {{if .Items}}<div class="items">
 {{range .Items}}<a class="item {{.Source}}{{if .HasFile}} done{{end}}" title="{{.Title}}{{if .Code}} {{.Code}}{{if .CodeLast}}–{{.CodeLast}}{{end}}{{end}}{{if .EpTitle}} · {{.EpTitle}}{{end}}{{if .Badge}} · {{.Badge}}{{end}}{{if .Badge2}} · {{.Badge2}}{{end}}"{{if .Link}} href="{{.Link}}" target="_blank" rel="noopener noreferrer"{{end}}>
-<span class="pw">{{if .PosterURL}}<img class="poster" src="{{.PosterURL}}" alt="{{.Title}}" loading="lazy">{{else}}<span class="poster"></span>{{end}}{{if .HasFile}}<span class="check"></span>{{end}}</span>
-<span class="cap"><span class="cap-t">{{.Title}}</span>{{if .Code}}<span class="cap-c"><span class="{{.CodeKind}}">{{.Code}}</span>{{if .CodeLast}}<span class="rdash">–</span><span class="{{.CodeLastKind}}">{{.CodeLast}}</span>{{end}}</span>{{end}}{{if .EpTitle}}<span class="cap-s">{{.EpTitle}}</span>{{end}}{{if .Badge}}<span class="cap-b {{.BadgeKind}}">{{.Badge}}</span>{{end}}{{if .Badge2}}<span class="cap-b {{.BadgeKind2}}">{{.Badge2}}</span>{{end}}</span>
+<span class="pw">{{if .PosterURL}}<img class="poster" src="{{.PosterURL}}" alt="{{.Title}}" loading="lazy">{{else}}<span class="poster"></span>{{end}}</span>
+<span class="cap"><span class="cap-t"><span class="ctx">{{.Title}}</span>{{if .HasFile}}<svg class="tick" viewBox="0 0 16 16" role="img" aria-label="Downloaded"><path d="M3.5 8.4l2.9 2.9 6.1-6.3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>{{end}}</span>{{if .Code}}<span class="cap-c"><span class="{{.CodeKind}}">{{.Code}}</span>{{if .CodeLast}}<span class="rdash">–</span><span class="{{.CodeLastKind}}">{{.CodeLast}}</span>{{end}}</span>{{end}}{{if .EpTitle}}<span class="cap-s">{{.EpTitle}}</span>{{end}}{{if .Badge}}<span class="cap-b {{.BadgeKind}}">{{.Badge}}</span>{{end}}{{if .Badge2}}<span class="cap-b {{.BadgeKind2}}">{{.Badge2}}</span>{{end}}</span>
 </a>{{end}}
 </div>{{end}}
 </div>{{end}}
