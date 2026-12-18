@@ -172,7 +172,7 @@ var settingsList = []setting{
 		func(c *Config) *int { return &c.CleanupRules.SeasonDelay }),
 	textSetting("cleanup", "CLEANUP_OWNER", "Owner", "The Plex account the shared user watches on.",
 		func(c *Config) *string { return &c.CleanupRules.Owner }),
-	textSetting("cleanup", "CLEANUP_SHARED_USER", "Shared user", "Asks in Seerr, watches on the owner's account. Empty: no such rule.",
+	textSetting("cleanup", "CLEANUP_SHARED_USER", "Shared user", "Requests in Seerr, watches on the owner's account. Empty: no such rule.",
 		func(c *Config) *string { return &c.CleanupRules.SharedUser }),
 	textSetting("cleanup", "CLEANUP_ALWAYS_USER", "Always cleaned up", "Their requests are cleaned up on schedule, watched or not. Empty: no such rule.",
 		func(c *Config) *string { return &c.CleanupRules.AlwaysUser }),

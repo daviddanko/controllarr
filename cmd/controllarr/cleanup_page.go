@@ -39,6 +39,38 @@ type cuRow struct {
 	Episodes           int
 }
 
+// cuRuleGroup is a run of rules joined the same way, read in order: "Any of"
+// the first ORs, "And all of" the ANDs after them, then "Or" any OR after that.
+type cuRuleGroup struct {
+	Head  string
+	Items []string
+}
+
+func cuRuleGroups(rules []cuCheck) []cuRuleGroup {
+	var out []cuRuleGroup
+	for i, r := range rules {
+		join := r.Op
+		if i == 0 {
+			join = "or"
+		}
+		if n := len(out); n == 0 || (join == "and") != (out[n-1].Head == "And all of") {
+			head := "Or"
+			switch {
+			case join == "and":
+				head = "And all of"
+			case n == 0:
+				head = "Any of"
+			}
+			out = append(out, cuRuleGroup{Head: head})
+		}
+		out[len(out)-1].Items = append(out[len(out)-1].Items, r.Label)
+	}
+	if len(out) > 0 && len(out[0].Items) == 1 {
+		out[0].Head = "" // a single first rule needs no "Any of"
+	}
+	return out
+}
+
 type cuGroup struct {
 	Head, Right string
 	Due         bool
@@ -56,6 +88,7 @@ type cuOpt struct {
 type cuSel struct {
 	ID, Name, Delay, Action string
 	Rules                   []cuCheck
+	RuleGroups              []cuRuleGroup
 }
 
 type cuCard struct {
@@ -417,6 +450,7 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 			}
 			sel.Rules = append(sel.Rules, cuCheck{Op: op, Label: s.Label})
 		}
+		sel.RuleGroups = cuRuleGroups(sel.Rules)
 		pg.Col = sel
 		if run != nil && run.Snap != nil {
 			for _, it := range run.Snap.items(col) {
@@ -816,7 +850,10 @@ h1 a:hover { color: var(--text-dim); }
 .opts a.warn small { color: var(--err); }
 .opts .gap { height: .5rem; }
 .rules { list-style: none; margin: 0; padding: 0 .1rem; font-size: .8rem; line-height: 1.4; color: var(--text-dim); }
-.rules li { padding: .18rem 0; }
+.rules li { position: relative; padding: .22rem 0 .22rem .85rem; }
+.rules li::before { content: ""; position: absolute; left: .1rem; top: .78em; width: .28rem; height: .28rem; border-radius: 50%; background: var(--text-faint); }
+.rgroup + .rgroup { margin-top: .7rem; }
+.rhd { font-size: .64rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--accent); margin-bottom: .1rem; padding: 0 .1rem; }
 .rules em, .checks em { font-style: normal; font-size: .64rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--accent); margin-right: .35rem; }
 .note { font-size: .76rem; color: var(--text-faint); line-height: 1.45; margin: .55rem .1rem 0; }
 .add { display: flex; flex-direction: column; gap: .4rem; }
@@ -1117,6 +1154,7 @@ a.btn { text-decoration: none; display: inline-block; }
 </div>{{end}}
 </div></div>
 
+{{if or .Off .Test .Overview}}<aside class="side rail navonly">` + railHead("/cleanup") + `</aside>{{end}}
 {{if .Off}}
 <main class="layout" style="display:block"><div class="empty">Cleanup is off. Set <code>SEERR_URL</code> and <code>SEERR_API_KEY</code> to turn it on (it also needs Plex and Sonarr).</div></main>
 {{else if .Test}}{{with .Test}}
@@ -1178,7 +1216,7 @@ a.btn { text-decoration: none; display: inline-block; }
 </main>
 {{else}}
 <div class="layout">
-<aside class="side">
+<aside class="side rail">` + railHead("/cleanup") + `
 <a class="back" href="/cleanup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>All collections</a>
 <h3>Collections</h3>
 <nav class="opts">
@@ -1188,7 +1226,7 @@ a.btn { text-decoration: none; display: inline-block; }
 <summary><span>{{if .Col}}Rules &amp; add by hand{{else}}Status{{end}}</span>{{if .Err}}<em class="bad">last run failed</em>{{else if and .HasMaint (not .MaintErr) .Ran}}{{if .Differences}}<em class="bad">{{.Differences}} not like Maintainerr</em>{{else}}<em class="ok">same as Maintainerr</em>{{end}}{{else}}<em>shadow mode</em>{{end}}</summary>
 {{with .Col}}
 <h3>Qualifies when</h3>
-<ol class="rules">{{range .Rules}}<li>{{if .Op}}<em class="{{.Op}}">{{.Op}}</em>{{end}}{{.Label}}</li>{{end}}</ol>
+{{range .RuleGroups}}<div class="rgroup">{{if .Head}}<div class="rhd">{{.Head}}</div>{{end}}<ul class="rules">{{range .Items}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
 <p class="note">Deleted {{.Delay}} after it qualifies.</p>
 {{end}}
 {{if .Candidates}}<h3>Add by hand</h3>

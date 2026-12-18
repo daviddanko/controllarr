@@ -987,6 +987,7 @@ a.item:hover .cap-t { color: #fff; }
 ` + tabbarCSS + `</style>
 </head>
 <body>
+<aside class="side rail navonly">` + railHead("/calendar") + `</aside>
 <div class="topbar"><div class="bar">
 <div class="titles">
 <h1><a href="/calendar">Calendar</a>{{if .MonthLabel}}<span class="mlabel">{{.MonthLabel}}</span>{{end}}</h1>

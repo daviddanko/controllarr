@@ -1439,7 +1439,7 @@ a.media:hover { color: var(--accent); }
 </div>
 </div>{{end}}
 <div class="layout">
-<aside class="side">
+<aside class="side rail">` + railHead("/history") + `
 <details class="filters" open>
 <summary><b>Filters</b>{{if .Active}}<em>{{join .Active " · "}}</em><a class="reset" href="/history" title="Reset filters"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8a4.8 4.8 0 1 0 1.4-3.4M3 2.6v2.6h2.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Reset</a>{{end}}</summary>
 {{if .Focus}}<div class="focus"><span>{{.Focus}}</span><a href="{{.FocusURL}}" title="Show everything">×</a></div>{{end}}

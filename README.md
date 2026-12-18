@@ -16,6 +16,8 @@
 
 ## What it does
 
+The web pages (`/calendar`, `/history`, `/cleanup`, `/logs`, `/settings`) share one sidebar on wider screens: the five pages with their icons, then that page's own filters or sections. Below 900px a bottom tab bar takes its place.
+
 ### Prowlarr — on-demand indexer enable
 Listens on port **5678**. A GET to `/enable-prowlarr` enables all Prowlarr indexers for a configurable window (default 5 min), then restores only the default indexers. Hitting the endpoint while the window is active resets the timer.
 
@@ -53,7 +55,7 @@ A lean replacement for [Maintainerr](https://github.com/Maintainerr/Maintainerr)
 
 Every `CLEANUP_INTERVAL_HOURS` (default 6, first run a minute after start) controllarr reads Plex (items and the whole watch history), Seerr (every request) and Sonarr (status and airing). Matching items enter their collection with that date; items that stop matching leave (unless added by hand, or a value couldn't be read this run). If any source fails, the run stops and nothing changes. State lives in `/logs/cleanup.json`.
 
-**`/cleanup`** opens on one card per collection (a fan of its posters, how many are queued, their size and the next leave date, plus the run status and the Maintainerr comparison). A card opens the collection: big posters (the season's own art for seasons, with season, days left and episode count on them), grouped by the day they leave, with days left and size. Each poster's reason opens what the rules saw (requests, who watched, Sonarr status) and every check, ✓ or ✗. **Test media** (`/cleanup?c=test`) lists every movie and show in two columns, filtered as you type; pick one to see, for the movie or each season, which checks hold and whether it is in a collection, joins one on the next run, or doesn't qualify. The sidebar picks a collection, shows its rules in plain words, and has **Add by hand**; the shield button **keeps** an item out of every collection for good (undo under *Kept*). With `MAINTAINERR_URL` set, each collection is compared with Maintainerr's and any difference is listed under *Not like Maintainerr*.
+**`/cleanup`** opens on one card per collection (a fan of its posters, how many are queued, their size and the next leave date, plus the run status and the Maintainerr comparison). A card opens the collection: big posters (the season's own art for seasons, with season, days left and episode count on them), in the order they leave (anything already due on top), each with its leave day, days left and size. Each poster's reason opens what the rules saw (requests, who watched, Sonarr status) and every check, ✓ or ✗. **Test media** (`/cleanup?c=test`) lists every movie and show in two columns, filtered as you type; pick one to see, for the movie or each season, which checks hold and whether it is in a collection, joins one on the next run, or doesn't qualify. The sidebar picks a collection, shows its rules in plain words (grouped as *Any of* / *And all of* / *Or*), and has **Add by hand**; **Keep** on a poster keeps an item out of every collection for good (undo under *Kept*). With `MAINTAINERR_URL` set, each collection is compared with Maintainerr's and any difference is listed under *Not like Maintainerr*.
 
 **Shadow mode:** nothing is deleted yet. Items that are due only say so, so it can run beside Maintainerr until both agree.
 

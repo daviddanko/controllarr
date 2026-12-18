@@ -250,6 +250,7 @@ button:hover { color: var(--arr); border-color: var(--arr); }
 ` + tabbarCSS + `</style>
 </head>
 <body>
+<aside class="side rail navonly">` + railHead("/logs") + `</aside>
 <div class="topbar"><div class="bar">
 <div class="titles">
 <h1><a href="/logs">Logs</a></h1>

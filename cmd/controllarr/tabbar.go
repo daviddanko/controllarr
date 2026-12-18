@@ -2,11 +2,15 @@ package main
 
 import "strings"
 
-// ── Phone tab bar (and the header height all pages share) ─────────────────────
+// ── Sidebar, phone tab bar, and the header height all pages share ─────────────
 //
-// Calendar, History, Cleanup, Logs and Settings share one bottom bar on phones (≤760px); on wider
-// screens each page header links to the other two instead. tabbarCSS goes at
-// the end of each page's <style> (so it wins), tabbarHTML(page) before </body>.
+// Wider than 900px every page has the same sidebar on the left: the name, the
+// five pages with their icons, then that page's own sections (History's
+// filters, Cleanup's collections, Settings' parts). It is the page's
+// <aside class="side rail">, opened with railHead(page). Narrower screens (≤900px) get
+// one bottom tab bar instead.
+// tabbarCSS goes at the end of each page's <style> (so it wins),
+// tabbarHTML(page) before </body>.
 
 const tabbarCSS = `
 /* No white flash between pages: dark from the first paint, and a short
@@ -18,7 +22,44 @@ html { background: #14161c; color-scheme: dark; }
 /* Same header height on every page, whatever sits in it. */
 .topbar .bar { min-height: 2.85rem; }
 .tabbar { display: none; }
-@media (max-width: 760px) {
+
+/* Sidebar */
+.rail .rhead { display: none; }
+@media (min-width: 901px) {
+  :root { --rail: 15rem; }
+  body { padding-left: calc(var(--rail) + 1.25rem) !important; }
+  .subs, .swap { display: none !important; }
+  .layout { grid-template-columns: minmax(0, 1fr) !important; }
+  aside.rail {
+    position: fixed; top: 0; left: 0; bottom: 0; width: var(--rail); max-height: none; z-index: 60;
+    box-sizing: border-box; padding: 0 1rem 1.5rem; overflow-y: auto; scrollbar-width: none;
+    background: #111318; border-right: 1px solid #262a35;
+  }
+  aside.rail::-webkit-scrollbar { display: none; }
+  .rail .rhead { display: block; }
+  .rail .brand {
+    display: flex; align-items: center; gap: .6rem; box-sizing: border-box; height: calc(4.85rem + 1px);
+    margin: 0 -1rem .9rem; padding: 0 1.25rem; border-bottom: 1px solid #262a35;
+    color: #e8eaef; text-decoration: none; font-size: 1.05rem; font-weight: 650; letter-spacing: -.01em;
+  }
+  .rail .brand img { width: 1.6rem; height: 1.6rem; border-radius: 7px; }
+  .rail .rnav { display: flex; flex-direction: column; gap: 2px; }
+  .rail .rnav a {
+    display: flex; align-items: center; gap: .7rem; padding: .48rem .65rem; border-radius: 8px;
+    color: #9aa1af; text-decoration: none; font-size: .9rem; font-weight: 550; line-height: 1.2;
+  }
+  .rail .rnav a svg { width: 1.2rem; height: 1.2rem; flex: none; color: #6b7280; }
+  .rail .rnav a:hover { background: rgba(255, 255, 255, .04); color: #e8eaef; }
+  .rail .rnav a:hover svg { color: var(--c); }
+  .rail .rnav a.on { background: rgba(255, 255, 255, .065); color: #e8eaef; }
+  .rail .rnav a.on svg { color: var(--c); stroke-width: 2.2; }
+  /* The page's own sections start under a line. */
+  .rail .rhead:not(:last-child) { margin: 0 -1rem 1.1rem; padding: 0 1rem 1rem; border-bottom: 1px solid #262a35; }
+}
+@media (max-width: 900px) {
+  aside.rail.navonly { display: none; }
+}
+@media (max-width: 900px) {
   .topbar { padding-top: calc(.7rem + env(safe-area-inset-top)); padding-bottom: .7rem; }
   .topbar .bar { min-height: 2.6rem; flex-wrap: nowrap; }
   .topbar .bar form { flex: 1; min-width: 0; justify-content: flex-end; }
@@ -40,16 +81,16 @@ html { background: #14161c; color-scheme: dark; }
     -webkit-tap-highlight-color: transparent;
   }
   .tabbar a svg { width: 1.35rem; height: 1.35rem; }
-  .tabbar a.on { color: #1ea7e0; }
+  .tabbar a.on { color: var(--c); }
 }
 `
 
-var tabbarPages = []struct{ path, label, icon string }{
-	{"/calendar", "Calendar", `<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>`},
-	{"/history", "History", `<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>`},
-	{"/cleanup", "Cleanup", `<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10.5 11v5M13.5 11v5"/>`},
-	{"/logs", "Logs", `<path d="M5 6.5h14M5 12h14M5 17.5h9"/>`},
-	{"/settings", "Settings", `<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>`},
+var tabbarPages = []struct{ path, label, color, icon string }{
+	{"/calendar", "Calendar", "#1ea7e0", `<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>`},
+	{"/history", "History", "#ffd166", `<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>`},
+	{"/cleanup", "Cleanup", "#ff8a5b", `<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10.5 11v5M13.5 11v5"/>`},
+	{"/logs", "Logs", "#7dd3a8", `<path d="M5 6.5h14M5 12h14M5 17.5h9"/>`},
+	{"/settings", "Settings", "#a5b4fc", `<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>`},
 }
 
 func tabbarHTML(active string) string {
@@ -60,11 +101,27 @@ func tabbarHTML(active string) string {
 		if p.path == active {
 			cls = ` class="on" aria-current="page"`
 		}
-		b.WriteString(`<a href="` + p.path + `"` + cls + `><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">` + p.icon + `</svg>` + p.label + `</a>`)
+		b.WriteString(`<a href="` + p.path + `"` + cls + ` style="--c:` + p.color + `"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">` + p.icon + `</svg>` + p.label + `</a>`)
 	}
 	b.WriteString(`</nav>`)
 	// Fetch the other two pages in the background so a tap shows them at once
 	// (Chrome; other browsers ignore it).
 	b.WriteString(`<script type="speculationrules">{"prefetch":[{"source":"list","urls":["/calendar","/history","/cleanup","/logs","/settings"]}]}</script>`)
+	return b.String()
+}
+
+// railHead is the top of the sidebar: the name and the pages, the active one
+// lit in its own colour. Hidden on phones, where the tab bar does this.
+func railHead(active string) string {
+	var b strings.Builder
+	b.WriteString(`<div class="rhead"><a class="brand" href="/calendar"><img src="/favicon.png" alt="">Controllarr</a><nav class="rnav">`)
+	for _, p := range tabbarPages {
+		cls := ""
+		if p.path == active {
+			cls = ` class="on" aria-current="page"`
+		}
+		b.WriteString(`<a href="` + p.path + `"` + cls + ` style="--c:` + p.color + `"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">` + p.icon + `</svg>` + p.label + `</a>`)
+	}
+	b.WriteString(`</nav></div>`)
 	return b.String()
 }

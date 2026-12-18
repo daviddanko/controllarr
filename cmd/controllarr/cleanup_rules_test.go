@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"testing"
 	"time"
 )
@@ -133,5 +134,16 @@ func TestCleanupWithoutNames(t *testing.T) {
 	f := itemFacts{AddDate: now.Add(-40 * 24 * time.Hour)}
 	if !evalCollection(cols[0], &f, now).Match {
 		t.Error("an old movie still qualifies without any names set")
+	}
+}
+
+func TestCuRuleGroups(t *testing.T) {
+	g := cuRuleGroups([]cuCheck{{Label: "a"}, {Op: "or", Label: "b"}, {Op: "and", Label: "c"}, {Op: "and", Label: "d"}, {Op: "or", Label: "e"}})
+	want := []cuRuleGroup{{"Any of", []string{"a", "b"}}, {"And all of", []string{"c", "d"}}, {"Or", []string{"e"}}}
+	if fmt.Sprint(g) != fmt.Sprint(want) {
+		t.Fatalf("got %v, want %v", g, want)
+	}
+	if g := cuRuleGroups([]cuCheck{{Label: "a"}, {Op: "and", Label: "b"}}); g[0].Head != "" || g[1].Head != "And all of" {
+		t.Fatalf("single first rule: %v", g)
 	}
 }
