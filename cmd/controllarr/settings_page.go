@@ -196,11 +196,11 @@ main { max-width: 820px; margin: 0 auto; }
 
 /* a part: its header on its own, like the sidebar's current page (a solid
    button in the part's colour), and under it, apart, a plain card of fields */
-.part { margin-bottom: 1.6rem; scroll-margin-top: 1rem; }
+.part { margin-bottom: 2.6rem; scroll-margin-top: 1rem; }
 .part > header {
   display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .15rem 1.2rem;
   padding: .68rem .9rem; border-radius: 10px; margin-bottom: .5rem;
-  background: var(--c); color: #14161c;
+  background: color-mix(in srgb, var(--c) 80%, #14161c); color: #14161c; /* the colour toned down a little */
 }
 .pbody { background: var(--surface); border-radius: 14px; overflow: hidden; }
 .part h2 { display: flex; align-items: center; gap: .55rem; margin: 0; font-size: 1.02rem; font-weight: 650; color: #14161c; }

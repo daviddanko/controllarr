@@ -928,6 +928,7 @@ h1 a:hover { color: var(--text-dim); }
 /* what can be done by hand sits under the fixed rules, behind a line */
 .manual { margin-top: 1.1rem; border-top: 1px solid var(--line-soft); }
 .manual h3 { margin-top: .9rem; }
+.after { margin: 0; padding: 0 .1rem; font-size: .8rem; color: var(--text-dim); }
 .add { display: flex; flex-direction: column; gap: .4rem; }
 .add select {
   width: 100%; background: var(--bg); border: 1px solid var(--line-soft); border-radius: 9px;
@@ -1169,10 +1170,11 @@ a.btn { text-decoration: none; display: inline-block; }
 .tstat { display: inline-block; margin: .45rem 0 .8rem; padding: .12rem .6rem; border-radius: 99px; font-size: .74rem; font-weight: 600;
   color: var(--text-dim); background: var(--surface-2); }
 .tcard.hit .tstat { color: var(--accent); background: var(--tint); }
-/* what the rules saw: small tiles, label over value, two a row */
-.tfacts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem 1rem; margin: 0 0 .85rem; padding-bottom: .85rem; border-bottom: 1px solid var(--line-soft); }
-.tfacts dt { font-size: .6rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--text-faint); }
-.tfacts dd { margin: .05rem 0 0; color: var(--text); }
+/* what the rules saw: one fact a line, the label on the left, the value beside it */
+.tfacts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .35rem 1rem; align-items: baseline; margin: 0 0 .85rem; padding-bottom: .85rem; border-bottom: 1px solid var(--line-soft); }
+.tfacts div { display: contents; }
+.tfacts dt { font-size: .62rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--text-faint); }
+.tfacts dd { margin: 0; min-width: 0; color: var(--text); }
 .tcard .checks li { padding: .08rem 0; }
 
 @media (max-width: 900px) {
@@ -1290,7 +1292,8 @@ a.btn { text-decoration: none; display: inline-block; }
 <summary><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M4.5 8h7M6.5 12h3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><b>{{.Col.Name}}</b>{{if .Err}}<em class="bad">last run failed</em>{{else if and .HasMaint (not .MaintErr) .Ran}}{{if .Differences}}<em class="bad">{{.Differences}} not like Maintainerr</em>{{else}}<em class="ok">same as Maintainerr</em>{{end}}{{else}}<em>shadow mode</em>{{end}}<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
 <div class="fgrid">{{with .Col}}
 <div class="fg qual"><h3>Qualifies when</h3>
-<div class="rgroups">{{range .RuleGroups}}<div class="rgroup">{{if .Head}}<div class="rhd">{{.Head}}</div>{{end}}<ul class="rules">{{range .Items}}<li>{{.}}</li>{{end}}</ul></div>{{end}}<div class="rgroup"><div class="rhd">Then</div><ul class="rules"><li>Deleted {{.Delay}} after it qualifies</li></ul></div></div>
+<div class="rgroups">{{range .RuleGroups}}<div class="rgroup">{{if .Head}}<div class="rhd">{{.Head}}</div>{{end}}<ul class="rules">{{range .Items}}<li>{{.}}</li>{{end}}</ul></div>{{end}}</div>
+<div class="manual"><h3>Then</h3><p class="after">Deleted {{.Delay}} after it qualifies.</p></div>
 {{if $.Candidates}}<div class="manual"><h3>Add by hand</h3>
 <form class="add" method="post" action="/cleanup/add"><input type="hidden" name="c" value="{{.ID}}"><input type="hidden" name="back" value="{{$.Back}}">
 <select name="key">{{range $.Candidates}}<option value="{{.ID}}">{{.Label}}</option>{{end}}</select>
