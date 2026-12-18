@@ -49,8 +49,10 @@ type stPage struct {
 }
 
 var settingsParts = []struct{ ID, Name, Blurb string }{
-	{"cleanup", "Cleanup", "The rules that fill the collections, and how often they run."},
+	// in the sidebar's order: Plex (History), Cleanup, then the parts without a
+	// page of their own, and General (Logs) last
 	{"plex", "Plex", "Bedtime stream stops and transcode alerts."},
+	{"cleanup", "Cleanup", "The rules that fill the collections, and how often they run."},
 	{"qbit", "qBittorrent", "When finished torrents are removed. A tag gives a torrent other limits."},
 	{"prowlarr", "Prowlarr", "Which indexers stay on between searches."},
 	{"general", "General", ""},
