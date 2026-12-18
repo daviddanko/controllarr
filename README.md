@@ -45,7 +45,7 @@ A lightweight replacement for Tautulli's history. The same 30s `/status/sessions
 
 **`/history`** shows it: *Now playing* on top (with a Stop button per stream), then plays grouped by day. Finished plays (90%+) get a ✓ and plays dropped without being resumed within two weeks are dimmed. Clicking a title lists every play of it (the whole show, for an episode). Rows have posters (the show's, for episodes) served by `/history/poster`: taken from Plex, or — for titles no longer in Plex — from Sonarr/Radarr's lookup search (TVDB/TMDB artwork), then shrunk and saved once to `/logs/posters` (~6 KB each) so it never has to be fetched again. Keys and tokens stay server-side. A user's consecutive sessions of the same item are joined into one play until it passes 90% (or two weeks go by), like Tautulli's grouping; the progress bar shows each session as its own coloured segment, and hovering (or tapping) it lists the sessions with their times and ranges. Video transcodes get a tag with red text, audio-only transcodes and plain container remuxes (“direct stream”) a grey one like the resolution; each explains itself on hover or tap. Filters live in a closed panel at the top of the page, one line of chips each: search (title, show, library, player, IP), user with watch time, media type, progress (unfinished / finished), period and stream (direct play / direct stream / video transcode / audio transcode) — all kept in the URL. *Rows per page* in that panel sets the default page length (50 / 100 / 250 / 500 / all; default 100, remembered in a cookie); `?n=` overrides it; `?format=json` returns the raw session records. Auto-refreshes every 60s. `PLEX_HISTORY=false` turns it off.
 
-### Cleanup — Maintainerr-style collections (shadow mode)
+### Cleanup — Maintainerr-style collections
 A lean replacement for [Maintainerr](https://github.com/Maintainerr/Maintainerr)'s collections, on when `SEERR_URL` is set. Three fixed collections, evaluated exactly the way Maintainerr evaluates the same rules:
 
 - **Movies** — everyone who requested it has watched it, or `CLEANUP_SHARED_USER` requested it and `CLEANUP_OWNER` watched it, or it has been on the server `CLEANUP_MOVIE_AGE_DAYS`; and it was watched after the request, never watched, or is that old; or `CLEANUP_ALWAYS_USER` requested it. Leaves after `CLEANUP_MOVIE_DELAY_DAYS`: deleted from Radarr.
@@ -56,7 +56,9 @@ Every `CLEANUP_INTERVAL_HOURS` (default 6, first run a minute after start) contr
 
 **`/cleanup`** opens on one card per collection, three a row: a fan of the posters leaving soonest (the next one in front), how many are queued, their size and the next leave date. A *Kept* card joins them once something is kept. The last run, the Maintainerr comparison, **Test media** and **Run now** sit on one quiet line at the bottom of the screen. A card opens the collection: big posters (the season's own art for seasons) in the order they leave, anything already due first under its own *Due* header. Each poster has its days left on it, and the title, season, leave day and size under it; pointing at it (or tapping it) shows the episode count, a **Keep** button, and what the rules saw (requests, who watched, Sonarr status) with every check, ✓ or ✗. **Test media** (`/cleanup?c=test`) lists every movie and show in two columns, filtered as you type; pick one to see, for the movie or each season, which checks hold and whether it is in a collection, joins one on the next run, or doesn't qualify. Inside a collection, the closed panel at the top shows its rules in plain words (grouped as *Any of* / *And all of* / *Or*), then how long after qualifying an item is deleted, and **Add by hand**; **Keep** on a poster keeps an item out of every collection for good (undo it on the *Kept* card's page). With `MAINTAINERR_URL` set, each collection is compared with Maintainerr's and any difference is listed under *Not like Maintainerr*.
 
-**Shadow mode:** nothing is deleted yet. Items that are due only say so, so it can run beside Maintainerr until both agree.
+**Deleting** is off until `CLEANUP_DELETE=true` (or *Delete when due* on `/settings`); until then it runs in shadow mode and items that are due only say so. When on, each run deletes what is due — at most 10, oldest first, the rest on the next run — the way Maintainerr handles the same collections: a movie is deleted from Radarr with its files; a season is unmonitored in Sonarr and its episode files deleted (in *Ended shows* the show goes too once nothing is left and Seerr has no other open request for it); then its requests are cleared in Seerr so it can be requested again, and Plex rescans the folder. An item the rules no longer back that run waits (one added by hand goes anyway). If Radarr/Sonarr refuses, nothing else happens and the item stays queued. One ntfy message lists what each run deleted. **Delete now** (the bin on a poster) deletes a queued item at once, after a confirm.
+
+**Moving over from Maintainerr:** with `MAINTAINERR_URL` set, every collection is compared with Maintainerr's, and an item both hold takes Maintainerr's date, so it leaves on the day Maintainerr said it would. Turn Maintainerr's own deleting and poster overlays off (Settings → Overlays → reset restores the original posters) before switching `CLEANUP_DELETE` on, then drop `MAINTAINERR_URL`.
 
 ### qBittorrent — periodic maintenance
 On a configurable interval, applies share limits and removes finished torrents that have exceeded a ratio or seed-time threshold (or whose tracker is unregistered). Torrents you tag `long` in qBittorrent seed for 90 days, and torrents you tag `short` for 60 hours, both with unlimited ratio (tags and limits configurable, `-1` meaning no limit).
@@ -64,7 +66,7 @@ On a configurable interval, applies share limits and removes finished torrents t
 `POST /qbit/tag` runs that maintenance right away: tags/limits, then removes torrents that hit their ratio/seed-time limit (or are unregistered).
 
 ### Settings
-**`/settings`** changes, while running and without a restart, the env vars that are safe to change live, in the sidebar's order: Plex stop times, users, stop message and transcode alerts; the cleanup interval, day counts and user names; the qBittorrent intervals, limits and tags; the Prowlarr default indexers and window; debug logging. Only parts that are set up are shown, each in its colour from `/logs`. The env vars stay the defaults: a value changed on the page is kept in `/logs/settings.json` and wins over its env var, also after a restart; set it back to the env value (the *Use it* link) and it drops out of the file. URLs, API keys and which parts are on stay env-only.
+**`/settings`** changes, while running and without a restart, the env vars that are safe to change live, in the sidebar's order: Plex stop times, users, stop message and transcode alerts (when ntfy is set); the cleanup interval, whether it deletes, day counts and user names; the qBittorrent intervals, limits and tags; the Prowlarr default indexers and window; debug logging. Only parts that are set up are shown, each in its colour from `/logs`. The env vars stay the defaults: a value changed on the page is kept in `/logs/settings.json` and wins over its env var, also after a restart; set it back to the env value (the *Use it* link) and it drops out of the file. URLs, API keys and which parts are on stay env-only.
 
 ### Pages
 `/calendar`, `/history`, `/cleanup`, `/logs` and `/settings` share one sidebar on wider screens; below 900px a bottom tab bar takes its place. Each page has its own colour (Calendar sky, History Plex yellow, Cleanup coral, Logs green, Settings red-coral). They are set in [Inter](https://rsms.me/inter/) (SIL OFL), bundled in the binary and served from `/fonts`, so no page loads anything from a font CDN. None of them has a login of its own: run Controllarr on your LAN, or behind the same reverse proxy / access control as your other arr services.
@@ -124,6 +126,7 @@ services:
       - CLEANUP_SHARED_USER=shared-seerr-username
       - CLEANUP_ALWAYS_USER=seerr-username
       - CLEANUP_INTERVAL_HOURS=6
+      - CLEANUP_DELETE=false
       - CLEANUP_MOVIE_AGE_DAYS=30
       - CLEANUP_MOVIE_DELAY_DAYS=30
       - CLEANUP_WATCHED_DAYS=15
@@ -231,9 +234,10 @@ Upgrades are filtered server-side — only `isUpgrade: true` events send an ntfy
 | `CLEANUP_UNWATCHED_DAYS` | `20` | An unwatched season qualifies this long after its last episode came |
 | `CLEANUP_SEASON_DELAY_DAYS` | `15` | Days a season stays queued before it is due |
 | `CLEANUP_INTERVAL_HOURS` | `6` | How often the rules run |
-| `MAINTAINERR_URL` | — | Optional, for moving over from Maintainerr: compare with its collections (no API key needed) |
+| `CLEANUP_DELETE` | `false` | `true` deletes what is due (needs `RADARR_URL` for movies); `false` is shadow mode |
+| `MAINTAINERR_URL` | — | Optional, for moving over from Maintainerr: compare with its collections and take its dates (no API key needed) |
 
-Uses `PLEX_URL`/`PLEX_TOKEN` (the server owner's token, so the watch history covers every user) and `SONARR_URL`/`SONARR_API_KEY`. The names are optional; without them those rules are simply left out.
+Uses `PLEX_URL`/`PLEX_TOKEN` (the server owner's token, so the watch history covers every user), `SONARR_URL`/`SONARR_API_KEY`, and for deleting movies `RADARR_URL`/`RADARR_API_KEY`. The names are optional; without them those rules are simply left out.
 
 ### Other
 | Variable | Description |

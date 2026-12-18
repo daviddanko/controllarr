@@ -2,7 +2,9 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -37,6 +39,7 @@ type cleanupExclusion struct {
 type cleanupStateFile struct {
 	Collections map[string]map[string]*cleanupEntry `json:"collections"` // collection ID → Plex key
 	Excluded    map[string]*cleanupExclusion        `json:"excluded"`
+	Handled     map[string]*cleanupHandled          `json:"handled,omitempty"` // deleted; kept out while Plex still lists it
 }
 
 type cleanupRun struct {
@@ -132,8 +135,12 @@ func setupCleanup() {
 	cleanupLoadLast()
 	cleanupOn = true
 	s := conf().CleanupRules
-	logCleanup("Cleanup: shadow mode, nothing is deleted | movies %dd + %dd, seasons %dd/%dd + %dd | every %s",
-		s.MovieAgeDays, s.MovieDelay, s.WatchedDays, s.UnwatchedDays, s.SeasonDelay, formatDuration(conf().CleanupInterval))
+	mode := "shadow mode, nothing is deleted"
+	if conf().CleanupDelete {
+		mode = "deletes what's due"
+	}
+	logCleanup("Cleanup: %s | movies %dd + %dd, seasons %dd/%dd + %dd | every %s",
+		mode, s.MovieAgeDays, s.MovieDelay, s.WatchedDays, s.UnwatchedDays, s.SeasonDelay, formatDuration(conf().CleanupInterval))
 	go cleanupLoop()
 }
 
@@ -151,6 +158,9 @@ func cleanupLoadState() {
 	}
 	if cleanupState.Excluded == nil {
 		cleanupState.Excluded = map[string]*cleanupExclusion{}
+	}
+	if cleanupState.Handled == nil {
+		cleanupState.Handled = map[string]*cleanupHandled{}
 	}
 	for _, c := range cleanupCols {
 		if cleanupState.Collections[c.ID] == nil {
@@ -271,8 +281,23 @@ func runCleanup() {
 		}
 	}
 
+	if due := cleanupApply(run, start); conf().CleanupDelete && len(due) > 0 {
+		cleanupDeleteDue(due)
+	}
+}
+
+// cleanupApply files this run's matches into the collections and returns
+// what is due. Takes cleanupMu.
+func cleanupApply(run *cleanupRun, start time.Time) []cleanupDue {
+	snap := run.Snap
 	cleanupMu.Lock()
 	defer cleanupMu.Unlock()
+	// a deleted item is forgotten once Plex drops it, or after a while
+	for k, h := range cleanupState.Handled {
+		if snap.find(k) == nil || start.Sub(h.At) > cleanupHandledKeep {
+			delete(cleanupState.Handled, k)
+		}
+	}
 	added, removed := 0, 0
 	for _, col := range cleanupCols {
 		items := snap.items(col)
@@ -285,7 +310,7 @@ func runCleanup() {
 			ev := evalCollection(col, &it.Facts, start)
 			evals[it.Key] = ev
 			e := entries[it.Key]
-			if cleanupState.Excluded[it.Key] != nil {
+			if cleanupState.Excluded[it.Key] != nil || cleanupState.Handled[it.Key] != nil {
 				if e != nil {
 					delete(entries, it.Key)
 				}
@@ -303,10 +328,6 @@ func runCleanup() {
 			}
 			if e := entries[it.Key]; e != nil {
 				e.Title = it.Label()
-				if !e.Due && !start.Before(dueAt(e, col)) {
-					e.Due = true
-					logCleanup("Cleanup: %s in %s is due — shadow mode, not deleted", it.Label(), col.Name)
-				}
 			}
 		}
 		for k, e := range entries {
@@ -316,9 +337,32 @@ func runCleanup() {
 				logCleanup("Cleanup: − %s left %s (gone from Plex)", e.Title, col.Name)
 			}
 		}
+		// Moving over from Maintainerr: an item both hold keeps Maintainerr's
+		// date, so it leaves on the day Maintainerr said it would.
+		if mc := run.Maint[col.ID]; mc != nil {
+			for k, e := range entries {
+				if t, ok := mc.Keys[k]; ok && !t.IsZero() && (t.Sub(e.Added) > time.Minute || e.Added.Sub(t) > time.Minute) {
+					logCleanup("Cleanup: %s in %s — date taken from Maintainerr, %s (was %s)", e.Title, col.Name,
+						t.Local().Format("2 Jan"), e.Added.Local().Format("2 Jan"))
+					e.Added = t
+					e.Due = false
+				}
+			}
+		}
+		for _, e := range entries {
+			if !e.Due && !start.Before(dueAt(e, col)) {
+				e.Due = true
+				if conf().CleanupDelete {
+					logCleanup("Cleanup: %s in %s is due", e.Title, col.Name)
+				} else {
+					logCleanup("Cleanup: %s in %s is due — shadow mode, not deleted", e.Title, col.Name)
+				}
+			}
+		}
 	}
 	cleanupSaveState()
 	logCleanup("Cleanup: run done in %d ms — %d added, %d removed", time.Since(start).Milliseconds(), added, removed)
+	return cleanupDueItems(run, start)
 }
 
 func (s *cleanupSnapshot) items(col *cleanupCollection) []*cleanupItem {
@@ -397,11 +441,44 @@ func handleCleanupAction(w http.ResponseWriter, r *http.Request) {
 			cleanupSaveState()
 		}
 		cleanupMu.Unlock()
+	case "delete":
+		msg := cleanupDeleteNow(key, colID)
+		sep := "?"
+		if strings.Contains(back, "?") {
+			sep = "&"
+		}
+		back += sep + "msg=" + url.QueryEscape(msg)
 	default:
 		http.NotFound(w, r)
 		return
 	}
 	http.Redirect(w, r, back, http.StatusSeeOther)
+}
+
+// cleanupDeleteNow deletes one queued item at once, due or not (Delete now on
+// its poster). It waits for a run in progress. Returns a line for the page.
+func cleanupDeleteNow(key, colID string) string {
+	if !conf().CleanupDelete {
+		return "Deleting is off (Delete when due, on Settings)."
+	}
+	cleanupRunMu.Lock()
+	defer cleanupRunMu.Unlock()
+	cleanupMu.Lock()
+	col := cleanupCol(colID)
+	var it *cleanupItem
+	if e := cleanupState.Collections[colID][key]; e != nil && col != nil {
+		it = cleanupFind(key)
+	}
+	cleanupMu.Unlock()
+	if it == nil {
+		return "That isn't in the collection any more."
+	}
+	logCleanup("Cleanup: delete %s now — asked on the page", it.Label())
+	if err := cleanupDeleteOne(col, it); err != nil {
+		logError("Cleanup: ERROR deleting %s from %s — %v", it.Label(), col.Name, err)
+		return fmt.Sprintf("Couldn't delete %s: %v", it.Label(), err)
+	}
+	return fmt.Sprintf("Deleted %s (%s).", it.Label(), humanSize(it.Size))
 }
 
 // cleanupTitle finds an item's label in the last run; the caller holds cleanupMu.

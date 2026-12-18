@@ -42,6 +42,7 @@ services:
       - CLEANUP_SHARED_USER=shared-seerr-username
       - CLEANUP_ALWAYS_USER=seerr-username
       - CLEANUP_INTERVAL_HOURS=6
+      - CLEANUP_DELETE=false
       - CLEANUP_MOVIE_AGE_DAYS=30
       - CLEANUP_MOVIE_DELAY_DAYS=30
       - CLEANUP_WATCHED_DAYS=15

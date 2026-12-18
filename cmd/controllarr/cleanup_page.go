@@ -148,6 +148,8 @@ type cuPage struct {
 	HasMaint                  bool
 	Differences               int
 	Back                      string
+	Deleting                  bool   // CLEANUP_DELETE is on
+	Msg                       string // what a Delete now did
 }
 
 func humanSize(b int64) string {
@@ -311,7 +313,13 @@ func cuTitle(it *cleanupItem, fallback string) string {
 func handleCleanup(w http.ResponseWriter, r *http.Request) {
 	cleanupMu.Lock()
 	defer cleanupMu.Unlock()
-	pg := cuPage{Sel: r.URL.Query().Get("c"), HasMaint: conf().MaintainerrURL != "", Back: r.URL.RequestURI()}
+	q := r.URL.Query()
+	pg := cuPage{Sel: q.Get("c"), HasMaint: conf().MaintainerrURL != "", Deleting: conf().CleanupDelete, Msg: q.Get("msg")}
+	q.Del("msg")
+	pg.Back = r.URL.Path
+	if len(q) > 0 {
+		pg.Back += "?" + q.Encode()
+	}
 	if pg.Sel == "" {
 		pg.Sel = "all"
 	}
@@ -616,7 +624,11 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 		for i := range pg.Groups {
 			if g := &pg.Groups[i]; g.Due {
 				g.Head = "Due"
-				g.Right = fmt.Sprintf("%s · shadow mode, not deleted", cuItems(len(g.Rows)))
+				if pg.Deleting {
+					g.Right = fmt.Sprintf("%s · deleted on the next run", cuItems(len(g.Rows)))
+				} else {
+					g.Right = fmt.Sprintf("%s · shadow mode, not deleted", cuItems(len(g.Rows)))
+				}
 			}
 		}
 		pg.Empty = "Nothing queued."
@@ -1040,6 +1052,9 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 .shade form { margin: 0; }
 .shade .ibtn { background: rgba(20, 22, 28, .8); color: var(--text); }
 .shade .ibtn:hover { background: var(--accent); color: #241109; }
+.shade .sacts { display: flex; gap: .35rem; align-items: center; }
+.shade .ibtn.del:hover, .shade .ibtn.del:focus-visible { background: var(--err); color: #2a0b0b; }
+.alert.note { background: var(--tint); border-color: color-mix(in srgb, var(--accent) 45%, transparent); color: var(--text); }
 .eps { font-size: .72rem; color: var(--text); font-weight: 600; padding-bottom: .2rem; }
 .tt { margin-top: .55rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tsn { font-size: .82rem; color: var(--text-dim); margin-top: .05rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1260,7 +1275,7 @@ a.btn { text-decoration: none; display: inline-block; }
 </div>
 <div class="strip">
 {{if and .HasMaint .Ran (not .MaintErr) .Differences}}<a class="st" href="/cleanup?c=diff"><i class="dot bad"></i>{{.Differences}} not like Maintainerr</a>{{end}}
-{{if .Ran}}<span class="faint">Last run {{.LastRun}} in {{.RunTook}}{{if .NextRun}} · next {{.NextRun}}{{end}}</span>{{end}}
+{{if .Ran}}<span class="faint">Last run {{.LastRun}} in {{.RunTook}}{{if .NextRun}} · next {{.NextRun}}{{end}}{{if not .Deleting}} · shadow mode, nothing is deleted{{end}}</span>{{end}}
 <div class="acts"><a class="btn" href="/cleanup?c=test">Test media</a><form method="post" action="/cleanup/run"><input type="hidden" name="back" value="{{.Back}}"><button class="btn">Run now</button></form></div>
 </div>
 </main>
@@ -1269,7 +1284,7 @@ a.btn { text-decoration: none; display: inline-block; }
 <aside class="side rail navonly">` + railHead("/cleanup") + `</aside>
 <main>
 {{if .Col}}<details class="filters">
-<summary><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M4.5 8h7M6.5 12h3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><b>{{.Col.Name}}</b>{{if .Err}}<em class="bad">last run failed</em>{{else if and .HasMaint (not .MaintErr) .Ran}}{{if .Differences}}<em class="bad">{{.Differences}} not like Maintainerr</em>{{else}}<em class="ok">same as Maintainerr</em>{{end}}{{else}}<em>shadow mode</em>{{end}}<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+<summary><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M4.5 8h7M6.5 12h3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><b>{{.Col.Name}}</b>{{if .Err}}<em class="bad">last run failed</em>{{else if and .HasMaint (not .MaintErr) .Ran}}{{if .Differences}}<em class="bad">{{.Differences}} not like Maintainerr</em>{{else}}<em class="ok">same as Maintainerr</em>{{end}}{{else if not $.Deleting}}<em>shadow mode</em>{{end}}<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
 <div class="fgrid">{{with .Col}}
 <div class="fg qual"><h3>Qualifies when</h3>
 <div class="rgroups">{{range .RuleGroups}}<div class="rgroup">{{if .Head}}<div class="rhd">{{.Head}}</div>{{end}}<ul class="rules">{{range .Items}}<li>{{.}}</li>{{end}}</ul></div>{{end}}</div>
@@ -1280,6 +1295,7 @@ a.btn { text-decoration: none; display: inline-block; }
 <button class="btn">Add to {{.Name}}</button></form></div>{{end}}</div>
 {{end}}</div>
 </details>{{end}}
+{{if .Msg}}<div class="alert note">{{.Msg}}</div>{{end}}
 {{if .Err}}<div class="alert">Last run failed: {{.Err}}{{if .Groups}} — showing the run before it.{{end}}</div>{{end}}
 {{if .MaintErr}}<div class="alert">Couldn't read Maintainerr for the comparison: {{.MaintErr}}</div>{{end}}
 {{$p := .}}
@@ -1292,8 +1308,9 @@ a.btn { text-decoration: none; display: inline-block; }
     <span class="badge left {{if .Due}}due{{end}}">{{if .Due}}Due{{else if eq .DaysLeft 0}}Today{{else}}{{.DaysLeft}}d{{end}}</span>
     <div class="shade">
       {{if .Episodes}}<span class="eps">{{.Episodes}} {{if eq .Episodes 1}}episode{{else}}episodes{{end}}</span>{{else}}<span></span>{{end}}
+      <span class="sacts">{{if $p.Deleting}}<form method="post" action="/cleanup/delete" onsubmit="return confirm({{printf "Delete %s%s now? Its files are removed from disk." .Title (or (and .Season (printf " — %s" .Season)) "")}})"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="c" value="{{.ColID}}"><input type="hidden" name="back" value="{{$p.Back}}"><button class="ibtn del" title="Delete now" aria-label="Delete now"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 11v6M14 11v6M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button></form>{{end}}
       {{if .Manual}}<form method="post" action="/cleanup/drop"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="c" value="{{.ColID}}"><input type="hidden" name="back" value="{{$p.Back}}"><button class="ibtn" title="Take it out again" aria-label="Take out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></form>
-      {{else}}<form method="post" action="/cleanup/keep"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="back" value="{{$p.Back}}"><button class="kp" title="Keep: never clean this up">Keep</button></form>{{end}}
+      {{else}}<form method="post" action="/cleanup/keep"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="back" value="{{$p.Back}}"><button class="kp" title="Keep: never clean this up">Keep</button></form>{{end}}</span>
     </div>
   </div>
   {{if .Checks}}<div class="pop tpop" role="tooltip">

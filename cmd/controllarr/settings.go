@@ -173,6 +173,10 @@ var settingsList = []setting{
 			c.CleanupInterval = time.Duration(f * float64(time.Hour))
 			return err
 		}},
+	{Key: "CLEANUP_DELETE", Label: "Delete when due", Help: "Off: shadow mode, nothing is deleted. At most 10 a run, oldest first.",
+		Part: "cleanup", Kind: "bool",
+		get: func(c *Config) string { return strconv.FormatBool(c.CleanupDelete) },
+		set: func(c *Config, v string) error { c.CleanupDelete = v == "true"; return nil }},
 	daysSetting("CLEANUP_MOVIE_AGE_DAYS", "Movies qualify after", "On the server this long, watched or not.",
 		func(c *Config) *int { return &c.CleanupRules.MovieAgeDays }),
 	daysSetting("CLEANUP_MOVIE_DELAY_DAYS", "Wait before deleting movies", "Counted from the day they qualify.",
