@@ -1232,7 +1232,7 @@ h2.now span { color: var(--text-faint); }
 .nowgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
 .nrow {
   display: grid; grid-template-columns: 4.9rem minmax(0, 1fr) auto; grid-template-rows: auto 1fr auto auto;
-  gap: .3rem 1rem; padding: .85rem 1rem .85rem .85rem; border-radius: 12px;
+  gap: .3rem 1.25rem; padding: .85rem 1rem .85rem .85rem; border-radius: 12px;
   background: rgba(255, 209, 102, .045); border: 1px solid rgba(255, 209, 102, .22);
 }
 /* Fixed slots, so nothing moves when a stream pauses: poster down the left,
@@ -1268,7 +1268,7 @@ h2.now span { color: var(--text-faint); }
 .pst svg { width: .8rem; height: .8rem; }
 .list { background: var(--surface); border: 1px solid var(--line-soft); border-radius: 12px; }
 .row {
-  display: grid; grid-template-columns: 2.4rem minmax(0, 1fr) auto 8rem; gap: 0 1rem; align-items: center;
+  display: grid; grid-template-columns: 3rem minmax(0, 1fr) auto 8rem; gap: 0 1.25rem; align-items: center;
   padding: .6rem .9rem; border-top: 1px solid var(--line-soft);
 }
 .row:first-child { border-top: 0; }
@@ -1371,7 +1371,7 @@ a.media:hover { color: var(--accent); }
 
 @media (max-width: 900px) {
   .nowgrid { grid-template-columns: minmax(0, 1fr); }
-  .nrow { grid-template-columns: 4.3rem minmax(0, 1fr) auto; column-gap: .85rem; }
+  .nrow { grid-template-columns: 4.3rem minmax(0, 1fr) auto; column-gap: 1rem; }
   .nrow .poster { width: 4.3rem; height: 6.45rem; }
   .pst em { display: none; } /* no room; the bar's popup has it */
   /* the title wraps here, and the state follows its last word */
@@ -1387,7 +1387,7 @@ a.media:hover { color: var(--accent); }
   .fgrid { grid-template-columns: minmax(0, 1fr); gap: .35rem; }
   .fgrid h3 { padding-top: .5rem; }
   .fgrid .sep { margin: .5rem 0 .2rem; }
-  .row { grid-template-columns: 2.6rem minmax(0, 1fr); gap: 0 .8rem; align-items: start; padding: .7rem .8rem; }
+  .row { grid-template-columns: 2.6rem minmax(0, 1fr); gap: 0 1rem; align-items: start; padding: .7rem .8rem; }
   .poster { width: 2.6rem; height: 3.9rem; grid-row: span 2; }
   .when { display: none; }
   .l1 { white-space: normal; line-height: 1.35; }
