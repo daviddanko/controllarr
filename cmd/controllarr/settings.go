@@ -165,12 +165,17 @@ func numSetting(part, key, label, help, unit string, unlimited bool, field func(
 
 var settingsList = []setting{
 	// Cleanup
-	{Key: "CLEANUP_INTERVAL_HOURS", Label: "Check the rules every", Help: "Run now on the Cleanup page checks at once.",
-		Part: "cleanup", Kind: "number", Unit: "hours",
-		get: func(c *Config) string { return hours(c.CleanupInterval) },
+	{Key: "CLEANUP_TIME", Label: "Check the rules daily at", Help: "Then the days-left posters follow. Run now on the Cleanup page checks at once.",
+		Part: "cleanup", Kind: "times",
+		get: func(c *Config) string { return fmtTimes([]timeOfDay{c.CleanupTime}) },
 		set: func(c *Config, v string) error {
-			f, err := parseNum(v, 0, false)
-			c.CleanupInterval = time.Duration(f * float64(time.Hour))
+			ts, err := parseTimes(v)
+			if err == nil && len(ts) != 1 {
+				err = fmt.Errorf("one time, like 01:00")
+			}
+			if err == nil {
+				c.CleanupTime = ts[0]
+			}
 			return err
 		}},
 	{Key: "CLEANUP_DELETE", Label: "Delete when due", Help: "Off: shadow mode, nothing is deleted. At most 10 a run, oldest first.",

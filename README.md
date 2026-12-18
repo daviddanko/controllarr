@@ -79,13 +79,13 @@ The day counts and the three optional user names below can be changed (also on `
 
 The user names are optional: leave them out and those rules simply aren't there.
 
-Every `CLEANUP_INTERVAL_HOURS` (default 6, first run a minute after start) controllarr reads Plex (items and the whole watch history), Seerr (every request) and Sonarr (status and airing). Matching items enter their collection with that date; items that stop matching leave (unless added by hand, or a value couldn't be read this run). If any source fails, the run stops and nothing changes. State lives in `/logs/cleanup.json`.
+Once a day at `CLEANUP_TIME` (default 01:00; a run missed while controllarr was down happens a minute after start) controllarr reads Plex (items and the whole watch history), Seerr (every request) and Sonarr (status and airing). Matching items enter their collection with that date; items that stop matching leave (unless added by hand, or a value couldn't be read this run). If any source fails, the run stops and nothing changes. State lives in `/logs/cleanup.json`.
 
 **`/cleanup`** opens on one card per collection, three a row: a fan of the posters leaving soonest (the next one in front), how many are queued, their size and the next leave date. A *Kept* card joins them once something is kept. The last run, the Maintainerr comparison, **Test media** and **Run now** sit on one quiet line at the bottom of the screen. A card opens the collection: big posters (the season's own art for seasons) in the order they leave, anything already due first under its own *Due* header. Each poster has its days left on it, and the title, season, leave day and size under it; pointing at it (or tapping it) shows the episode count, a **Keep** button, and what the rules saw (requests, who watched, Sonarr status) with every check, ✓ or ✗. **Test media** (`/cleanup?c=test`) lists every movie and show in two columns, filtered as you type; pick one to see, for the movie or each season, which checks hold and whether it is in a collection, joins one on the next run, or doesn't qualify. Inside a collection, the closed panel at the top shows its rules in plain words (grouped as *Any of* / *And all of* / *Or*), then how long after qualifying an item is deleted, and **Add by hand**; **Keep** on a poster keeps an item out of every collection for good (undo it on the *Kept* card's page). With `MAINTAINERR_URL` set, each collection is compared with Maintainerr's and any difference is listed under *Not like Maintainerr*.
 
 **Deleting** is off until `CLEANUP_DELETE=true` (or *Delete when due* on `/settings`); until then it runs in shadow mode and items that are due only say so. When on, each run deletes what is due — at most 10, oldest first, the rest on the next run — the way Maintainerr handles the same collections: a movie is deleted from Radarr with its files; a season is unmonitored in Sonarr and its episode files deleted (in *Ended shows* the show goes too once nothing is left and Seerr has no other open request for it); then its requests are cleared in Seerr so it can be requested again, and Plex rescans the folder. Ten minutes after the last delete Plex is asked to clean bundles, so the deleted items' days-left posters go too (otherwise its weekly task does it). An item the rules no longer back that run waits (one added by hand goes anyway). If Radarr/Sonarr refuses, nothing else happens and the item stays queued. One ntfy message lists what each run deleted. **Delete** (bottom-right on a poster) deletes a queued item at once, after a confirm.
 
-**Days-left posters:** everything queued gets "N DAYS LEFT" (or "LEAVING TODAY") written at the bottom of its poster in Plex, updated after every run, after a change on the page and at 02:00 every night. The original is saved to `/logs/overlays` first and put back once the item leaves its collection or is kept, or when `CLEANUP_OVERLAYS=false` (*Days-left posters* on `/settings`). **Purge posters** (under *Days-left posters* on `/settings`) puts every original back at once and turns Days-left posters off until you turn them on again. controllarr's own pages always show the original.
+**Days-left posters:** everything queued gets "N DAYS LEFT" (or "LEAVING TODAY") written at the bottom of its poster in Plex, updated after every run and after a change on the page. The original is saved to `/logs/overlays` first and put back once the item leaves its collection or is kept, or when `CLEANUP_OVERLAYS=false` (*Days-left posters* on `/settings`). **Purge posters** (under *Days-left posters* on `/settings`) puts every original back at once and turns Days-left posters off until you turn them on again. controllarr's own pages always show the original.
 
 **Moving over from Maintainerr:** with `MAINTAINERR_URL` set, every collection is compared with Maintainerr's, and an item both hold takes Maintainerr's date, so it leaves on the day Maintainerr said it would. Turn Maintainerr's own deleting and poster overlays off (Settings → Overlays → reset restores the original posters) before switching `CLEANUP_DELETE` on, then drop `MAINTAINERR_URL`.
 
@@ -156,7 +156,7 @@ services:
       - CLEANUP_OWNER=owner-plex-username
       - CLEANUP_SHARED_USER=shared-seerr-username
       - CLEANUP_ALWAYS_USER=seerr-username
-      - CLEANUP_INTERVAL_HOURS=6
+      - CLEANUP_TIME=01:00
       - CLEANUP_DELETE=false
       - CLEANUP_OVERLAYS=true
       - CLEANUP_MOVIE_AGE_DAYS=30
@@ -265,7 +265,7 @@ Upgrades are filtered server-side — only `isUpgrade: true` events send an ntfy
 | `CLEANUP_WATCHED_DAYS` | `15` | A season qualifies this long after its last watch |
 | `CLEANUP_UNWATCHED_DAYS` | `20` | An unwatched season qualifies this long after its last episode came |
 | `CLEANUP_SEASON_DELAY_DAYS` | `15` | Days a season stays queued before it is due |
-| `CLEANUP_INTERVAL_HOURS` | `6` | How often the rules run |
+| `CLEANUP_TIME` | `01:00` | When the rules run each day |
 | `CLEANUP_DELETE` | `false` | `true` deletes what is due; needs `RADARR_URL`, or Cleanup stays off. `false` is shadow mode |
 | `CLEANUP_OVERLAYS` | `true` | Writes the days left on the Plex poster of everything queued; `false` puts the originals back |
 | `MAINTAINERR_URL` | — | Optional, for moving over from Maintainerr: compare with its collections and take its dates (no API key needed) |

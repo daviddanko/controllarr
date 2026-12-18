@@ -25,7 +25,7 @@ func testSettingsEnv(t *testing.T) string {
 	setConf(Config{
 		DefaultIndexerNames: []string{"a", "b"}, EnableDuration: 300 * time.Second,
 		PlexURL: "http://plex", PlexToken: "x", PlexStopTimes: []timeOfDay{{23, 0}}, PlexStopUsers: []string{"kid"},
-		PlexStopMsg: "bye", CleanupInterval: 6 * time.Hour,
+		PlexStopMsg: "bye", CleanupTime: timeOfDay{1, 0},
 		CleanupRules: cleanupRuleSettings{MovieAgeDays: 30, MovieDelay: 30, WatchedDays: 15, UnwatchedDays: 20, SeasonDelay: 15},
 	})
 	return dir

@@ -41,7 +41,7 @@ services:
       - CLEANUP_OWNER=owner-plex-username
       - CLEANUP_SHARED_USER=shared-seerr-username
       - CLEANUP_ALWAYS_USER=seerr-username
-      - CLEANUP_INTERVAL_HOURS=6
+      - CLEANUP_TIME=01:00
       - CLEANUP_DELETE=false
       - CLEANUP_OVERLAYS=true
       - CLEANUP_MOVIE_AGE_DAYS=30

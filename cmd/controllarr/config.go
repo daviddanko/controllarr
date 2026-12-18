@@ -50,10 +50,10 @@ type Config struct {
 	// Cleanup (Maintainerr-style collections)
 	SeerrURL        string
 	SeerrAPIKey     string
-	MaintainerrURL  string // moving over: comparison, and Maintainerr's dates win
-	CleanupInterval time.Duration
-	CleanupDelete   bool // off: shadow mode, nothing is deleted
-	CleanupOverlays bool // "N DAYS LEFT" on the Plex posters of queued items
+	MaintainerrURL  string    // moving over: comparison, and Maintainerr's dates win
+	CleanupTime     timeOfDay // the rules run once a day at this time
+	CleanupDelete   bool      // off: shadow mode, nothing is deleted
+	CleanupOverlays bool      // "N DAYS LEFT" on the Plex posters of queued items
 	CleanupRules    cleanupRuleSettings
 
 	Debug bool
@@ -241,11 +241,11 @@ func loadConfig() Config {
 	}
 	c.CleanupDelete = strings.EqualFold(os.Getenv("CLEANUP_DELETE"), "true")
 	c.CleanupOverlays = !strings.EqualFold(os.Getenv("CLEANUP_OVERLAYS"), "false")
-	hours := getEnvOrDefault("CLEANUP_INTERVAL_HOURS", "6")
-	if h, err := strconv.ParseFloat(hours, 64); err != nil || h <= 0 {
-		log.Fatalf("Invalid CLEANUP_INTERVAL_HOURS: %v", hours)
+	at := getEnvOrDefault("CLEANUP_TIME", "01:00")
+	if ts, err := parseTimes(at); err != nil || len(ts) != 1 {
+		log.Fatalf("Invalid CLEANUP_TIME: %q (expected one time like 01:00)", at)
 	} else {
-		c.CleanupInterval = time.Duration(h * float64(time.Hour))
+		c.CleanupTime = ts[0]
 	}
 
 	return c

@@ -144,8 +144,8 @@ func setupCleanup() {
 	if conf().CleanupDelete {
 		mode = "deletes what's due"
 	}
-	logCleanup("Cleanup: %s | movies %dd + %dd, seasons %dd/%dd + %dd | every %s",
-		mode, s.MovieAgeDays, s.MovieDelay, s.WatchedDays, s.UnwatchedDays, s.SeasonDelay, formatDuration(conf().CleanupInterval))
+	logCleanup("Cleanup: %s | movies %dd + %dd, seasons %dd/%dd + %dd | daily at %s",
+		mode, s.MovieAgeDays, s.MovieDelay, s.WatchedDays, s.UnwatchedDays, s.SeasonDelay, fmtTimes([]timeOfDay{conf().CleanupTime}))
 	go cleanupLoop()
 }
 
@@ -187,32 +187,52 @@ func cleanupSaveState() {
 	}
 }
 
+// cleanupSlot is the time the rules run on t's day.
+func cleanupSlot(t time.Time) time.Time {
+	at := conf().CleanupTime
+	y, m, d := t.Date()
+	return time.Date(y, m, d, at.hour, at.min, 0, 0, t.Location())
+}
+
+// cleanupNext is the first run time after t.
+func cleanupNext(t time.Time) time.Time {
+	next := cleanupSlot(t)
+	if !next.After(t) {
+		next = cleanupSlot(next.AddDate(0, 0, 1))
+	}
+	return next
+}
+
+// cleanupMissed: the last run is from before the latest run time (or there
+// is none), so the container was down when it should have run.
+func cleanupMissed(last, now time.Time) bool {
+	slot := cleanupSlot(now)
+	if slot.After(now) {
+		slot = cleanupSlot(slot.AddDate(0, 0, -1))
+	}
+	return last.Before(slot)
+}
+
 func cleanupLoop() {
-	// A run from before the restart that is still fresh keeps its schedule;
-	// otherwise run a minute in (to let Plex & co come up after a host reboot).
-	done := time.Time{}
+	// The rules run once a day at CLEANUP_TIME. A run missed while the
+	// container was down happens a minute after start (to let Plex & co come
+	// up after a host reboot); Run now and rule changes run at once and leave
+	// the daily time as it is.
 	cleanupMu.Lock()
-	if cleanupLast != nil && time.Since(cleanupLast.At) < conf().CleanupInterval {
-		done = cleanupLast.At
+	missed := cleanupLast == nil || cleanupMissed(cleanupLast.At, time.Now())
+	if missed && cleanupLast != nil {
+		cleanupLast.NextRunAt = time.Now().Add(time.Minute)
 	}
 	cleanupMu.Unlock()
-	if done.IsZero() {
-		cleanupMu.Lock()
-		if cleanupLast != nil {
-			cleanupLast.NextRunAt = time.Now().Add(time.Minute)
-		}
-		cleanupMu.Unlock()
+	if missed {
 		time.Sleep(time.Minute)
+		runCleanup()
 	}
 	for {
-		if done.IsZero() {
-			runCleanup()
-			done = time.Now()
-		}
 	wait:
 		for {
-			// a new interval on /settings counts from the last run
-			next := done.Add(conf().CleanupInterval)
+			// a new time on /settings counts at once
+			next := cleanupNext(time.Now())
 			cleanupMu.Lock()
 			if cleanupLast != nil {
 				cleanupLast.NextRunAt = next
@@ -226,7 +246,7 @@ func cleanupLoop() {
 			case <-settingsChanged():
 			}
 		}
-		done = time.Time{}
+		runCleanup()
 	}
 }
 
@@ -275,6 +295,7 @@ func runCleanup() {
 	if err != nil {
 		run.Err = err.Error()
 		logError("Cleanup: run FAILED, collections left as they were — %v", err)
+		overlayKick() // the days left still go down by one
 		return
 	}
 	run.Snap = snap
