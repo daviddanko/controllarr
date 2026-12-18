@@ -367,7 +367,7 @@ func collapseItems(items []calItemView) []calItemView {
 			case it.BadgeKind == "finale" && p.BadgeKind != "finale":
 				p.Badge2, p.BadgeKind2 = it.Badge, it.BadgeKind
 			}
-			p.EpTitle = fmt.Sprintf("%d episodes", p.Count)
+			p.EpTitle = "" // the range says it; one episode's title would be wrong
 			continue
 		}
 		if it.Source == "tv" {
@@ -861,10 +861,6 @@ a.item { cursor: pointer; }
 .cap-c .premiere { color: var(--ep-pre); }
 .cap-c .finale { color: var(--ep-fin); }
 .cap-c .rdash { color: var(--text-faint); margin: 0 .1em; }
-.cap-c .epn {
-  display: block; margin-top: .12rem;
-  color: var(--text-faint); font-weight: 600;
-}
 .cap-s, .cap-b { display: none; }
 a.item:hover { z-index: 40; }
 a.item:hover .pw { transform: translateY(-3px) scale(1.04); }
@@ -965,8 +961,7 @@ a.item:hover .cap-t { color: #fff; }
   .cap { width: auto; margin-top: 0; flex: 1; min-width: 0; }
   .cap-t { font-size: .92rem; }
   .cap-c { font-size: .8rem; margin-top: .15rem; }
-  .cap-c .epn { display: none; }
-  .cap-s { display: block; font-size: .8rem; color: var(--text-dim); margin-top: .1rem; }
+    .cap-s { display: block; font-size: .8rem; color: var(--text-dim); margin-top: .1rem; }
   .cap-b { display: inline-block; margin-top: .3rem;
     font-size: .68rem; font-weight: 800; text-transform: uppercase; letter-spacing: .04em;
     padding: .12rem .5rem; border-radius: 5px; }
@@ -1019,7 +1014,7 @@ a.item:hover .cap-t { color: #fff; }
 {{if .Items}}<div class="items">
 {{range .Items}}<a class="item {{.Source}}{{if .HasFile}} done{{end}}" title="{{.Title}}{{if .Code}} {{.Code}}{{if .CodeLast}}–{{.CodeLast}}{{end}}{{end}}{{if .EpTitle}} · {{.EpTitle}}{{end}}{{if .Badge}} · {{.Badge}}{{end}}{{if .Badge2}} · {{.Badge2}}{{end}}"{{if .Link}} href="{{.Link}}" target="_blank" rel="noopener noreferrer"{{end}}>
 <span class="pw">{{if .PosterURL}}<img class="poster" src="{{.PosterURL}}" alt="{{.Title}}" loading="lazy">{{else}}<span class="poster"></span>{{end}}{{if .HasFile}}<span class="check"></span>{{end}}</span>
-<span class="cap"><span class="cap-t">{{.Title}}</span>{{if .Code}}<span class="cap-c"><span class="{{.CodeKind}}">{{.Code}}</span>{{if .CodeLast}}<span class="rdash">–</span><span class="{{.CodeLastKind}}">{{.CodeLast}}</span>{{end}}{{if gt .Count 1}}<span class="epn">{{.Count}} episodes</span>{{end}}</span>{{end}}{{if .EpTitle}}<span class="cap-s">{{.EpTitle}}</span>{{end}}{{if .Badge}}<span class="cap-b {{.BadgeKind}}">{{.Badge}}</span>{{end}}{{if .Badge2}}<span class="cap-b {{.BadgeKind2}}">{{.Badge2}}</span>{{end}}</span>
+<span class="cap"><span class="cap-t">{{.Title}}</span>{{if .Code}}<span class="cap-c"><span class="{{.CodeKind}}">{{.Code}}</span>{{if .CodeLast}}<span class="rdash">–</span><span class="{{.CodeLastKind}}">{{.CodeLast}}</span>{{end}}</span>{{end}}{{if .EpTitle}}<span class="cap-s">{{.EpTitle}}</span>{{end}}{{if .Badge}}<span class="cap-b {{.BadgeKind}}">{{.Badge}}</span>{{end}}{{if .Badge2}}<span class="cap-b {{.BadgeKind2}}">{{.Badge2}}</span>{{end}}</span>
 </a>{{end}}
 </div>{{end}}
 </div>{{end}}

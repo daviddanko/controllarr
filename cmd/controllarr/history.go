@@ -1387,8 +1387,10 @@ a.media:hover { color: var(--accent); }
   .fgrid { grid-template-columns: minmax(0, 1fr); gap: .35rem; }
   .fgrid h3 { padding-top: .5rem; }
   .fgrid .sep { margin: .5rem 0 .2rem; }
-  .row { grid-template-columns: 2.6rem minmax(0, 1fr); gap: 0 1rem; align-items: start; padding: .7rem .8rem; }
-  .poster { width: 2.6rem; height: 3.9rem; grid-row: span 2; }
+  /* the same gap on all four sides of the poster: left, top, bottom (it sits
+     in the middle when the text runs taller) and to the title */
+  .row { grid-template-columns: 2.8rem minmax(0, 1fr); gap: 0 .8rem; align-items: start; padding: .8rem; }
+  .poster { width: 2.8rem; height: 4.2rem; grid-row: span 2; align-self: center; }
   .when { display: none; }
   .l1 { white-space: normal; line-height: 1.35; }
   .l2 .tm { display: inline; color: var(--text-dim); }
