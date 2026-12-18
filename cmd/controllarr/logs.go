@@ -72,12 +72,6 @@ func handleLogs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if r.URL.Query().Get("raw") == "1" {
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		w.Write(data)
-		return
-	}
-
 	rawLines := strings.Split(strings.TrimRight(string(data), "\n"), "\n")
 
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
@@ -211,11 +205,6 @@ input[type=search] {
   color: var(--text); padding: .35rem .6rem; font-size: .85rem; min-width: 12rem;
 }
 input[type=search]:focus { outline: none; border-color: var(--arr); }
-button {
-  background: var(--surface); border: 1px solid var(--line-soft); border-radius: 10px;
-  color: var(--text-dim); padding: .35rem .7rem; font-size: .85rem; cursor: pointer;
-}
-button:hover { color: var(--arr); border-color: var(--arr); }
 
 .meta { color: var(--text-faint); font-size: .8rem; margin: .8rem 0 0; text-align: right; }
 .log {
@@ -262,12 +251,10 @@ button:hover { color: var(--arr); border-color: var(--arr); }
 <a class="swap" href="/calendar" aria-hidden="true" tabindex="-1"></a>
 </div>
 <form method="get" action="/logs">
-<input type="search" name="q" value="{{.Query}}" placeholder="filter…" autocomplete="off">
-<button type="submit">Filter</button>
+<input type="search" name="q" value="{{.Query}}" placeholder="Search logs" autocomplete="off">
 </form>
-<a class="link" href="/logs?raw=1">raw</a>
 </div></div>
-<main>
+<main id="main">
 {{if .Unavailable}}
 <div class="empty">File logging is disabled — no log directory is mounted.</div>
 {{else if not .Lines}}
@@ -284,22 +271,30 @@ button:hover { color: var(--arr); border-color: var(--arr); }
 {{end}}
 </main>
 <script>
-// Refresh the log body in place so the browser tab never flashes/reloads.
+// Refresh the lines in place every 20s, and search as you type (no button):
+// the same fetch, with the box's text in the address.
 (function () {
-  var EVERY = 20000;
-  async function tick() {
+  var main = document.getElementById("main"), box = document.querySelector("input[name=q]");
+  var seq = 0;
+  async function load(url) {
+    var my = ++seq;
     try {
-      var res = await fetch(window.location.href, { headers: { "X-Requested-With": "fetch" } });
-      if (!res.ok) return;
-      var doc = new DOMParser().parseFromString(await res.text(), "text/html");
-      ["log", "meta"].forEach(function (sel) {
-        var next = doc.querySelector("#" + sel) || doc.querySelector("." + sel);
-        var cur = document.querySelector("#" + sel) || document.querySelector("." + sel);
-        if (next && cur) cur.replaceWith(next);
-      });
+      var res = await fetch(url, { headers: { "X-Requested-With": "fetch" } });
+      if (!res.ok || my !== seq) return;
+      var next = new DOMParser().parseFromString(await res.text(), "text/html").getElementById("main");
+      if (next && my === seq) main.innerHTML = next.innerHTML;
     } catch (e) { /* keep trying */ }
   }
-  setInterval(tick, EVERY);
+  setInterval(function () { load(location.href); }, 20000);
+  var t;
+  box.addEventListener("input", function () {
+    clearTimeout(t);
+    t = setTimeout(function () {
+      var q = box.value.trim(), url = "/logs" + (q ? "?q=" + encodeURIComponent(q) : "");
+      history.replaceState(null, "", url);
+      load(url);
+    }, 250);
+  });
 })();
 </script>
 ` + tabbarHTML("/logs") + `</body>

@@ -73,8 +73,8 @@ On a configurable interval, applies share limits and removes finished torrents t
 ### Logging
 Writes to `/logs/controllarr.log` (plain text, ANSI stripped). Lines older than 30 days are trimmed nightly.
 The log is also viewable in the browser at **`/logs`** — colour-coded per subsystem, newest first,
-auto-refreshing every 20s. `?q=` filters by substring, `?n=` sets how many trailing lines to show
-(default 2000), `?raw=1` serves the plain file. Like `/calendar`, it has no auth of its own — keep it
+auto-refreshing every 20s, with a search box that filters as you type (`?q=`); `?n=` sets how many
+trailing lines to show (default 2000). Like `/calendar`, it has no auth of its own — keep it
 behind your reverse proxy / access control.
 
 ---
