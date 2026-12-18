@@ -187,7 +187,7 @@ func (it *cleanupItem) factLines() []cuFact {
 	} else {
 		out = append(out, cuFact{"Watched", "never"})
 	}
-	return append(out, cuFact{"On Plex", cuDay(f.AddDate)})
+	return append(out, cuFact{"Downloaded", cuDay(f.AddDate)})
 }
 
 func cuChecks(ev evalResult) []cuCheck {
@@ -503,21 +503,25 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		sort.Slice(rows, func(i, j int) bool {
+			if rows[i].Due != rows[j].Due {
+				return rows[i].Due
+			}
 			if rows[i].DaysLeft != rows[j].DaysLeft {
 				return rows[i].DaysLeft < rows[j].DaysLeft
 			}
 			return rows[i].Title+rows[i].Season < rows[j].Title+rows[j].Season
 		})
-		var sizes []int64
+		// One list, first out first: a header for what's due (shadow mode), then
+		// everything else in the order it leaves. Each tile carries its own day.
+		var sizes [2]int64
 		for _, row := range rows {
 			g := len(pg.Groups) - 1
-			if g < 0 || pg.Groups[g].Due != row.Due || (!row.Due && pg.Groups[g].Head != "Leaves "+row.LeaveDay) {
-				head := "Leaves " + row.LeaveDay
+			if g < 0 || pg.Groups[g].Due != row.Due {
+				head := "Leaving"
 				if row.Due {
 					head = "Due"
 				}
 				pg.Groups = append(pg.Groups, cuGroup{Head: head, Due: row.Due})
-				sizes = append(sizes, 0)
 				g++
 			}
 			pg.Groups[g].Rows = append(pg.Groups[g].Rows, row)
@@ -527,16 +531,10 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 		}
 		for i := range pg.Groups {
 			g := &pg.Groups[i]
-			n := len(g.Rows)
-			switch {
-			case g.Due:
-				g.Right = fmt.Sprintf("%s · shadow mode, not deleted", cuItems(n))
-			case g.Rows[0].DaysLeft == 0:
-				g.Right = fmt.Sprintf("today · %s · %s", cuItems(n), humanSize(sizes[i]))
-			case g.Rows[0].DaysLeft == 1:
-				g.Right = fmt.Sprintf("tomorrow · %s · %s", cuItems(n), humanSize(sizes[i]))
-			default:
-				g.Right = fmt.Sprintf("in %d days · %s · %s", g.Rows[0].DaysLeft, cuItems(n), humanSize(sizes[i]))
+			if g.Due {
+				g.Right = fmt.Sprintf("%s · shadow mode, not deleted", cuItems(len(g.Rows)))
+			} else {
+				g.Right = fmt.Sprintf("%s · %s", cuItems(len(g.Rows)), humanSize(sizes[i]))
 			}
 		}
 		pg.Empty = "Nothing queued."
@@ -1229,7 +1227,7 @@ a.btn { text-decoration: none; display: inline-block; }
     {{if not .Match}}<li class="verdict">Doesn't qualify right now</li>{{end}}</ul>
   </div>{{end}}
   <div class="tt" title="{{.Title}}">{{.Title}}</div>
-  <div class="ts">{{.Size}}{{if .Manual}}{{if .Size}} · {{end}}added by hand{{end}}{{if and .Checks (not .Match)}} · <span class="nq" title="Doesn't qualify right now">doesn't qualify</span>{{end}}</div>
+  <div class="ts">{{if not .Due}}{{.LeaveDay}}{{if .Size}} · {{end}}{{end}}{{.Size}}{{if .Manual}} · added by hand{{end}}{{if and .Checks (not .Match)}} · <span class="nq" title="Doesn't qualify right now">doesn't qualify</span>{{end}}</div>
 </div>{{end}}
 </div>
 {{else}}
