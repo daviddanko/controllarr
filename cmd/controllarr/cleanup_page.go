@@ -95,8 +95,19 @@ type cuCard struct {
 	ID, Name, Kind, Blurb string
 	Count                 int
 	Size, NextOut         string
-	Posters               []string
+	Posters               []cuFanPoster
+	More                  int // queued but not on the card
 }
+
+// cuFanPoster is one poster on a collection card; Off is its place from the
+// middle of the fan, which says how far it moves out on hover.
+type cuFanPoster struct {
+	Key string
+	Off float64
+}
+
+// cuFanMax is how many posters a card shows: the ones leaving soonest.
+const cuFanMax = 7
 
 // cuTestItem is one item on the test page: what the rules saw and which
 // checks hold, for the collection it belongs in (or would).
@@ -512,10 +523,20 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 				c.Kind = "Seasons"
 				c.Blurb = "Finished seasons of shows still running."
 			}
-			for _, row := range all {
+			var keys []string
+			for _, row := range all { // soonest to leave first
 				if row.ColID == col.ID {
-					c.Posters = append(c.Posters, row.Key)
+					keys = append(keys, row.Key)
 				}
+			}
+			if len(keys) > cuFanMax {
+				c.More = len(keys) - cuFanMax
+				keys = keys[:cuFanMax]
+			}
+			// the next to leave goes last: in front, and the only one shown whole
+			for i := range keys {
+				k := keys[len(keys)-1-i]
+				c.Posters = append(c.Posters, cuFanPoster{Key: k, Off: float64(i) - float64(len(keys)-1)/2})
 			}
 			pg.Cards = append(pg.Cards, c)
 		}
@@ -1063,16 +1084,18 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
   transition: border-color .15s;
 }
 .ccard:hover, .ccard:focus-visible { border-color: var(--tint-line); outline: none; }
-/* every queued poster, fanned: each sits in a slot that shrinks as more
-   come, so they overlap more instead of being cut off; the last is whole.
-   A faint coral wash behind them, no blur. */
+/* the posters leaving soonest, fanned (the next one in front, whole), the
+   rest as "+N"; on hover each moves out from the middle, however many there
+   are. A faint coral wash behind them, no blur. */
 .fan {
   --pw: 5.4rem; position: relative; height: 11.5rem; display: flex; align-items: center; justify-content: center;
-  padding: 0 1.3rem; overflow: hidden; background: linear-gradient(to bottom, var(--tint), transparent);
+  padding: 0 2.2rem; overflow: hidden; background: linear-gradient(to bottom, var(--tint), transparent); /* room to fan out into */
 }
-.fan span { flex: 0 1 calc(var(--pw) - 2rem); min-width: 0; transition: flex-basis .2s ease; }
+.fan span { flex: 0 1 calc(var(--pw) - 2rem); min-width: 0; transition: transform .22s ease; }
 .fan span:last-of-type { flex: none; width: var(--pw); }
-.ccard:hover .fan span:not(:last-of-type) { flex-basis: calc(var(--pw) - 1.3rem); }
+.ccard:hover .fan span, .ccard:focus-visible .fan span { transform: translateX(calc(var(--o) * .4rem)); }
+.fan .more { position: absolute; right: .7rem; bottom: .6rem; font-style: normal; font-size: .72rem; font-weight: 600; color: var(--accent);
+  background: rgba(20, 22, 28, .8); border: 1px solid var(--tint-line); border-radius: 99px; padding: .1rem .45rem; font-variant-numeric: tabular-nums; }
 .fan img {
   display: block; width: var(--pw); height: calc(var(--pw) * 1.5); object-fit: cover; border-radius: 7px;
   box-shadow: 0 8px 22px rgba(0, 0, 0, .55); background: var(--surface-2);
@@ -1224,7 +1247,7 @@ a.btn { text-decoration: none; display: inline-block; }
 {{if not .Ran}}<div class="empty" style="margin-bottom:1.1rem">The first run starts a minute after controllarr does.</div>{{end}}
 <div class="cols">
 {{range .Cards}}<a class="ccard" href="/cleanup?c={{.ID}}">
-  <div class="fan">{{range .Posters}}<span><img src="/history/poster?key={{.}}" alt="" loading="lazy"></span>{{else}}<span class="none">Nothing queued</span>{{end}}</div>
+  <div class="fan">{{range .Posters}}<span style="--o: {{.Off}}"><img src="/history/poster?key={{.Key}}" alt="" loading="lazy"></span>{{else}}<span class="none">Nothing queued</span>{{end}}{{if .More}}<em class="more">+{{.More}}</em>{{end}}</div>
   <div class="cbody">
     <h3>{{.Name}}</h3>
     <p>{{.Blurb}}</p>
