@@ -905,6 +905,14 @@ h2.due { color: var(--accent); }
 }
 .ibtn svg { width: 1rem; height: 1rem; }
 .ibtn:hover, .ibtn:focus-visible { background: var(--tint); color: var(--accent); outline: none; }
+/* keep: a small pill with the word, not an icon */
+.kp {
+  border: 0; border-radius: 99px; padding: .28rem .7rem; font: inherit; font-size: .72rem; font-weight: 700; line-height: 1.2;
+  letter-spacing: .03em; cursor: pointer; background: var(--surface-2); color: var(--text-dim); transition: background .12s, color .12s;
+}
+.kp:hover, .kp:focus-visible { background: var(--accent); color: #241109; outline: none; }
+.shade .kp { background: rgba(20, 22, 28, .78); color: var(--text); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 4px 12px rgba(0, 0, 0, .35); }
+.shade .kp:hover, .shade .kp:focus-visible { background: var(--accent); color: #241109; }
 form.i { margin: 0; display: flex; justify-content: flex-end; }
 
 .alert {
@@ -1203,7 +1211,7 @@ a.btn { text-decoration: none; display: inline-block; }
     <div class="shade">
       {{if .Episodes}}<span class="eps">{{.Episodes}} {{if eq .Episodes 1}}episode{{else}}episodes{{end}}</span>{{else}}<span></span>{{end}}
       {{if .Manual}}<form method="post" action="/cleanup/drop"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="c" value="{{.ColID}}"><input type="hidden" name="back" value="{{$p.Back}}"><button class="ibtn" title="Take it out again" aria-label="Take out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></form>
-      {{else}}<form method="post" action="/cleanup/keep"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="back" value="{{$p.Back}}"><button class="ibtn" title="Keep: never clean this up" aria-label="Keep"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 5 6.2v5.3c0 4.3 2.9 7.6 7 9 4.1-1.4 7-4.7 7-9V6.2z"/><path d="m9 12 2.2 2.2L15.5 10"/></svg></button></form>{{end}}
+      {{else}}<form method="post" action="/cleanup/keep"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="back" value="{{$p.Back}}"><button class="kp" title="Keep: never clean this up">Keep</button></form>{{end}}
     </div>
   </div>
   {{if .Checks}}<div class="pop tpop" role="tooltip">
@@ -1243,7 +1251,7 @@ a.btn { text-decoration: none; display: inline-block; }
   {{if $p.Kept}}<form class="i" method="post" action="/cleanup/unkeep"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="back" value="{{$p.Back}}"><button class="ibtn" title="Undo: let the rules pick it again" aria-label="Undo keep"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button></form>
   {{else if $p.Diff}}<div></div>
   {{else if .Manual}}<form class="i" method="post" action="/cleanup/drop"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="c" value="{{.ColID}}"><input type="hidden" name="back" value="{{$p.Back}}"><button class="ibtn" title="Take it out again" aria-label="Take out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></form>
-  {{else}}<form class="i" method="post" action="/cleanup/keep"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="back" value="{{$p.Back}}"><button class="ibtn" title="Keep: never clean this up" aria-label="Keep"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 5 6.2v5.3c0 4.3 2.9 7.6 7 9 4.1-1.4 7-4.7 7-9V6.2z"/><path d="m9 12 2.2 2.2L15.5 10"/></svg></button></form>{{end}}
+  {{else}}<form class="i" method="post" action="/cleanup/keep"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="back" value="{{$p.Back}}"><button class="kp" title="Keep: never clean this up">Keep</button></form>{{end}}
 </div>{{end}}
 </div>
 {{else}}
