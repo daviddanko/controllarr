@@ -115,10 +115,6 @@ func main() {
 
 	logCalendarStartup()
 
-	if logFilePath != "" {
-		logInfo("Log file: %s", logFilePath)
-	}
-
 	http.HandleFunc("/health", handleHealth)
 	http.HandleFunc("/enable-prowlarr", handleEnableProwlarr)
 	http.HandleFunc("/radarr-webhook", handleRadarrWebhook)
@@ -144,7 +140,7 @@ func main() {
 	http.HandleFunc("/cleanup/", handleCleanupAction)
 	http.HandleFunc("/", handleCalendar)
 
-	logInfo("Listening on port %s", triggerPort)
+	logInfo("Controllarr is listening on port %s", triggerPort)
 	if err := http.ListenAndServe(":"+triggerPort, logRequests(http.DefaultServeMux)); err != nil {
 		log.Fatalf("HTTP server error: %v", err)
 	}
