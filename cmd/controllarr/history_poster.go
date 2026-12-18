@@ -28,6 +28,12 @@ import (
 // search, which knows the TVDB/TMDB artwork even for titles no longer in the
 // library. The token and API keys never reach the browser.
 
+// posterVersion is in every poster link and saved next to the posters. Bump it
+// to fetch them all again, e.g. once Maintainerr's "days left" overlays (which
+// Plex served as the poster) were taken off: the saved ones and the browsers'
+// copies would otherwise keep them.
+const posterVersion = "2"
+
 const (
 	posterW, posterH = 96, 144
 	posterRetryAfter = 6 * time.Hour // after a miss, don't look again for this long
@@ -53,6 +59,17 @@ func setupPosterStore() {
 		return
 	}
 	posterDir = dir
+	stamp := filepath.Join(dir, "VERSION")
+	if b, _ := os.ReadFile(stamp); strings.TrimSpace(string(b)) != posterVersion {
+		old, _ := filepath.Glob(filepath.Join(dir, "*.jpg"))
+		for _, f := range old {
+			os.Remove(f)
+		}
+		os.WriteFile(stamp, []byte(posterVersion+"\n"), 0644)
+		if len(old) > 0 {
+			logPlex("Plex: history — %s cleared, fetched again as they're needed", plural(len(old), "saved poster"))
+		}
+	}
 }
 
 // posterURL is the row's poster link: the show for an episode, the film
@@ -78,6 +95,7 @@ func posterURL(r playRecord) string {
 	if len(v) == 0 {
 		return ""
 	}
+	v.Set("v", posterVersion)
 	return "/history/poster?" + v.Encode()
 }
 

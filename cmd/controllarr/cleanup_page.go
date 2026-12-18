@@ -1265,7 +1265,7 @@ a.btn { text-decoration: none; display: inline-block; }
 {{if not .Ran}}<div class="empty" style="margin-bottom:1.1rem">The first run starts a minute after Controllarr does.</div>{{end}}
 <div class="cols">
 {{range .Cards}}<a class="ccard" href="/cleanup?c={{.ID}}">
-  <div class="fan">{{range .Posters}}<span style="--o: {{.Off}}; z-index: {{.Z}}"><img src="/history/poster?key={{.Key}}" alt="" loading="lazy"></span>{{else}}<span class="none">Nothing queued</span>{{end}}{{if .More}}<em class="more">+{{.More}}</em>{{end}}</div>
+  <div class="fan">{{range .Posters}}<span style="--o: {{.Off}}; z-index: {{.Z}}"><img src="/history/poster?key={{.Key}}&amp;v=` + posterVersion + `" alt="" loading="lazy"></span>{{else}}<span class="none">Nothing queued</span>{{end}}{{if .More}}<em class="more">+{{.More}}</em>{{end}}</div>
   <div class="cbody">
     <h3>{{.Name}}<span class="n">{{.Count}}</span></h3>
     <p>{{.Blurb}}</p>
@@ -1330,7 +1330,7 @@ a.btn { text-decoration: none; display: inline-block; }
 <h2 class="{{if .Due}}due{{end}}">{{.Head}}<span>{{.Right}}</span></h2>
 <div class="list">
 {{range .Rows}}<div class="row">
-  {{if .Key}}<img class="poster" src="/history/poster?key={{.Key}}" alt="" loading="lazy">{{else}}<div class="poster"></div>{{end}}
+  {{if .Key}}<img class="poster" src="/history/poster?key={{.Key}}&amp;v=` + posterVersion + `" alt="" loading="lazy">{{else}}<div class="poster"></div>{{end}}
   <div class="what">
     <div class="l1">{{.Title}}{{if .Season}}<span class="sn">{{.Season}}</span>{{end}}</div>
     <div class="l2">
@@ -1478,7 +1478,7 @@ func handleCleanupPoster(w http.ResponseWriter, r *http.Request) {
 	if !ok || time.Since(p.at) > 6*time.Hour {
 		img, err := fetchBigPoster(key)
 		if err != nil {
-			http.Redirect(w, r, "/history/poster?key="+key, http.StatusFound)
+			http.Redirect(w, r, "/history/poster?key="+key+"&v="+posterVersion, http.StatusFound)
 			return
 		}
 		p = bigPoster{img, time.Now()}
