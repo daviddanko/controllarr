@@ -65,6 +65,7 @@ func cleanupDueItems(run *cleanupRun, now time.Time) []cleanupDue {
 				continue
 			}
 			if ev, ok := run.Evals[col.ID][key]; !e.Manual && (!ok || !ev.Match || ev.Transient) {
+				logCleanupDebug("Cleanup: %s in %s is due but the rules don't back it this run — it waits", e.Title, col.Name)
 				continue
 			}
 			out = append(out, cleanupDue{col: col, it: it, at: at})
@@ -95,7 +96,7 @@ func cleanupDeleteDue(due []cleanupDue) {
 	var names []string
 	var freed int64
 	for _, d := range due {
-		if err := cleanupDeleteOne(d.col, d.it); err != nil {
+		if err := cleanupDeleteOne(d.col, d.it, "due since "+d.at.Local().Format("2 Jan")); err != nil {
 			logError("Cleanup: ERROR deleting %s from %s — %v (stays queued, tried again next run)", d.it.Label(), d.col.Name, err)
 			continue
 		}
@@ -115,11 +116,12 @@ func cleanupDeleteDue(due []cleanupDue) {
 // cleanupDeleteOne deletes one item and, when that worked, takes it out of
 // every collection and remembers it as handled.
 //
-// Every step is logged; a step that fails goes through logError, so it
-// reaches ntfy too. The caller logs (and alerts) a returned error.
-func cleanupDeleteOne(col *cleanupCollection, it *cleanupItem) error {
+// The log gets one line for it (why says why it went); each step is a debug
+// line, and a step that fails goes through logError, so it reaches ntfy too.
+// The caller logs (and alerts) a returned error.
+func cleanupDeleteOne(col *cleanupCollection, it *cleanupItem, why string) error {
 	name := it.Label()
-	logCleanup("Cleanup: deleting %s from %s (%s)", name, col.Name, humanSize(it.Size))
+	logCleanupDebug("Cleanup: deleting %s from %s (%s)", name, col.Name, humanSize(it.Size))
 	sec, folder := plexScanTarget(it)
 	var err error
 	if it.Kind == "movie" {
@@ -134,7 +136,7 @@ func cleanupDeleteOne(col *cleanupCollection, it *cleanupItem) error {
 		if what, err := seerrClear(it); err != nil {
 			logError("Cleanup: ERROR clearing %s in Seerr — %v (it may still show as available there)", name, err)
 		} else {
-			logCleanup("Cleanup: %s — Seerr: %s", name, what)
+			logCleanupDebug("Cleanup: %s — Seerr: %s", name, what)
 		}
 	}
 	switch {
@@ -144,7 +146,7 @@ func cleanupDeleteOne(col *cleanupCollection, it *cleanupItem) error {
 		if err := plexScanFolder(sec, folder); err != nil {
 			logError("Cleanup: ERROR asking Plex to rescan %s — %v (it drops the item at its next library scan)", folder, err)
 		} else {
-			logCleanup("Cleanup: %s — Plex rescanning %s", name, folder)
+			logCleanupDebug("Cleanup: %s — Plex rescanning %s", name, folder)
 		}
 	}
 
@@ -155,7 +157,7 @@ func cleanupDeleteOne(col *cleanupCollection, it *cleanupItem) error {
 	cleanupState.Handled[it.Key] = &cleanupHandled{Title: it.Label(), At: time.Now(), Size: it.Size}
 	cleanupSaveState()
 	cleanupMu.Unlock()
-	logCleanup("Cleanup: deleted %s from %s — %s freed", name, col.Name, humanSize(it.Size))
+	logCleanup("Cleanup: deleted %s from %s — %s freed (%s)", name, col.Name, humanSize(it.Size), why)
 	plexCleanBundlesSoon()
 	return nil
 }
@@ -174,6 +176,8 @@ var (
 func plexCleanBundlesSoon() {
 	plexCleanMu.Lock()
 	defer plexCleanMu.Unlock()
+	logCleanupDebug("Cleanup: Plex cleans bundles at %s, %s after the last delete",
+		time.Now().Add(plexCleanBundlesDelay).Format("15:04"), formatDuration(plexCleanBundlesDelay))
 	if plexCleanTimer != nil {
 		plexCleanTimer.Reset(plexCleanBundlesDelay)
 		return
@@ -186,7 +190,7 @@ func plexCleanBundlesSoon() {
 			logError("Cleanup: ERROR asking Plex to clean bundles — %v (its weekly task does it)", err)
 			return
 		}
-		logCleanup("Cleanup: Plex cleaning bundles, so deleted items leave no posters behind")
+		logCleanupDebug("Cleanup: Plex cleaning bundles, so deleted items leave no posters behind")
 	})
 }
 
@@ -268,7 +272,7 @@ func deleteMovie(it *cleanupItem) error {
 	if err := radarrCall("DELETE", fmt.Sprintf("/api/v3/movie/%d?deleteFiles=true&addImportExclusion=false", movies[0].ID), nil, nil); err != nil {
 		return fmt.Errorf("Radarr: %w", err)
 	}
-	logCleanup("Cleanup: %s — deleted from Radarr with its files", it.Label())
+	logCleanupDebug("Cleanup: %s — deleted from Radarr with its files", it.Label())
 	return nil
 }
 
@@ -327,7 +331,7 @@ func deleteSeason(col *cleanupCollection, it *cleanupItem) error {
 	if err := sonarrCall("PUT", fmt.Sprintf("/api/v3/series/%d", id), series, nil); err != nil {
 		return fmt.Errorf("Sonarr unmonitor: %w", err)
 	}
-	logCleanup("Cleanup: %s — unmonitored in Sonarr", it.Label())
+	logCleanupDebug("Cleanup: %s — unmonitored in Sonarr", it.Label())
 
 	var files []struct {
 		ID           int `json:"id"`
@@ -346,7 +350,7 @@ func deleteSeason(col *cleanupCollection, it *cleanupItem) error {
 		}
 		deleted++
 	}
-	logCleanup("Cleanup: %s — %s deleted in Sonarr", it.Label(), plural(deleted, "episode file"))
+	logCleanupDebug("Cleanup: %s — %s deleted in Sonarr", it.Label(), plural(deleted, "episode file"))
 
 	if col.Action == "delete-show-if-empty" {
 		deleteShowIfEmpty(id, it)
@@ -371,7 +375,7 @@ func deleteShowIfEmpty(id int, it *cleanupItem) {
 	}
 	if s.Statistics == nil || s.Statistics.EpisodeFileCount > 0 {
 		if s.Statistics != nil {
-			logCleanup("Cleanup: %s still has %s — the show stays in Sonarr", it.Title, plural(s.Statistics.EpisodeFileCount, "episode file"))
+			logCleanupDebug("Cleanup: %s still has %s — the show stays in Sonarr", it.Title, plural(s.Statistics.EpisodeFileCount, "episode file"))
 		}
 		return
 	}
@@ -382,11 +386,11 @@ func deleteShowIfEmpty(id int, it *cleanupItem) {
 			return
 		}
 		if open {
-			logCleanup("Cleanup: %s is empty but another season is still requested in Seerr — the show stays in Sonarr", it.Title)
+			logCleanupDebug("Cleanup: %s is empty but another season is still requested in Seerr — the show stays in Sonarr", it.Title)
 			return
 		}
 	} else if s.Status != "ended" {
-		logCleanup("Cleanup: %s is empty but still running — the show stays in Sonarr", it.Title)
+		logCleanupDebug("Cleanup: %s is empty but still running — the show stays in Sonarr", it.Title)
 		return
 	}
 	if err := sonarrCall("DELETE", fmt.Sprintf("/api/v3/series/%d?deleteFiles=true&addImportListExclusion=false", id), nil, nil); err != nil {

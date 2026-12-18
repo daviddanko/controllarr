@@ -101,7 +101,7 @@ func cleanupLoadLast() {
 	cleanupMu.Lock()
 	cleanupLast = &run
 	cleanupMu.Unlock()
-	logCleanup("Cleanup: showing the run from %s until the next one", run.At.Local().Format("2 Jan 15:04"))
+	logCleanupDebug("Cleanup: showing the run from %s until the next one", run.At.Local().Format("2 Jan 15:04"))
 }
 
 func cleanupCol(id string) *cleanupCollection {
@@ -278,6 +278,8 @@ func runCleanup() {
 		return
 	}
 	run.Snap = snap
+	logCleanupDebug("Cleanup: read %s and %s from Plex, Sonarr and Seerr in %d ms",
+		plural(len(snap.Movies), "movie"), plural(len(snap.Seasons), "season"), time.Since(start).Milliseconds())
 
 	if conf().MaintainerrURL != "" {
 		if run.Maint, err = maintainerrCollections(); err != nil {
@@ -321,6 +323,9 @@ func cleanupApply(run *cleanupRun, start time.Time) []cleanupDue {
 					delete(entries, it.Key)
 				}
 				continue
+			}
+			if e != nil && !ev.Match && ev.Transient {
+				logCleanupDebug("Cleanup: %s stays in %s — a value couldn't be read this run", it.Label(), col.Name)
 			}
 			switch {
 			case ev.Match && e == nil:
@@ -367,8 +372,39 @@ func cleanupApply(run *cleanupRun, start time.Time) []cleanupDue {
 		}
 	}
 	cleanupSaveState()
-	logCleanup("Cleanup: run done in %d ms — %d added, %d removed", time.Since(start).Milliseconds(), added, removed)
+	done := logCleanupDebug
+	if added+removed > 0 {
+		done = logCleanup
+	}
+	done("Cleanup: run done in %d ms — %d added, %d removed", time.Since(start).Milliseconds(), added, removed)
+	logCleanupDebug("Cleanup: %s", cleanupQueueSummary(start))
 	return cleanupDueItems(run, start)
+}
+
+// cleanupQueueSummary says how much is queued and what goes next, for the
+// debug log. The caller holds cleanupMu.
+func cleanupQueueSummary(now time.Time) string {
+	queued, due := 0, 0
+	var next time.Time
+	nextTitle := ""
+	for _, col := range cleanupCols {
+		for _, e := range cleanupState.Collections[col.ID] {
+			queued++
+			at := dueAt(e, col)
+			if !now.Before(at) {
+				due++
+				continue
+			}
+			if next.IsZero() || at.Before(next) {
+				next, nextTitle = at, e.Title
+			}
+		}
+	}
+	s := fmt.Sprintf("%d queued, %d due", queued, due)
+	if nextTitle != "" {
+		s += fmt.Sprintf(" — next: %s on %s", nextTitle, next.Local().Format("2 Jan"))
+	}
+	return s
 }
 
 func (s *cleanupSnapshot) items(col *cleanupCollection) []*cleanupItem {
@@ -406,7 +442,7 @@ func handleCleanupAction(w http.ResponseWriter, r *http.Request) {
 	case "run":
 		select {
 		case cleanupKick <- struct{}{}:
-			logCleanup("Cleanup: run requested from the page")
+			logCleanupDebug("Cleanup: run requested from the page")
 		default:
 		}
 		// give a quick run the chance to land before the page reloads
@@ -482,8 +518,8 @@ func cleanupDeleteNow(key, colID string) string {
 	if it == nil {
 		return "That isn't in the collection any more."
 	}
-	logCleanup("Cleanup: delete %s now — asked on the page", it.Label())
-	if err := cleanupDeleteOne(col, it); err != nil {
+	logCleanupDebug("Cleanup: delete %s now — asked on the page", it.Label())
+	if err := cleanupDeleteOne(col, it, "Delete now on the page"); err != nil {
 		logError("Cleanup: ERROR deleting %s from %s — %v", it.Label(), col.Name, err)
 		return fmt.Sprintf("Couldn't delete %s: %v", it.Label(), err)
 	}

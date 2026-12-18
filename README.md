@@ -161,7 +161,7 @@ A value changed on [`/settings`](#settings) wins over its env var here; the env 
 ### General (optional)
 | Variable | Default | Description |
 |---|---|---|
-| `LOG_LEVEL` | `info` | Set to `debug` to log routine heartbeat lines (qBit maintenance runs, Plex next-stop times, skipped/untargeted sessions) that are otherwise suppressed |
+| `LOG_LEVEL` | `info` | Set to `debug` to log every step, not just what changed: qBit runs and Plex stop times with nothing to do, each step of a cleanup delete, every days-left poster put or taken back, the cleanup queue after each run, how long Plex/Sonarr/Seerr and the calendar took, webhooks that aren't upgrades, and every request that isn't a page view (webhooks, Dispatch buttons, the pages' forms) |
 
 ### Prowlarr (required)
 | Variable | Default | Description |

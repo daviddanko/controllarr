@@ -145,7 +145,7 @@ func main() {
 	http.HandleFunc("/", handleCalendar)
 
 	logInfo("Listening on port %s", triggerPort)
-	if err := http.ListenAndServe(":"+triggerPort, nil); err != nil {
+	if err := http.ListenAndServe(":"+triggerPort, logRequests(http.DefaultServeMux)); err != nil {
 		log.Fatalf("HTTP server error: %v", err)
 	}
 }

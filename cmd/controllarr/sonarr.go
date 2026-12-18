@@ -52,6 +52,7 @@ func handleSonarrWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !payload.IsUpgrade {
+		logArrDebug("Sonarr: webhook %s for %s — not an upgrade, nothing to send", payload.EventType, payload.Series.Title)
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}

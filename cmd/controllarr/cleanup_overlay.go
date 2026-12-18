@@ -146,17 +146,19 @@ func overlaySync() {
 				continue
 			}
 			put++
+			logCleanupDebug("Cleanup: days-left poster — %s: %s", w[0], w[1])
 		case !wanted && cur != nil:
 			if err := overlayRestore(key, cur); err != nil {
 				fails = append(fails, fmt.Sprintf("%s: %v", cur.Title, err))
 				continue
 			}
 			restored++
+			logCleanupDebug("Cleanup: days-left poster — %s: back to the original", cur.Title)
 		}
 	}
 	overlaySave()
 	if put+restored > 0 {
-		logCleanup("Cleanup: days-left posters — %d updated, %d back to the original", put, restored)
+		logCleanupDebug("Cleanup: days-left posters — %d updated, %d back to the original", put, restored)
 	}
 	switch {
 	case len(fails) > 0 && !overlayFailed:

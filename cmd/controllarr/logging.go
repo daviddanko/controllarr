@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
+	"net/http"
 	"os"
 	"strings"
 	"time"
@@ -50,17 +52,22 @@ func logQbit(format string, args ...interface{}) {
 	log.Printf(colorTeal+format+colorReset, args...)
 }
 
-func logQbitDebug(format string, args ...interface{}) {
+// The *Debug helpers log only with Debug logging on (LOG_LEVEL=debug or the
+// switch on /settings): every step and every "nothing to do", for working out
+// what happened. Without it the log keeps to what changed, and errors.
+
+func logDebug(color, format string, args ...interface{}) {
 	if conf().Debug {
-		log.Printf(colorTeal+format+colorReset, args...)
+		log.Printf(color+format+colorReset, args...)
 	}
 }
 
-func logPlexDebug(format string, args ...interface{}) {
-	if conf().Debug {
-		log.Printf(colorGold+format+colorReset, args...)
-	}
-}
+func logInfoDebug(format string, args ...interface{})     { logDebug(colorBlue, format, args...) }
+func logQbitDebug(format string, args ...interface{})     { logDebug(colorTeal, format, args...) }
+func logPlexDebug(format string, args ...interface{})     { logDebug(colorGold, format, args...) }
+func logCleanupDebug(format string, args ...interface{})  { logDebug(colorCoral, format, args...) }
+func logArrDebug(format string, args ...interface{})      { logDebug(colorCyan, format, args...) }
+func logCalendarDebug(format string, args ...interface{}) { logDebug(colorViolet, format, args...) }
 
 func logError(format string, args ...interface{}) {
 	msg := fmt.Sprintf(format, args...)
@@ -161,4 +168,40 @@ func trimOldLogLines(path string, days int) {
 		return
 	}
 	os.WriteFile(path, []byte(strings.Join(kept, "\n")+"\n"), 0644)
+}
+
+// ── Request log ───────────────────────────────────────────────────────────────
+
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (s *statusRecorder) WriteHeader(code int) {
+	s.status = code
+	s.ResponseWriter.WriteHeader(code)
+}
+
+// logRequests puts every request that does something (anything but GET and
+// HEAD: webhooks, Dispatch buttons, the pages' forms) in the debug log, with
+// who sent it, the answer and how long it took. Page views and posters stay
+// out, or they'd bury the rest.
+func logRequests(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet || r.Method == http.MethodHead || !conf().Debug {
+			next.ServeHTTP(w, r)
+			return
+		}
+		start := time.Now()
+		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+		next.ServeHTTP(rec, r)
+		from := r.RemoteAddr
+		if host, _, err := net.SplitHostPort(from); err == nil {
+			from = host
+		}
+		if fwd := r.Header.Get("X-Forwarded-For"); fwd != "" {
+			from = strings.TrimSpace(strings.Split(fwd, ",")[0])
+		}
+		logInfoDebug("HTTP: %s %s from %s — %d in %d ms", r.Method, r.URL.Path, from, rec.status, time.Since(start).Milliseconds())
+	})
 }

@@ -121,7 +121,7 @@ func TestDeleteMovieLikeMaintainerr(t *testing.T) {
 	col := &cleanupCollection{ID: "movies", Name: "Movies", Action: "delete"}
 	cleanupState.Collections["movies"] = map[string]*cleanupEntry{"42": {Title: "Dune (2021)"}}
 	it := &cleanupItem{Key: "42", Kind: "movie", Title: "Dune", Year: 2021, TMDB: 438631}
-	if err := cleanupDeleteOne(col, it); err != nil {
+	if err := cleanupDeleteOne(col, it, "test"); err != nil {
 		t.Fatal(err)
 	}
 	want := []string{
@@ -151,7 +151,7 @@ func TestDeleteSeasonEndedShowGoesWhenEmpty(t *testing.T) {
 	setupDeleteTest(t, f)
 	col := &cleanupCollection{ID: "ended", Name: "Ended shows", Seasons: true, Action: "delete-show-if-empty"}
 	it := &cleanupItem{Key: "502", Kind: "season", Title: "The Wire", Season: 2, ShowKey: "500", TVDB: 79126, TMDB: 1438}
-	if err := cleanupDeleteOne(col, it); err != nil {
+	if err := cleanupDeleteOne(col, it, "test"); err != nil {
 		t.Fatal(err)
 	}
 	got := f.writes()
@@ -191,7 +191,7 @@ func TestDeleteSeasonKeepsShowWithOtherRequestOpen(t *testing.T) {
 	setupDeleteTest(t, f)
 	col := &cleanupCollection{ID: "ended", Name: "Ended shows", Seasons: true, Action: "delete-show-if-empty"}
 	it := &cleanupItem{Key: "502", Kind: "season", Title: "The Wire", Season: 2, ShowKey: "500", TVDB: 79126, TMDB: 1438}
-	if err := cleanupDeleteOne(col, it); err != nil {
+	if err := cleanupDeleteOne(col, it, "test"); err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range f.writes() {
@@ -209,7 +209,7 @@ func TestDeleteFailsClosedWhenNotInRadarr(t *testing.T) {
 	setConf(c)
 	cleanupState.Collections["movies"] = map[string]*cleanupEntry{"42": {Title: "Dune"}}
 	col := &cleanupCollection{ID: "movies", Name: "Movies", Action: "delete"}
-	if err := cleanupDeleteOne(col, &cleanupItem{Key: "42", Kind: "movie", Title: "Dune", TMDB: 1}); err == nil {
+	if err := cleanupDeleteOne(col, &cleanupItem{Key: "42", Kind: "movie", Title: "Dune", TMDB: 1}, "test"); err == nil {
 		t.Fatal("deleted without Radarr")
 	}
 	if cleanupState.Collections["movies"]["42"] == nil {
@@ -262,7 +262,7 @@ func TestDeleteCleansPlexBundles(t *testing.T) {
 	col := &cleanupCollection{ID: "movies", Name: "Movies", Action: "delete"}
 	cleanupState.Collections["movies"] = map[string]*cleanupEntry{"42": {Title: "Dune (2021)"}}
 	it := &cleanupItem{Key: "42", Kind: "movie", Title: "Dune", Year: 2021, TMDB: 438631}
-	if err := cleanupDeleteOne(col, it); err != nil {
+	if err := cleanupDeleteOne(col, it, "test"); err != nil {
 		t.Fatal(err)
 	}
 	plexCleanMu.Lock()

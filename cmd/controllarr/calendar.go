@@ -205,11 +205,21 @@ func getCalendar(start, end time.Time, noCache bool) ([]calEntry, []string, time
 			delete(calCache, k)
 		}
 	}
+	t0 := time.Now()
 	entries, warnings := buildCalendar(start, end)
+	logCalendarDebug("Calendar: fetched %s from %s on in %d ms%s", plural(len(entries), "item"),
+		start.Format("2 Jan"), time.Since(t0).Milliseconds(), calWarnSuffix(warnings))
 	e := calCacheEntry{entries: entries, warnings: warnings, at: time.Now()}
 	calCache[key] = e
 	go prewarmPosters(entries)
 	return e.entries, e.warnings, e.at
+}
+
+func calWarnSuffix(w []string) string {
+	if len(w) == 0 {
+		return ""
+	}
+	return " — " + strings.Join(w, "; ")
 }
 
 // ── Poster proxy ──────────────────────────────────────────────────────────────

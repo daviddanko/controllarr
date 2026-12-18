@@ -54,6 +54,7 @@ func handleRadarrWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !payload.IsUpgrade {
+		logArrDebug("Radarr: webhook %s for %s — not an upgrade, nothing to send", payload.EventType, payload.Movie.Title)
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
