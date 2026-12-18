@@ -601,30 +601,22 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 			}
 			return rows[i].Title+rows[i].Season < rows[j].Title+rows[j].Season
 		})
-		// One list, first out first: a header for what's due (shadow mode), then
-		// everything else in the order it leaves. Each tile carries its own day.
-		var sizes [2]int64
+		// One list, first out first: what's due (shadow mode) under its own
+		// header, then everything else in the order it leaves, with no header:
+		// the panel and the top stats already give the count and size, and each
+		// tile carries its own day.
 		for _, row := range rows {
 			g := len(pg.Groups) - 1
 			if g < 0 || pg.Groups[g].Due != row.Due {
-				head := "Leaving"
-				if row.Due {
-					head = "Due"
-				}
-				pg.Groups = append(pg.Groups, cuGroup{Head: head, Due: row.Due})
+				pg.Groups = append(pg.Groups, cuGroup{Due: row.Due})
 				g++
 			}
 			pg.Groups[g].Rows = append(pg.Groups[g].Rows, row)
-			if it := byKey[row.Key]; it != nil {
-				sizes[g] += it.Size
-			}
 		}
 		for i := range pg.Groups {
-			g := &pg.Groups[i]
-			if g.Due {
+			if g := &pg.Groups[i]; g.Due {
+				g.Head = "Due"
 				g.Right = fmt.Sprintf("%s · shadow mode, not deleted", cuItems(len(g.Rows)))
-			} else {
-				g.Right = fmt.Sprintf("%s · %s", cuItems(len(g.Rows)), humanSize(sizes[i]))
 			}
 		}
 		pg.Empty = "Nothing queued."
@@ -1035,6 +1027,7 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 
 /* ── a collection: big posters, season art for seasons ── */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 1.4rem 1rem; }
+.grid + .grid { margin-top: 1.75rem; }
 .tile { min-width: 0; position: relative; }
 .art { position: relative; aspect-ratio: 2 / 3; border-radius: 10px; overflow: hidden; background: var(--surface-2); border: 1px solid var(--line-soft); }
 .art img { display: block; width: 100%; height: 100%; object-fit: cover; }
@@ -1294,7 +1287,7 @@ a.btn { text-decoration: none; display: inline-block; }
 {{if .MaintErr}}<div class="alert">Couldn't read Maintainerr for the comparison: {{.MaintErr}}</div>{{end}}
 {{$p := .}}
 {{if .Grid}}{{range .Groups}}
-<h2 class="{{if .Due}}due{{end}}">{{.Head}}<span>{{.Right}}</span></h2>
+{{if .Head}}<h2 class="{{if .Due}}due{{end}}">{{.Head}}<span>{{.Right}}</span></h2>{{end}}
 <div class="grid">
 {{range .Rows}}<div class="tile">
   <div class="art" tabindex="0">
