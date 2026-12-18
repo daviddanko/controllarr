@@ -883,6 +883,7 @@ h1 a:hover { color: var(--text-dim); }
 /* on wide screens the rules get two columns' worth of room, their groups side by side */
 @media (min-width: 900px) {
   .fgrid.wq { grid-template-columns: minmax(11rem, 1fr) minmax(0, 3.3fr); }
+  .fgrid.wq .status { grid-column: 2; } /* its line starts where Add by hand's does, not under Collections */
   .rgroups { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .7rem 1.75rem; }
   .rgroups .rgroup + .rgroup { margin-top: 0; }
   .qual .add { flex-direction: row; }
@@ -911,7 +912,7 @@ h1 a:hover { color: var(--text-dim); }
   text-shadow: .35px 0 0 currentColor, -.35px 0 0 currentColor; } /* bolder without the button changing width */
 /* run status: the least important part, so it sits in the panel's bottom-right corner */
 .status { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .5rem 1rem;
-  margin-top: 1.1rem; padding-top: .8rem; border-top: 1px solid var(--line-soft); font-size: .76rem; color: var(--text-dim); }
+  grid-column: 1 / -1; margin-top: 1.1rem; padding-top: .8rem; border-top: 1px solid var(--line-soft); font-size: .76rem; color: var(--text-dim); }
 .status .st { display: flex; align-items: center; gap: .5rem; }
 .status a.st { text-decoration: none; }
 .status a.st:hover { color: var(--text); }
@@ -1261,11 +1262,11 @@ a.btn { text-decoration: none; display: inline-block; }
 <select name="key">{{range $.Candidates}}<option value="{{.ID}}">{{.Label}}</option>{{end}}</select>
 <button class="btn">Add to {{.Name}}</button></form></div>{{end}}</div>
 {{end}}
-</div>
 <div class="status">
 {{if and .HasMaint .Ran (not .MaintErr) .Differences}}<a class="st" href="/cleanup?c=diff"><i class="dot bad"></i>{{.Differences}} not like Maintainerr</a>{{end}}
 {{if .Ran}}<div class="faint">Last run {{.LastRun}} · took {{.RunTook}}{{if .NextRun}} · next {{.NextRun}}{{end}}</div>{{end}}
 <div class="acts"><a class="btn" href="/cleanup?c=test">Test media</a><form method="post" action="/cleanup/run"><input type="hidden" name="back" value="{{.Back}}"><button class="btn">Run now</button></form></div>
+</div>
 </div>
 </details>
 {{if .Err}}<div class="alert">Last run failed: {{.Err}}{{if .Groups}} — showing the run before it.{{end}}</div>{{end}}
