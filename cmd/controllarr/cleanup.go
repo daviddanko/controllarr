@@ -14,7 +14,7 @@ import (
 
 // ── Cleanup: Maintainerr-style collections ────────────────────────────────────
 //
-// On when SEERR_URL is set. Every CLEANUP_INTERVAL_HOURS the fixed rules
+// On when seerr.url is set. Once a day at cleanup.time the fixed rules
 // (cleanup_rules.go) run against Plex, Seerr and Sonarr. An item that matches
 // enters its collection with that date; one that stops matching leaves it
 // (unless it was added by hand, or a value couldn't be read this run). Once an
@@ -215,7 +215,7 @@ func cleanupMissed(last, now time.Time) bool {
 }
 
 func cleanupLoop() {
-	// The rules run once a day at CLEANUP_TIME. A run missed while the
+	// The rules run once a day at cleanup.time. A run missed while the
 	// container was down happens a minute after start (to let Plex & co come
 	// up after a host reboot); Run now and rule changes run at once and leave
 	// the daily time as it is.

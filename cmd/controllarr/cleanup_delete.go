@@ -15,7 +15,7 @@ import (
 
 // ── Cleanup: deleting what's due ──────────────────────────────────────────────
 //
-// Off unless CLEANUP_DELETE (or the switch on /settings) is on. Each item is
+// Off unless cleanup.delete (or the switch on /settings) is on. Each item is
 // handled the way Maintainerr handles the same collections:
 //
 //   - a movie is deleted from Radarr with its files (no import exclusion);

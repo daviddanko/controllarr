@@ -23,10 +23,10 @@ import (
 // the days left written at the bottom (overlay.go draws it), the way
 // Maintainerr did. The original is saved to /config/cleanup/overlays first, and put
 // back once the item leaves (kept, taken out, no longer matching) or the
-// switch (CLEANUP_OVERLAYS, or Days-left posters on /settings) goes off.
+// switch (cleanup.days_left_posters, or Days-left posters on /settings) goes off.
 //
 // The posters are brought up to date after every cleanup run (daily at
-// CLEANUP_TIME, when every count goes down by one) and after a change on the
+// cleanup.time, when every count goes down by one) and after a change on the
 // page or on /settings. Not on start.
 // controllarr's own pages keep showing the saved original.
 

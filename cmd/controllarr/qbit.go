@@ -39,8 +39,8 @@ func (t QbitTorrent) hasTag(name string) bool {
 }
 
 // limits returns the seed-time (days) and ratio limits for the torrent:
-// the short-tag limits when it carries QBIT_SHORT_TAG, the long-tag limits
-// when it carries QBIT_LONG_TAG, else the defaults. A negative value means
+// the short-tag limits when it carries qbittorrent.short.tag, the long-tag limits
+// when it carries qbittorrent.long.tag, else the defaults. A negative value means
 // no limit.
 func (t QbitTorrent) limits() (seedDays, ratio float64) {
 	if t.hasTag(conf().QbitShortTag) {
