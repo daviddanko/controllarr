@@ -207,19 +207,19 @@ h1 a:hover { color: var(--text-dim); }
 .bar a.link:hover { color: var(--arr); }
 form { display: flex; gap: .4rem; }
 input[type=search] {
-  background: var(--surface); border: 1px solid var(--line-soft); border-radius: 9px;
+  background: var(--surface); border: 1px solid var(--line-soft); border-radius: 10px;
   color: var(--text); padding: .35rem .6rem; font-size: .85rem; min-width: 12rem;
 }
 input[type=search]:focus { outline: none; border-color: var(--arr); }
 button {
-  background: var(--surface); border: 1px solid var(--line-soft); border-radius: 9px;
+  background: var(--surface); border: 1px solid var(--line-soft); border-radius: 10px;
   color: var(--text-dim); padding: .35rem .7rem; font-size: .85rem; cursor: pointer;
 }
 button:hover { color: var(--arr); border-color: var(--arr); }
 
 .meta { color: var(--text-faint); font-size: .8rem; margin: .8rem 0 0; text-align: right; }
 .log {
-  background: var(--surface); border: 1px solid var(--line-soft); border-radius: 12px;
+  background: var(--surface); border: 1px solid var(--line-soft); border-radius: 10px;
   padding: .9rem 1rem; overflow-x: auto;
   font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 }
@@ -238,7 +238,7 @@ button:hover { color: var(--arr); border-color: var(--arr); }
 .ln.sep      { height: 0; margin: .75rem 0; border-top: 1px solid var(--line-soft); font-size: 0; overflow: hidden; }
 .empty {
   color: var(--text-faint); padding: 3rem 1rem; text-align: center;
-  border: 1px dashed var(--line-soft); border-radius: 12px; font-size: .9rem;
+  border: 1px dashed var(--line-soft); border-radius: 10px; font-size: .9rem;
 }
 @media (max-width: 760px) {
   .sub + .sub { display: none; }

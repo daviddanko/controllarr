@@ -203,7 +203,7 @@ main { max-width: 820px; margin: 0 auto; }
   padding: .68rem .9rem; border-radius: 10px; margin-bottom: .5rem;
   background: var(--c); color: #14161c;
 }
-.pbody { background: var(--surface); border-radius: 14px; overflow: hidden; }
+.pbody { background: var(--surface); border-radius: 10px; overflow: hidden; }
 .part h2 { display: flex; align-items: center; gap: .55rem; margin: 0; font-size: 1.02rem; font-weight: 650; color: #14161c; }
 .part h2 i { display: none; }
 .part header p { margin: 0; font-size: .82rem; color: rgba(20, 22, 28, .72); font-weight: 500; text-align: right; }
@@ -222,7 +222,7 @@ main { max-width: 820px; margin: 0 auto; }
 .lead { font-size: .82rem; color: var(--text-faint); }
 /* every field is one box the full width of the column; a unit sits inside it on the right */
 .fx {
-  flex: 1; min-width: 0; display: flex; align-items: center; gap: .5rem; background: var(--bg); border: 1px solid var(--surface-2); border-radius: 9px;
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: .5rem; background: var(--bg); border: 1px solid var(--surface-2); border-radius: 10px;
   padding: 0 .65rem; transition: border-color .12s, box-shadow .12s;
 }
 .fx:focus-within { border-color: var(--c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 18%, transparent); }
@@ -249,7 +249,7 @@ main { max-width: 820px; margin: 0 auto; }
 
 .save {
   position: sticky; bottom: 1rem; z-index: 5; display: flex; align-items: center; gap: 1rem; justify-content: flex-end;
-  margin-top: 1.4rem; padding: .7rem .8rem .7rem 1.1rem; border-radius: 12px;
+  margin-top: 1.4rem; padding: .7rem .8rem .7rem 1.1rem; border-radius: 10px;
   background: rgba(28, 31, 39, .85); border: 1px solid var(--line-soft);
   backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
 }
@@ -261,22 +261,22 @@ main { max-width: 820px; margin: 0 auto; }
 .save .st.ok { color: var(--ok); }
 .save .st.bad { color: var(--err); }
 .save button {
-  background: var(--text); color: var(--bg); border: 0; border-radius: 9px; padding: .45rem 1.1rem; font-weight: 650; font-size: .88rem; cursor: pointer;
+  background: var(--text); color: var(--bg); border: 0; border-radius: 10px; padding: .45rem 1.1rem; font-weight: 650; font-size: .88rem; cursor: pointer;
 }
 .save button:disabled { background: var(--surface-2); color: var(--text-faint); cursor: default; }
 .note { font-size: .78rem; color: var(--text-faint); margin: 1rem .2rem 0; line-height: 1.5; }
 /* settings whose saved value isn't the env's, and what to put in the env */
-.drift { display: inline-block; margin-left: .5rem; padding: 0 .4rem; border-radius: 5px; vertical-align: .1em;
+.drift { display: inline-block; margin-left: .5rem; padding: 0 .4rem; border-radius: 10px; vertical-align: .1em;
   font-size: .68rem; font-weight: 650; letter-spacing: .02em; line-height: 1.5;
   color: var(--err); background: rgba(255, 107, 107, .12); border: 1px solid rgba(255, 107, 107, .3); }
-.driftbox { margin: 0 0 1.1rem; padding: .9rem 1.2rem 1rem; border-radius: 14px;
+.driftbox { margin: 0 0 1.1rem; padding: .9rem 1.2rem 1rem; border-radius: 10px;
   background: rgba(255, 107, 107, .08); border: 1px solid rgba(255, 107, 107, .45); }
 .driftbox header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .driftbox b { color: var(--err); font-weight: 650; }
 .driftbox p { margin: .2rem 0 .6rem; font-size: .82rem; color: var(--text-faint); }
-.driftbox pre { margin: 0; padding: .6rem .75rem; border-radius: 9px; background: var(--bg); border: 1px solid var(--surface-2);
+.driftbox pre { margin: 0; padding: .6rem .75rem; border-radius: 10px; background: var(--bg); border: 1px solid var(--surface-2);
   font-size: .8rem; color: var(--text); white-space: pre-wrap; word-break: break-all; }
-.driftbox button { background: none; border: 1px solid rgba(255, 107, 107, .4); border-radius: 8px; color: var(--err);
+.driftbox button { background: none; border: 1px solid rgba(255, 107, 107, .4); border-radius: 10px; color: var(--err);
   padding: .2rem .7rem; font-size: .78rem; cursor: pointer; }
 .driftbox button:hover { background: rgba(255, 107, 107, .12); }
 .note em { font-style: normal; color: var(--text-dim); }

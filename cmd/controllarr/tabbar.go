@@ -43,7 +43,7 @@ html { background: #14161c; color-scheme: dark; }
     margin: 0 -1rem .9rem; padding: 0 1.25rem; border-bottom: 1px solid #262a35;
     color: #e8eaef; text-decoration: none; font-size: 1.05rem; font-weight: 650; letter-spacing: -.01em;
   }
-  .rail .brand img { width: 1.6rem; height: 1.6rem; border-radius: 7px; }
+  .rail .brand img { width: 1.6rem; height: 1.6rem; border-radius: 10px; }
   /* Like dankoot: big rows, the current page a solid button in its colour. */
   .rail .rnav { display: flex; flex-direction: column; gap: .35rem; }
   .rail .rnav a {
@@ -92,7 +92,7 @@ var tabbarPages = []struct{ path, label, color, icon string }{
 	{"/history", "History", "#ffd166", `<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>`},
 	{"/cleanup", "Cleanup", "#ff8a5b", `<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10.5 11v5M13.5 11v5"/>`},
 	{"/logs", "Logs", "#7dd3a8", `<path d="M5 6.5h14M5 12h14M5 17.5h9"/>`},
-	{"/settings", "Settings", "#a78bfa", `<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>`},
+	{"/settings", "Settings", "#c5cad3", `<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>`},
 }
 
 func tabbarHTML(active string) string {

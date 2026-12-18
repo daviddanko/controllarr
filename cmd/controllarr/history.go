@@ -1169,7 +1169,7 @@ h1 a:hover { color: var(--text-dim); }
 .stat span { font-size: .64rem; color: var(--text-faint); text-transform: uppercase; letter-spacing: .07em; font-weight: 600; }
 
 /* ── filters: a closed panel at the top of the list; the bar says what's on ── */
-.filters { background: var(--surface); border: 1px solid rgba(255, 209, 102, .22); border-radius: 12px; padding: 0 1rem; margin-bottom: 1.25rem; }
+.filters { background: var(--surface); border: 1px solid rgba(255, 209, 102, .22); border-radius: 10px; padding: 0 1rem; margin-bottom: 1.25rem; }
 .filters:hover, .filters[open] { border-color: rgba(255, 209, 102, .38); }
 .filters > summary {
   display: flex; align-items: center; gap: .6rem; padding: .65rem 0; cursor: pointer; list-style: none;
@@ -1188,7 +1188,7 @@ h1 a:hover { color: var(--text-dim); }
 .fgrid { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: .7rem 1rem; align-items: start; margin-top: 1.1rem; }
 .fgrid .sep { grid-column: 1 / -1; height: 1px; background: var(--line-soft); margin: .15rem 0; }
 .search input {
-  width: 100%; background: var(--bg); border: 1px solid var(--line-soft); border-radius: 9px;
+  width: 100%; background: var(--bg); border: 1px solid var(--line-soft); border-radius: 10px;
   color: var(--text); padding: .45rem .7rem; font-size: .85rem;
 }
 .search input:focus { outline: none; border-color: var(--arr); }
@@ -1202,7 +1202,7 @@ h1 a:hover { color: var(--text-dim); }
 .chips { display: flex; flex-wrap: wrap; gap: .35rem; }
 .chips a {
   display: inline-flex; align-items: baseline; gap: .45rem;
-  padding: .3rem .7rem; border-radius: 8px; border: 1px solid var(--line-soft); background: var(--bg);
+  padding: .3rem .7rem; border-radius: 10px; border: 1px solid var(--line-soft); background: var(--bg);
   text-decoration: none; font-size: .82rem; line-height: 1.25; color: var(--text-dim); white-space: nowrap;
 }
 .chips a small { color: var(--text-faint); font-size: .72rem; font-variant-numeric: tabular-nums; }
@@ -1231,13 +1231,13 @@ h2.now span { color: var(--text-faint); }
 .nowgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
 .nrow {
   display: grid; grid-template-columns: 4.9rem minmax(0, 1fr) auto; grid-template-rows: auto 1fr auto auto;
-  gap: .3rem 1.25rem; padding: .85rem 1rem .85rem .85rem; border-radius: 12px;
+  gap: .3rem 1.25rem; padding: .85rem 1rem .85rem .85rem; border-radius: 10px;
   background: rgba(255, 209, 102, .045); border: 1px solid rgba(255, 209, 102, .22);
 }
 /* Fixed slots, so nothing moves when a stream pauses: poster down the left,
    title with the state right after it + Stop, user and device, then at the
    bottom the stream tags and the bar. */
-.nrow .poster { grid-column: 1; grid-row: 1 / -1; width: 4.9rem; height: 7.35rem; align-self: center; border-radius: 6px; object-fit: cover; }
+.nrow .poster { grid-column: 1; grid-row: 1 / -1; width: 4.9rem; height: 7.35rem; align-self: center; border-radius: 10px; object-fit: cover; }
 .nrow .l1 { grid-column: 2; grid-row: 1; align-self: center; }
 .nrow .stop.nstop { grid-column: 3; grid-row: 1; justify-self: end; }
 .nrow .l2 { grid-column: 2 / -1; grid-row: 2; align-self: start; margin: 0; }
@@ -1265,7 +1265,7 @@ h2.now span { color: var(--text-faint); }
 .pst { flex: none; display: inline-flex; align-items: center; gap: .2rem; padding: .18rem .55rem .18rem .4rem; border-radius: 99px; background: rgba(255, 209, 102, .14); font-size: .74rem; line-height: 1.3; color: var(--plex); font-weight: 650; text-transform: capitalize; white-space: nowrap; }
 .pst em { font-style: normal; font-weight: 500; text-transform: none; opacity: .75; margin-left: .15rem; }
 .pst svg { width: .8rem; height: .8rem; }
-.list { background: var(--surface); border: 1px solid var(--line-soft); border-radius: 12px; }
+.list { background: var(--surface); border: 1px solid var(--line-soft); border-radius: 10px; }
 /* the same slim gap above, below and left of the poster */
 .row {
   display: grid; grid-template-columns: 4rem minmax(0, 1fr) auto 8rem; gap: 0 .9rem; align-items: center;
@@ -1273,7 +1273,7 @@ h2.now span { color: var(--text-faint); }
 }
 .row .when, .row .prog { margin-left: .35rem; } /* the rest keeps its wider spacing */
 .row:first-child { border-top: 0; }
-.poster { width: 4rem; height: 6rem; border-radius: 6px; object-fit: cover; background: var(--surface-2); display: block; }
+.poster { width: 4rem; height: 6rem; border-radius: 10px; object-fit: cover; background: var(--surface-2); display: block; }
 .what { min-width: 0; }
 .l1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .media { font-weight: 600; text-decoration: none; }
@@ -1291,7 +1291,7 @@ a.media:hover { color: var(--accent); }
 .stop:disabled { opacity: .6; cursor: default; }
 .focus {
   display: flex; justify-content: space-between; align-items: center; gap: .5rem;
-  margin: 0 0 1rem; padding: .45rem .5rem .45rem .7rem; border-radius: 9px;
+  margin: 0 0 1rem; padding: .45rem .5rem .45rem .7rem; border-radius: 10px;
   background: rgba(255, 209, 102, .1); border: 1px solid rgba(255, 209, 102, .45); color: var(--accent); font-weight: 600; font-size: .88rem;
 }
 .focus a { text-decoration: none; font-size: 1.1rem; line-height: 1; padding: 0 .3rem; color: var(--accent); }
@@ -1306,13 +1306,13 @@ a.media:hover { color: var(--accent); }
 .l2 .tm { display: none; }
 /* resolution, remote and stream type all share one tag look; only a video
    transcode is coloured, as the one worth noticing */
-.tag, .pill { display: inline-block; vertical-align: 1px; margin-left: .5rem; font-size: .66rem; font-weight: 600; line-height: 1; letter-spacing: .03em; padding: .2rem .35rem; border-radius: 4px; background: var(--surface-2); color: var(--text-dim); white-space: nowrap; }
+.tag, .pill { display: inline-block; vertical-align: 1px; margin-left: .5rem; font-size: .66rem; font-weight: 600; line-height: 1; letter-spacing: .03em; padding: .2rem .35rem; border-radius: 10px; background: var(--surface-2); color: var(--text-dim); white-space: nowrap; }
 .pill.vtc { color: var(--err); }
 .tip { position: relative; cursor: help; outline: none; }
 .tip:hover::after, .tip:focus::after {
   content: attr(data-tip); position: absolute; left: -.2rem; top: calc(100% + .45rem); z-index: 20;
   width: 17rem; white-space: normal; text-align: left;
-  background: #20242d; border: 1px solid #323846; border-radius: 8px; padding: .55rem .7rem;
+  background: #20242d; border: 1px solid #323846; border-radius: 10px; padding: .55rem .7rem;
   box-shadow: 0 12px 32px rgba(0, 0, 0, .45);
   font-size: .76rem; font-weight: 450; line-height: 1.45; letter-spacing: 0; color: var(--text-dim);
 }
@@ -1343,7 +1343,7 @@ a.media:hover { color: var(--accent); }
 .track .seg.rest.on { background: rgba(255, 255, 255, .12); }
 .pop {
   display: none; position: absolute; right: -.4rem; top: calc(100% + .5rem); z-index: 10; min-width: 15rem;
-  background: #1d2129; border: 1px solid #2c313c; border-radius: 12px;
+  background: #1d2129; border: 1px solid #2c313c; border-radius: 10px;
   padding: .7rem .85rem; box-shadow: 0 16px 40px rgba(0, 0, 0, .5);
   font-size: .78rem; white-space: nowrap; font-variant-numeric: tabular-nums;
   grid-template-columns: auto 1fr auto; column-gap: .65rem; row-gap: .1rem;
@@ -1367,7 +1367,7 @@ a.media:hover { color: var(--accent); }
 .meta a { color: var(--text-dim); }
 .empty {
   color: var(--text-faint); padding: 3rem 1rem; text-align: center;
-  border: 1px dashed var(--line-soft); border-radius: 12px; font-size: .9rem;
+  border: 1px dashed var(--line-soft); border-radius: 10px; font-size: .9rem;
 }
 
 @media (max-width: 900px) {
