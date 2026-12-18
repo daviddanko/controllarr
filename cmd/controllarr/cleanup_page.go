@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"html/template"
-	"math"
 	"net/http"
 	"net/url"
 	"sort"
@@ -117,6 +116,15 @@ func humanSize(b int64) string {
 		return fmt.Sprintf("%.0f MB", float64(b)/(1<<20))
 	}
 	return fmt.Sprintf("%d KB", b>>10)
+}
+
+// cuDaysLeft counts calendar days from today to the leave day, so an item that
+// leaves on 16 Jan shows 29 days on 18 Dec whatever the time of day it entered.
+func cuDaysLeft(due, now time.Time) int {
+	d, n := due.Local(), now.Local()
+	dd := time.Date(d.Year(), d.Month(), d.Day(), 12, 0, 0, 0, time.UTC)
+	nd := time.Date(n.Year(), n.Month(), n.Day(), 12, 0, 0, 0, time.UTC)
+	return int(dd.Sub(nd).Hours() / 24)
 }
 
 func cuDay(t time.Time) string {
@@ -291,7 +299,7 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 			due := dueAt(e, col)
 			row := cuRow{Key: k, Title: cuTitle(it, e.Title), Season: seasonTag(it), ColID: col.ID, ColName: col.Name,
 				Since: cuDay(e.Added), LeaveDay: due.Local().Format("Mon 2 Jan"), Manual: e.Manual}
-			row.DaysLeft = int(math.Ceil(due.Sub(now).Hours() / 24))
+			row.DaysLeft = cuDaysLeft(due, now)
 			row.Due = !now.Before(due)
 			if it != nil {
 				row.Size = humanSize(it.Size)
@@ -523,6 +531,8 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 			switch {
 			case g.Due:
 				g.Right = fmt.Sprintf("%s · shadow mode, not deleted", cuItems(n))
+			case g.Rows[0].DaysLeft == 0:
+				g.Right = fmt.Sprintf("today · %s · %s", cuItems(n), humanSize(sizes[i]))
 			case g.Rows[0].DaysLeft == 1:
 				g.Right = fmt.Sprintf("tomorrow · %s · %s", cuItems(n), humanSize(sizes[i]))
 			default:
@@ -627,7 +637,7 @@ func cleanupTestState(run *cleanupRun, it *cleanupItem, now time.Time) (bool, st
 			if !now.Before(due) {
 				return true, "due"
 			}
-			return true, fmt.Sprintf("%dd", int(math.Ceil(due.Sub(now).Hours()/24)))
+			return true, fmt.Sprintf("%dd", cuDaysLeft(due, now))
 		}
 	}
 	for _, c := range cleanupCols {
@@ -689,9 +699,11 @@ func cleanupTestItem(run *cleanupRun, it *cleanupItem, now time.Time) cuTestItem
 	case e != nil:
 		ti.Hit = true
 		due := dueAt(e, col)
-		switch n := int(math.Ceil(due.Sub(now).Hours() / 24)); {
+		switch n := cuDaysLeft(due, now); {
 		case !now.Before(due):
 			ti.Status = "In " + col.Name + " · due"
+		case n == 0:
+			ti.Status = "In " + col.Name + " · leaves today"
 		case n == 1:
 			ti.Status = "In " + col.Name + " · leaves tomorrow"
 		default:
@@ -922,17 +934,31 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
   padding: 2.2rem .5rem .5rem; background: linear-gradient(to bottom, rgba(10, 11, 15, 0), rgba(10, 11, 15, .85));
   opacity: 0; transition: opacity .15s;
 }
-.tile:hover .shade, .tile:focus-within .shade { opacity: 1; }
+.art:hover .shade, .art:focus-within .shade { opacity: 1; }
 .shade form { margin: 0; }
 .shade .ibtn { background: rgba(20, 22, 28, .8); color: var(--text); }
 .shade .ibtn:hover { background: var(--accent); color: #241109; }
 .eps { font-size: .72rem; color: var(--text); font-weight: 600; padding-bottom: .2rem; }
 .tt { margin-top: .55rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ts { font-size: .76rem; color: var(--text-faint); margin-top: .05rem; font-variant-numeric: tabular-nums; }
-.tile .why { margin-top: .25rem; }
-.tile .reason { font-size: .76rem; }
-.tile .pop { left: -.4rem; right: auto; }
-.tile .why.flip .pop { left: auto; right: -.4rem; }
+.nq { color: var(--accent); }
+/* pointing at a poster (or tapping it) shows the rule checks inside it */
+.art { outline: none; }
+.art:focus-visible { border-color: var(--tint-line); }
+.info {
+  position: absolute; inset: 0; z-index: 1; overflow-y: auto; padding: 2.4rem .65rem 3rem;
+  background: rgba(14, 16, 21, .9); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  font-size: .7rem; line-height: 1.4; opacity: 0; visibility: hidden; transition: opacity .15s, visibility .15s;
+  scrollbar-width: none;
+}
+.info::-webkit-scrollbar { display: none; }
+.art:hover .info, .art:focus-within .info { opacity: 1; visibility: visible; }
+.info .facts { margin-bottom: .45rem; padding-bottom: .45rem; }
+.info .checks li { gap: .35rem; padding: .08rem 0; }
+.info .checks li::before { width: .6rem; }
+.info .checks .verdict { margin-top: .35rem; padding-top: .35rem; }
+.art .badge, .art .shade { z-index: 2; }
+.art:hover .shade, .art:focus-within .shade { background: none; }
 .why.up .pop { top: auto; bottom: calc(100% + .5rem); }
 @media (hover: none) { .shade { opacity: 1; background: linear-gradient(to bottom, rgba(10, 11, 15, 0), rgba(10, 11, 15, .7)); } }
 
@@ -1178,10 +1204,15 @@ a.btn { text-decoration: none; display: inline-block; }
 <h2 class="{{if .Due}}due{{end}}">{{.Head}}<span>{{.Right}}</span></h2>
 <div class="grid">
 {{range .Rows}}<div class="tile">
-  <div class="art">
+  <div class="art" tabindex="0">
     <img src="/cleanup/poster?key={{.Key}}" alt="" loading="lazy">
+    {{if .Checks}}<div class="info">
+      {{if .Facts}}<ul class="facts">{{range .Facts}}<li>{{.}}</li>{{end}}</ul>{{end}}
+      <ul class="checks">{{range .Checks}}<li class="{{if .OK}}y{{else if .Unknown}}u{{end}}"><span>{{if .Op}}<em class="{{.Op}}">{{.Op}}</em>{{end}}{{.Label}}</span></li>{{end}}
+      {{if not .Match}}<li class="verdict">Doesn't qualify right now</li>{{end}}</ul>
+    </div>{{end}}
     {{if .Season}}<span class="badge sn">{{.Season}}</span>{{end}}
-    <span class="badge left {{if .Due}}due{{end}}">{{if .Due}}Due{{else}}{{.DaysLeft}}d{{end}}</span>
+    <span class="badge left {{if .Due}}due{{end}}">{{if .Due}}Due{{else if eq .DaysLeft 0}}Today{{else}}{{.DaysLeft}}d{{end}}</span>
     <div class="shade">
       {{if .Episodes}}<span class="eps">{{.Episodes}} {{if eq .Episodes 1}}episode{{else}}episodes{{end}}</span>{{else}}<span></span>{{end}}
       {{if .Manual}}<form method="post" action="/cleanup/drop"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="c" value="{{.ColID}}"><input type="hidden" name="back" value="{{$p.Back}}"><button class="ibtn" title="Take it out again" aria-label="Take out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></form>
@@ -1189,15 +1220,7 @@ a.btn { text-decoration: none; display: inline-block; }
     </div>
   </div>
   <div class="tt" title="{{.Title}}">{{.Title}}</div>
-  <div class="ts">{{.Size}}{{if .Manual}}{{if .Size}} · {{end}}added by hand{{end}}</div>
-  {{if .Checks}}<div class="why" tabindex="0">
-    <span class="reason {{if not .Match}}no{{end}}">{{.Reason}}</span>
-    <div class="pop">
-      {{if .Facts}}<ul class="facts">{{range .Facts}}<li>{{.}}</li>{{end}}</ul>{{end}}
-      <ul class="checks">{{range .Checks}}<li class="{{if .OK}}y{{else if .Unknown}}u{{end}}"><span>{{if .Op}}<em class="{{.Op}}">{{.Op}}</em>{{end}}{{.Label}}</span></li>{{end}}
-      {{if not .Match}}<li class="verdict">Doesn't qualify right now</li>{{end}}</ul>
-    </div>
-  </div>{{end}}
+  <div class="ts">{{.Size}}{{if .Manual}}{{if .Size}} · {{end}}added by hand{{end}}{{if and .Checks (not .Match)}} · <span class="nq" title="Doesn't qualify right now">doesn't qualify</span>{{end}}</div>
 </div>{{end}}
 </div>
 {{else}}
@@ -1211,7 +1234,7 @@ a.btn { text-decoration: none; display: inline-block; }
   <div class="what">
     <div class="l1">{{.Title}}{{if .Season}}<span class="sn">{{.Season}}</span>{{end}}</div>
     <div class="l2">
-      {{if and (not $p.Kept) (not $p.Diff)}}<span class="d tm {{if .Due}}due{{end}}">{{if .Due}}Due{{else}}{{.DaysLeft}}d left{{end}}</span>{{end}}
+      {{if and (not $p.Kept) (not $p.Diff)}}<span class="d tm {{if .Due}}due{{end}}">{{if .Due}}Due{{else if eq .DaysLeft 0}}today{{else}}{{.DaysLeft}}d left{{end}}</span>{{end}}
       {{if .Note}}<span class="d">{{.Note}}</span>{{else if $p.Kept}}<span class="d">Kept since {{.Since}}</span>{{else}}{{if ne $p.Sel .ColID}}<span class="d">{{.ColName}}</span>{{end}}{{if .Size}}<span class="d">{{.Size}}</span>{{end}}{{end}}
       {{if .Manual}}<span class="tag">added by hand</span>{{end}}
     </div>
@@ -1224,7 +1247,7 @@ a.btn { text-decoration: none; display: inline-block; }
       <li class="verdict">{{if .Match}}Qualifies for {{.ColName}}{{else}}Doesn't qualify for {{.ColName}} right now{{end}}</li></ul>
     </div>
   </div>{{else}}<div></div>{{end}}
-  <div class="when">{{if $p.Kept}}{{else if $p.Diff}}{{else if .Due}}<b class="due">Due</b><small>{{.LeaveDay}}</small>{{else}}<b>{{.DaysLeft}}</b> {{if eq .DaysLeft 1}}day{{else}}days{{end}}<small>{{.LeaveDay}}</small>{{end}}</div>
+  <div class="when">{{if $p.Kept}}{{else if $p.Diff}}{{else if .Due}}<b class="due">Due</b><small>{{.LeaveDay}}</small>{{else if eq .DaysLeft 0}}<b class="due">Today</b><small>{{.LeaveDay}}</small>{{else}}<b>{{.DaysLeft}}</b> {{if eq .DaysLeft 1}}day{{else}}days{{end}}<small>{{.LeaveDay}}</small>{{end}}</div>
   {{if $p.Kept}}<form class="i" method="post" action="/cleanup/unkeep"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="back" value="{{$p.Back}}"><button class="ibtn" title="Undo: let the rules pick it again" aria-label="Undo keep"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button></form>
   {{else if $p.Diff}}<div></div>
   {{else if .Manual}}<form class="i" method="post" action="/cleanup/drop"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="c" value="{{.ColID}}"><input type="hidden" name="back" value="{{$p.Back}}"><button class="ibtn" title="Take it out again" aria-label="Take out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></form>

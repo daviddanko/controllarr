@@ -70,6 +70,44 @@ var cleanupOldNames = map[string]string{
 
 func cleanupStatePath() string { return filepath.Join(cleanupDir, "cleanup.json") }
 
+// The last good run is kept on disk too, so after a restart the page shows
+// sizes, posters, rule checks and the Maintainerr comparison straight away
+// instead of waiting for a fresh run.
+func cleanupLastPath() string { return filepath.Join(cleanupDir, "cleanup-last-run.json") }
+
+// cleanupSaveLast writes the last run; the caller holds cleanupMu.
+func cleanupSaveLast(run *cleanupRun) {
+	raw, err := json.Marshal(run)
+	if err != nil {
+		logError("Cleanup: ERROR saving the last run — %v", err)
+		return
+	}
+	tmp := cleanupLastPath() + ".tmp"
+	if err := os.WriteFile(tmp, raw, 0644); err != nil {
+		logError("Cleanup: ERROR saving the last run — %v", err)
+		return
+	}
+	if err := os.Rename(tmp, cleanupLastPath()); err != nil {
+		logError("Cleanup: ERROR saving the last run — %v", err)
+	}
+}
+
+func cleanupLoadLast() {
+	raw, err := os.ReadFile(cleanupLastPath())
+	if err != nil {
+		return
+	}
+	var run cleanupRun
+	if err := json.Unmarshal(raw, &run); err != nil || run.Snap == nil {
+		logError("Cleanup: ERROR reading %s — %v", cleanupLastPath(), err)
+		return
+	}
+	cleanupMu.Lock()
+	cleanupLast = &run
+	cleanupMu.Unlock()
+	logInfo("Cleanup: showing the run from %s until the next one", run.At.Local().Format("2 Jan 15:04"))
+}
+
 func cleanupCol(id string) *cleanupCollection {
 	for _, c := range cleanupCols {
 		if c.ID == id {
@@ -98,6 +136,7 @@ func setupCleanup() {
 		return
 	}
 	cleanupLoadState()
+	cleanupLoadLast()
 	cleanupOn = true
 	s := conf().CleanupRules
 	logInfo("Cleanup: shadow mode, nothing is deleted | movies %dd + %dd, seasons %dd/%dd + %dd | every %s",
@@ -149,10 +188,27 @@ func cleanupSaveState() {
 }
 
 func cleanupLoop() {
-	time.Sleep(time.Minute) // let Plex & co come up after a host reboot
+	// A run from before the restart that is still fresh keeps its schedule;
+	// otherwise run a minute in (to let Plex & co come up after a host reboot).
+	done := time.Time{}
+	cleanupMu.Lock()
+	if cleanupLast != nil && time.Since(cleanupLast.At) < conf().CleanupInterval {
+		done = cleanupLast.At
+	}
+	cleanupMu.Unlock()
+	if done.IsZero() {
+		cleanupMu.Lock()
+		if cleanupLast != nil {
+			cleanupLast.NextRunAt = time.Now().Add(time.Minute)
+		}
+		cleanupMu.Unlock()
+		time.Sleep(time.Minute)
+	}
 	for {
-		runCleanup()
-		done := time.Now()
+		if done.IsZero() {
+			runCleanup()
+			done = time.Now()
+		}
 	wait:
 		for {
 			// a new interval on /settings counts from the last run
@@ -170,6 +226,7 @@ func cleanupLoop() {
 			case <-settingsChanged():
 			}
 		}
+		done = time.Time{}
 	}
 }
 
@@ -208,6 +265,9 @@ func runCleanup() {
 			run = &prev
 		}
 		cleanupLast = run
+		if run.Err == "" {
+			cleanupSaveLast(run)
+		}
 		cleanupMu.Unlock()
 	}()
 
