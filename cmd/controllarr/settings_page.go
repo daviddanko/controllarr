@@ -194,22 +194,21 @@ main { max-width: 820px; margin: 0 auto; }
 @media (min-width: 901px) { .jump { display: none; } }
 .jump i, .part h2 i { width: .5rem; height: .5rem; border-radius: 50%; background: var(--c); flex: none; }
 
-/* a card per part with no outline of its own: only its one-line header is
-   framed in the part's colour, on a faint wash of it (brighter on hover) */
-.part { background: var(--surface); border-radius: 14px; margin-bottom: 1.1rem; overflow: hidden; scroll-margin-top: 1rem; }
+/* a part: its header on its own, like the sidebar's current page (a solid
+   button in the part's colour), and under it, apart, a plain card of fields */
+.part { margin-bottom: 1.6rem; scroll-margin-top: 1rem; }
 .part > header {
   display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .15rem 1.2rem;
-  padding: .8rem 1.2rem; border-radius: 14px 14px 0 0;
-  background: color-mix(in srgb, var(--c) 8%, transparent);
-  border: 1px solid color-mix(in srgb, var(--c) 30%, transparent);
-  transition: border-color .15s;
+  padding: .68rem .9rem; border-radius: 10px; margin-bottom: .5rem;
+  background: var(--c); color: #14161c;
 }
-.part:hover > header, .part:focus-within > header { border-color: color-mix(in srgb, var(--c) 50%, transparent); }
-.part h2 { display: flex; align-items: center; gap: .55rem; margin: 0; font-size: 1.05rem; font-weight: 650; color: var(--c); }
-.part header p { margin: 0; font-size: .82rem; color: var(--text-faint); text-align: right; }
+.pbody { background: var(--surface); border-radius: 14px; overflow: hidden; }
+.part h2 { display: flex; align-items: center; gap: .55rem; margin: 0; font-size: 1.02rem; font-weight: 650; color: #14161c; }
+.part h2 i { display: none; }
+.part header p { margin: 0; font-size: .82rem; color: rgba(20, 22, 28, .72); font-weight: 500; text-align: right; }
 @media (max-width: 640px) { .part header p { text-align: left; } }
 .field { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 18rem); gap: .4rem 1.5rem; align-items: center; padding: .8rem 1.2rem; border-top: 1px solid var(--line-soft); }
-.part > header + .field { border-top: 0; }
+.pbody > .field:first-child { border-top: 0; }
 .field label { font-size: .9rem; font-weight: 600; color: var(--text); }
 .field .help { display: block; font-size: .78rem; color: var(--text-faint); font-weight: 400; margin-top: .05rem; }
 .box { display: flex; align-items: center; gap: .55rem; }
@@ -313,6 +312,7 @@ code { font-size: .74rem; color: var(--text-dim); }
 <form method="post" action="/settings" id="f">
 {{range .Parts}}<section class="part p-{{.ID}}" id="{{.ID}}">
 <header><h2><i></i>{{.Name}}</h2>{{if .Blurb}}<p>{{.Blurb}}</p>{{end}}</header>
+<div class="pbody">
 {{range .Rows}}{{$multi := .Multi}}<div class="field{{range .Fields}}{{if .Err}} bad{{end}}{{end}}{{if .Multi}} multi{{end}}">
   <label{{if not .Multi}} for="{{(index .Fields 0).Key}}"{{end}}>{{.Label}}{{range .Fields}}{{if .Drift}}<span class="drift" title="{{.Key}} in the env is {{if .Default}}{{.Default}}{{else}}empty{{end}}">≠ env</span>{{break}}{{end}}{{end}}{{if .Help}}<span class="help">{{.Help}}</span>{{end}}</label>
   <div class="box">
@@ -322,7 +322,7 @@ code { font-size: .74rem; color: var(--text-dim); }
   {{range .Fields}}{{if .Err}}<div class="msg err">{{if $multi}}{{.Label}}: {{end}}{{.Err}}</div>{{end}}{{end}}
   {{range .Fields}}<div class="msg def" data-for="{{.Key}}" {{if not .Changed}}hidden{{end}}>Env default: {{if eq .Kind "bool"}}{{if eq .Default "true"}}on{{else}}off{{end}}{{else if .Default}}{{.Default}}{{if $multi}} {{if .Unit}}{{.Unit}}{{else}}tag{{end}}{{end}}{{else}}empty{{end}} <button type="button" data-reset="{{.Key}}">Use it</button></div>{{end}}
 </div>
-{{end}}</section>
+{{end}}</div></section>
 {{end}}
 <div class="save">
   <span class="st {{if .Saved}}ok{{end}}{{if .Err}} bad{{end}}" id="st">{{if .Err}}{{.Err}}{{else if .Saved}}{{if .Changed}}Saved{{else}}Nothing changed{{end}}{{else}}Changes count at once, no restart.{{end}}</span>

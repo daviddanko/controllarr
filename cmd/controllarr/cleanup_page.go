@@ -925,7 +925,6 @@ h1 a:hover { color: var(--text-dim); }
 }
 .rhd { font-size: .64rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--accent); margin-bottom: .1rem; padding: 0 .1rem; }
 .rules em, .checks em { font-style: normal; font-size: .64rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--accent); margin-right: .35rem; }
-.note { font-size: .76rem; color: var(--text-faint); line-height: 1.45; margin: .55rem .1rem 0; }
 /* what can be done by hand sits under the fixed rules, behind a line */
 .manual { margin-top: 1.1rem; border-top: 1px solid var(--line-soft); }
 .manual h3 { margin-top: .9rem; }
@@ -1069,8 +1068,10 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 .art { outline: none; }
 .art:focus-visible { border-color: var(--tint-line); }
 .art .badge, .art .shade { z-index: 2; }
+/* until it is placed, a hidden popover lines up with its tile's right edge
+   (not left), so one on the right-hand column can't widen the page */
 .tpop {
-  display: block; position: absolute; left: 0; top: 0; right: auto;
+  display: block; position: absolute; left: auto; top: 0; right: 0;
   opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(4px);
   transition: opacity .14s, visibility .14s, transform .14s;
 }
@@ -1162,11 +1163,17 @@ a.btn { text-decoration: none; display: inline-block; }
 .tcard.hit { border-color: var(--tint-line); }
 .tcard > img { width: 6rem; height: 9rem; flex: none; object-fit: cover; border-radius: 8px; background: var(--surface-2); }
 .tcard .tb { min-width: 0; flex: 1; }
-.tcard .tt { margin: 0; font-size: .95rem; }
-.tcard .ts { margin-bottom: .45rem; }
-.tstat { font-weight: 600; color: var(--text-dim); margin-bottom: .55rem; }
-.tcard.hit .tstat { color: var(--accent); }
-.tcard .facts { border-color: var(--line-soft); }
+.thd { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .6rem; }
+.tcard .tt { margin: 0; font-size: .95rem; font-weight: 600; }
+.tcard .ts { color: var(--text-faint); }
+.tstat { display: inline-block; margin: .45rem 0 .8rem; padding: .12rem .6rem; border-radius: 99px; font-size: .74rem; font-weight: 600;
+  color: var(--text-dim); background: var(--surface-2); }
+.tcard.hit .tstat { color: var(--accent); background: var(--tint); }
+/* what the rules saw: small tiles, label over value, two a row */
+.tfacts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem 1rem; margin: 0 0 .85rem; padding-bottom: .85rem; border-bottom: 1px solid var(--line-soft); }
+.tfacts dt { font-size: .6rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--text-faint); }
+.tfacts dd { margin: .05rem 0 0; color: var(--text); }
+.tcard .checks li { padding: .08rem 0; }
 
 @media (max-width: 900px) {
   .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.2rem .9rem; }
@@ -1237,10 +1244,9 @@ a.btn { text-decoration: none; display: inline-block; }
 {{range .Items}}<div class="tcard {{if .Hit}}hit{{end}}">
   <img src="/cleanup/poster?key={{.Key}}" alt="" loading="lazy">
   <div class="tb">
-    <div class="tt">{{.Title}}</div>
-    <div class="ts">{{.Sub}}</div>
+    <div class="thd"><span class="tt">{{.Title}}</span><span class="ts">{{.Sub}}</span></div>
     <div class="tstat">{{.Status}}</div>
-    {{if .Facts}}<dl class="facts">{{range .Facts}}<dt>{{.K}}</dt><dd>{{.V}}</dd>{{end}}</dl>{{end}}
+    {{if .Facts}}<dl class="tfacts">{{range .Facts}}<div><dt>{{.K}}</dt><dd>{{.V}}</dd></div>{{end}}</dl>{{end}}
     <ul class="checks">{{range .Checks}}<li class="{{if .OK}}y{{else if .Unknown}}u{{end}}"><span>{{if .Op}}<em class="{{.Op}}">{{.Op}}</em>{{end}}{{.Label}}</span></li>{{end}}</ul>
   </div>
 </div>{{end}}
@@ -1284,8 +1290,7 @@ a.btn { text-decoration: none; display: inline-block; }
 <summary><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M4.5 8h7M6.5 12h3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><b>{{.Col.Name}}</b>{{if .Err}}<em class="bad">last run failed</em>{{else if and .HasMaint (not .MaintErr) .Ran}}{{if .Differences}}<em class="bad">{{.Differences}} not like Maintainerr</em>{{else}}<em class="ok">same as Maintainerr</em>{{end}}{{else}}<em>shadow mode</em>{{end}}<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
 <div class="fgrid">{{with .Col}}
 <div class="fg qual"><h3>Qualifies when</h3>
-<div class="rgroups">{{range .RuleGroups}}<div class="rgroup">{{if .Head}}<div class="rhd">{{.Head}}</div>{{end}}<ul class="rules">{{range .Items}}<li>{{.}}</li>{{end}}</ul></div>{{end}}</div>
-<p class="note">Deleted {{.Delay}} after it qualifies.</p>
+<div class="rgroups">{{range .RuleGroups}}<div class="rgroup">{{if .Head}}<div class="rhd">{{.Head}}</div>{{end}}<ul class="rules">{{range .Items}}<li>{{.}}</li>{{end}}</ul></div>{{end}}<div class="rgroup"><div class="rhd">Then</div><ul class="rules"><li>Deleted {{.Delay}} after it qualifies</li></ul></div></div>
 {{if $.Candidates}}<div class="manual"><h3>Add by hand</h3>
 <form class="add" method="post" action="/cleanup/add"><input type="hidden" name="c" value="{{.ID}}"><input type="hidden" name="back" value="{{$.Back}}">
 <select name="key">{{range $.Candidates}}<option value="{{.ID}}">{{.Label}}</option>{{end}}</select>
@@ -1388,6 +1393,7 @@ document.querySelectorAll(".why").forEach(function (w) {
       x = Math.max(edge, Math.min(r.left, vw - w - edge));
       y = vh - r.bottom >= h + gap + edge || r.top < h + gap ? r.bottom + gap : r.top - gap - h;
     }
+    pop.style.right = "auto";
     pop.style.left = (x - t.left) + "px";
     pop.style.top = (y - t.top) + "px";
   }
