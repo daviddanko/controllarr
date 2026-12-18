@@ -18,7 +18,8 @@ const logsDefaultTail = 2000
 type logLine struct {
 	TS  string // "2026/08/27 17:35:44"
 	Msg string
-	Lvl string // css class: err | cleanup | prowlarr | plex | qbit | arr | calendar | ntfy | info
+	Lvl string // css class: start | sep | err | cleanup | prowlarr | plex | qbit | arr | calendar | ntfy | info
+	Ver string // start lines: the version that started, if it said
 }
 
 // classifyLogLine mirrors the colour each log* helper applies in logging.go.
@@ -26,6 +27,8 @@ func classifyLogLine(msg string) string {
 	switch {
 	case strings.Trim(msg, "─ ") == "":
 		return "sep"
+	case strings.HasPrefix(strings.ToLower(msg), "starting controllarr"):
+		return "start"
 	case strings.Contains(msg, "ERROR"), strings.Contains(msg, "WARNING"),
 		strings.Contains(msg, "FAILED"), strings.Contains(msg, "failed"),
 		strings.Contains(msg, "gave up"):
@@ -53,7 +56,11 @@ func parseLogLine(raw string) logLine {
 	// log.Ldate|log.Ltime prefix is "2006/01/02 15:04:05 " (20 chars incl. space).
 	if len(raw) >= 20 && raw[4] == '/' && raw[7] == '/' && raw[10] == ' ' && raw[13] == ':' {
 		msg := raw[20:]
-		return logLine{TS: raw[:19], Msg: msg, Lvl: classifyLogLine(msg)}
+		l := logLine{TS: raw[:19], Msg: msg, Lvl: classifyLogLine(msg)}
+		if l.Lvl == "start" {
+			l.Ver = strings.Trim(msg[len("Starting Controllarr"):], ". ")
+		}
+		return l
 	}
 	return logLine{Msg: raw, Lvl: classifyLogLine(raw)}
 }
@@ -101,7 +108,11 @@ func handleLogs(w http.ResponseWriter, r *http.Request) {
 		if l == "" {
 			continue
 		}
-		lines = append(lines, parseLogLine(l))
+		ll := parseLogLine(l)
+		if ll.Lvl == "sep" {
+			continue // the start bar marks each restart
+		}
+		lines = append(lines, ll)
 	}
 
 	// Newest first.
@@ -223,8 +234,16 @@ input[type=search]:focus { outline: none; border-color: var(--arr); }
 .ln.calendar { color: var(--calendar); }
 .ln.ntfy     { color: var(--ntfy); }
 .ln.info     { color: var(--info); }
-/* the startup divider: a real rule, so it never wraps into broken dashes */
-.ln.sep      { height: 0; margin: .75rem 0; border-top: 1px solid var(--line-soft); font-size: 0; overflow: hidden; }
+/* each restart: a solid bar like the parts on /settings, in the Logs green
+   from the sidebar; newest first, so it sits under everything that run logged */
+.ln.start {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .1rem 1rem;
+  margin: .7rem 0; padding: .5rem .8rem; border-radius: 10px; background: #6ed8a3; color: #14161c;
+  font: 650 .88rem/1.35 "Inter", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+.ln.start:first-child { margin-top: 0; }
+.ln.start:last-child { margin-bottom: 0; }
+.ln.start span { font-weight: 500; font-size: .8rem; color: rgba(20, 22, 28, .72); font-variant-numeric: tabular-nums; }
 .empty {
   color: var(--text-faint); padding: 3rem 1rem; text-align: center;
   border: 1px dashed var(--line-soft); border-radius: 10px; font-size: .9rem;
@@ -237,7 +256,7 @@ input[type=search]:focus { outline: none; border-color: var(--arr); }
   .log, pre { font-size: 13px; }
   /* timestamp on its own small line, so the message gets the full width */
   .log { padding: .8rem .85rem; line-height: 1.45; }
-  .ln:not(.sep) + .ln:not(.sep) { margin-top: .6rem; }
+  .ln:not(.start) + .ln:not(.start) { margin-top: .6rem; }
   .ln .ts { display: block; margin: 0 0 .05rem; font-size: 11px; }
 }
 ` + tabbarCSS + `</style>
@@ -261,7 +280,7 @@ input[type=search]:focus { outline: none; border-color: var(--arr); }
 <div class="empty">No log lines{{if .Query}} matching “{{.Query}}”{{end}}.</div>
 {{else}}
 <div class="log" id="log">
-{{range .Lines}}<div class="ln {{.Lvl}}">{{if .TS}}<span class="ts">{{.TS}}</span>{{end}}{{.Msg}}</div>
+{{range .Lines}}{{if eq .Lvl "start"}}<div class="ln start">Controllarr started{{if .Ver}} · {{.Ver}}{{end}}<span>{{.TS}}</span></div>{{else}}<div class="ln {{.Lvl}}">{{if .TS}}<span class="ts">{{.TS}}</span>{{end}}{{.Msg}}</div>{{end}}
 {{end}}</div>
 <div class="meta">
   {{.Count}} line{{if ne .Count 1}}s{{end}}{{if .Query}} matching “{{.Query}}”{{end}}
