@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -120,5 +121,57 @@ func TestOverlaySyncPutsAndRestores(t *testing.T) {
 	}
 	if _, ok := overlayOriginal("50"); ok {
 		t.Fatal("saved original left behind")
+	}
+}
+
+func TestOverlayPurge(t *testing.T) {
+	src := image.NewRGBA(image.Rect(0, 0, 200, 300))
+	var orig bytes.Buffer
+	jpeg.Encode(&orig, src, nil)
+	f := &fakePlexPosters{orig: orig.Bytes(), uploads: map[string][]byte{}, selected: "metadata://posters/agent"}
+	srv := httptest.NewServer(f)
+	defer srv.Close()
+
+	old := *conf()
+	oldDir, oldState, oldCols, oldOv, oldOn := cleanupDir, cleanupState, cleanupCols, overlayState, cleanupOn
+	oldPath, oldDef, oldOver := settingsPath, settingsDefaults, settingsOver
+	t.Cleanup(func() {
+		setConf(old)
+		cleanupDir, cleanupState, cleanupCols, overlayState, cleanupOn = oldDir, oldState, oldCols, oldOv, oldOn
+		settingsPath, settingsDefaults, settingsOver = oldPath, oldDef, oldOver
+	})
+	c := old
+	c.PlexURL, c.PlexToken, c.NtfyURL, c.CleanupOverlays = srv.URL, "p", "", true
+	setConf(c)
+	cleanupOn = true
+	cleanupDir = t.TempDir()
+	settingsPath = cleanupDir + "/settings.json"
+	settingsDefaults, settingsOver = map[string]string{"CLEANUP_OVERLAYS": "true"}, map[string]string{}
+	os.MkdirAll(overlayDir(), 0755)
+	overlayState = map[string]*overlayEntry{}
+	col := &cleanupCollection{ID: "movies", Name: "Movies", DeleteAfterDays: 30}
+	cleanupCols = []*cleanupCollection{col}
+	cleanupState = cleanupStateFile{
+		Collections: map[string]map[string]*cleanupEntry{"movies": {"50": {Added: time.Now(), Title: "Dune (2021)"}}},
+		Excluded:    map[string]*cleanupExclusion{}, Handled: map[string]*cleanupHandled{}}
+
+	overlaySync()
+	if overlayCount() != 1 || f.selected == "metadata://posters/agent" {
+		t.Fatal("no overlay to purge")
+	}
+	msg := overlayPurge()
+	if f.selected != "metadata://posters/agent" || overlayCount() != 0 {
+		t.Fatalf("not purged: %q (%s)", f.selected, msg)
+	}
+	if conf().CleanupOverlays {
+		t.Fatal("Days-left posters still on, the next run would draw them again")
+	}
+	// and the next sync leaves the original alone
+	overlaySync()
+	if f.selected != "metadata://posters/agent" {
+		t.Fatal("overlay came back after the purge")
+	}
+	if !strings.Contains(msg, "1 poster back") {
+		t.Errorf("msg = %q", msg)
 	}
 }

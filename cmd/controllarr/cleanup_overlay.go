@@ -170,6 +170,47 @@ func overlaySync() {
 	}
 }
 
+// overlayPurge turns Days-left posters off (saved like a change on
+// /settings, so they stay off) and puts every original back now. Returns a
+// line for the page.
+func overlayPurge() string {
+	if errs, _ := saveSettings(func(key string) (string, bool) {
+		return "false", key == "CLEANUP_OVERLAYS"
+	}); len(errs) > 0 {
+		return "Couldn't turn Days-left posters off."
+	}
+	overlayMu.Lock()
+	defer overlayMu.Unlock()
+	var keys []string
+	for k := range overlayState {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var fails []string
+	for _, k := range keys {
+		cur := overlayState[k]
+		if err := overlayRestore(k, cur); err != nil {
+			fails = append(fails, fmt.Sprintf("%s: %v", cur.Title, err))
+		}
+	}
+	overlaySave()
+	done := len(keys) - len(fails)
+	logCleanup("Cleanup: days-left posters purged from the page — %d back to the original, switched off", done)
+	msg := fmt.Sprintf("%s back to the original. Days-left posters are off (Settings turns them on again).", plural(done, "poster"))
+	if len(fails) > 0 {
+		logError("Cleanup: ERROR putting %s back — %s", plural(len(fails), "original poster"), strings.Join(fails, "; "))
+		msg += fmt.Sprintf(" %d failed, tried again at the next run: %s", len(fails), strings.Join(fails, "; "))
+	}
+	return msg
+}
+
+// overlayCount is how many Plex posters have days left on them now.
+func overlayCount() int {
+	overlayMu.Lock()
+	defer overlayMu.Unlock()
+	return len(overlayState)
+}
+
 // overlaySave writes the state; the caller holds overlayMu.
 func overlaySave() {
 	raw, _ := json.MarshalIndent(overlayState, "", "  ")

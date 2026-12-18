@@ -443,6 +443,8 @@ func handleCleanupAction(w http.ResponseWriter, r *http.Request) {
 			cleanupSaveState()
 		}
 		cleanupMu.Unlock()
+	case "purge-posters":
+		back = "/cleanup?msg=" + url.QueryEscape(overlayPurge())
 	case "delete":
 		msg := cleanupDeleteNow(key, colID)
 		sep := "?"
