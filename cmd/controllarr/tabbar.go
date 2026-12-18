@@ -20,6 +20,13 @@ html { background: #14161c; color-scheme: dark; }
 @view-transition { navigation: auto; }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .15s; }
 .tabbar { view-transition-name: tabbar; }
+/* the sidebar and the header are on every page: they swap in place at once
+   instead of fading out and in with the rest, so they don't flicker */
+aside.rail { view-transition-name: rail; }
+.topbar { view-transition-name: topbar; }
+::view-transition-old(rail), ::view-transition-new(rail),
+::view-transition-old(topbar), ::view-transition-new(topbar) { animation: none; }
+::view-transition-old(rail), ::view-transition-old(topbar) { display: none; }
 /* Same header height on every page, whatever sits in it. */
 .topbar .bar { min-height: 2.85rem; }
 .tabbar { display: none; }
@@ -106,9 +113,11 @@ func tabbarHTML(active string) string {
 		b.WriteString(`<a href="` + p.path + `"` + cls + ` style="--c:` + p.color + `"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">` + p.icon + `</svg>` + p.label + `</a>`)
 	}
 	b.WriteString(`</nav>`)
-	// Fetch the other two pages in the background so a tap shows them at once
-	// (Chrome; other browsers ignore it).
-	b.WriteString(`<script type="speculationrules">{"prefetch":[{"source":"list","urls":["/calendar","/history","/cleanup","/logs","/settings"]}]}</script>`)
+	// Fetch the other pages in the background, and render one fully as soon as
+	// the pointer rests on its link, so a click shows it at once (Chrome, Edge;
+	// other browsers ignore it).
+	b.WriteString(`<script type="speculationrules">{"prefetch":[{"source":"list","urls":["/calendar","/history","/cleanup","/logs","/settings"]}],` +
+		`"prerender":[{"source":"list","urls":["/calendar","/history","/cleanup","/logs","/settings"],"eagerness":"moderate"}]}</script>`)
 	return b.String()
 }
 

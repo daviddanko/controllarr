@@ -23,6 +23,12 @@ func handleFont(b []byte) http.HandlerFunc {
 	}
 }
 
+// fontPreload goes in every page's <head>, before its <style>: the font is
+// asked for at once, so text is drawn in Inter from the first paint instead of
+// switching over a moment later.
+const fontPreload = `<link rel="preload" href="/fonts/inter-latin.woff2?v=5.3.2" as="font" type="font/woff2" crossorigin>
+`
+
 // fontCSS goes into every page's <style>, before its own rules.
 const fontCSS = `
 @font-face {

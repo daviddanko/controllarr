@@ -149,7 +149,7 @@ var logsTmpl = template.Must(template.New("logs").Parse(`<!doctype html>
 <link rel="manifest" href="/manifest.webmanifest">
 <title>Logs</title>
 <link rel="icon" type="image/png" sizes="256x256" href="/favicon.png">
-<style>` + fontCSS + `
+` + fontPreload + `<style>` + fontCSS + `
 :root {
   color-scheme: dark;
   --bg:        #14161c;
