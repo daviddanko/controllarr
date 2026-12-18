@@ -278,8 +278,6 @@ func runCleanup() {
 		return
 	}
 	run.Snap = snap
-	logCleanupDebug("Cleanup: read %s and %s from Plex, Sonarr and Seerr in %d ms",
-		plural(len(snap.Movies), "movie"), plural(len(snap.Seasons), "season"), time.Since(start).Milliseconds())
 
 	if conf().MaintainerrURL != "" {
 		if run.Maint, err = maintainerrCollections(); err != nil {
@@ -323,9 +321,6 @@ func cleanupApply(run *cleanupRun, start time.Time) []cleanupDue {
 					delete(entries, it.Key)
 				}
 				continue
-			}
-			if e != nil && !ev.Match && ev.Transient {
-				logCleanupDebug("Cleanup: %s stays in %s — a value couldn't be read this run", it.Label(), col.Name)
 			}
 			switch {
 			case ev.Match && e == nil:
@@ -376,14 +371,16 @@ func cleanupApply(run *cleanupRun, start time.Time) []cleanupDue {
 	if added+removed > 0 {
 		done = logCleanup
 	}
-	done("Cleanup: run done in %d ms — %d added, %d removed", time.Since(start).Milliseconds(), added, removed)
-	logCleanupDebug("Cleanup: %s", cleanupQueueSummary(start))
+	done("Cleanup: run done in %d ms — %d added, %d removed%s", time.Since(start).Milliseconds(), added, removed, cleanupRunDetail(snap, start))
 	return cleanupDueItems(run, start)
 }
 
-// cleanupQueueSummary says how much is queued and what goes next, for the
-// debug log. The caller holds cleanupMu.
-func cleanupQueueSummary(now time.Time) string {
+// cleanupRunDetail adds to the run's line, with Debug logging on, what was
+// read, how much is queued and what goes next. The caller holds cleanupMu.
+func cleanupRunDetail(snap *cleanupSnapshot, now time.Time) string {
+	if !conf().Debug {
+		return ""
+	}
 	queued, due := 0, 0
 	var next time.Time
 	nextTitle := ""
@@ -400,9 +397,9 @@ func cleanupQueueSummary(now time.Time) string {
 			}
 		}
 	}
-	s := fmt.Sprintf("%d queued, %d due", queued, due)
+	s := fmt.Sprintf(" | read %s, %s | %d queued, %d due", plural(len(snap.Movies), "movie"), plural(len(snap.Seasons), "season"), queued, due)
 	if nextTitle != "" {
-		s += fmt.Sprintf(" — next: %s on %s", nextTitle, next.Local().Format("2 Jan"))
+		s += fmt.Sprintf(", next: %s on %s", nextTitle, next.Local().Format("2 Jan"))
 	}
 	return s
 }

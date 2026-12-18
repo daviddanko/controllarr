@@ -46,11 +46,38 @@ A lightweight replacement for Tautulli's history. The same 30s `/status/sessions
 **`/history`** shows it: *Now playing* on top (with a Stop button per stream), then plays grouped by day. Finished plays (90%+) get a ✓ and plays dropped without being resumed within two weeks are dimmed. Clicking a title lists every play of it (the whole show, for an episode). Rows have posters (the show's, for episodes) served by `/history/poster`: taken from Plex, or — for titles no longer in Plex — from Sonarr/Radarr's lookup search (TVDB/TMDB artwork), then shrunk and saved once to `/logs/posters` (~6 KB each) so it never has to be fetched again. Keys and tokens stay server-side. A user's consecutive sessions of the same item are joined into one play until it passes 90% (or two weeks go by), like Tautulli's grouping; the progress bar shows each session as its own coloured segment, and hovering (or tapping) it lists the sessions with their times and ranges. Video transcodes get a tag with red text, audio-only transcodes and plain container remuxes (“direct stream”) a grey one like the resolution; each explains itself on hover or tap. Filters live in a closed panel at the top of the page, one line of chips each: search (title, show, library, player, IP), user with watch time, media type, progress (unfinished / finished), period and stream (direct play / direct stream / video transcode / audio transcode) — all kept in the URL. *Rows per page* in that panel sets the default page length (50 / 100 / 250 / 500 / all; default 100, remembered in a cookie); `?n=` overrides it; `?format=json` returns the raw session records. Auto-refreshes every 60s. `PLEX_HISTORY=false` turns it off.
 
 ### Cleanup — Maintainerr-style collections
-A lean replacement for [Maintainerr](https://github.com/Maintainerr/Maintainerr)'s collections, on when `SEERR_URL` is set. Three fixed collections, evaluated exactly the way Maintainerr evaluates the same rules:
+A lean replacement for [Maintainerr](https://github.com/Maintainerr/Maintainerr)'s collections, on when `SEERR_URL` is set.
 
-- **Movies** — everyone who requested it has watched it, or `CLEANUP_SHARED_USER` requested it and `CLEANUP_OWNER` watched it, or it has been on the server `CLEANUP_MOVIE_AGE_DAYS`; and it was watched after the request, never watched, or is that old; or `CLEANUP_ALWAYS_USER` requested it. Leaves after `CLEANUP_MOVIE_DELAY_DAYS`: deleted from Radarr.
-- **Ended shows** (per season) — last watched `CLEANUP_WATCHED_DAYS` ago, or never watched and its last episode came `CLEANUP_UNWATCHED_DAYS` ago, or every requester (or the owner, for the shared user's requests) has watched every episode, or it wasn't requested and every episode is watched; and watched after the request, never watched or not requested; and the season has finished airing; and the show has ended (or `CLEANUP_ALWAYS_USER` requested it). Leaves after `CLEANUP_SEASON_DELAY_DAYS`: the season is deleted, and the show too once no season is left.
-- **Continuing shows** — the same, for shows still running that `CLEANUP_ALWAYS_USER` didn't request. The season is deleted and unmonitored; the show stays for its next season.
+**The rules are fixed and opinionated.** They are one household's rules, built in, not a rule editor. The idea:
+
+- **Watched it? It goes.** Once everyone who requested something in Seerr has watched it, it leaves.
+- **Nobody watched it? It goes too, just later.** A movie qualifies after a month on the server, a season a few weeks after its last episode arrived.
+- **There's a grace period.** Whatever qualifies is queued, and deleted only weeks later, with the days left on its Plex poster in the meantime.
+- **Asked for it again? It stays.** Anything requested again after the last watch waits for the new request to be watched.
+- **Nothing is deleted until you say so.** It starts in shadow mode: it only shows what would go, and why.
+
+The day counts and the three optional user names below can be changed (also on `/settings`), and **Keep** takes any item out for good. Beyond that the rules don't bend. If you want rules of your own (by rating, genre, file size, disk space, labels…), [Maintainerr](https://github.com/Maintainerr/Maintainerr) does all of that and is the better tool for it.
+
+**Trying it:** set `SEERR_URL`/`SEERR_API_KEY` (plus the Plex and Sonarr settings it shares), leave `CLEANUP_DELETE` off and open `/cleanup`. Each collection shows what it would delete and when; pointing at a poster shows every check, ✓ or ✗, and **Test media** explains any title in the library. Days-left posters are on by default, so queued items get "N DAYS LEFT" on their Plex poster; set `CLEANUP_OVERLAYS=false` first if you'd rather Plex stayed untouched while you look. Once the collections hold what you expect, turn on *Delete when due* on `/settings` (or `CLEANUP_DELETE=true`).
+
+**The three collections**, as the rules have it (`/cleanup` shows the same in plain words, per collection):
+
+- **Movies** — it qualifies when
+  - everyone who requested it has watched it, or `CLEANUP_SHARED_USER` requested it and `CLEANUP_OWNER` watched it, or it has been on the server `CLEANUP_MOVIE_AGE_DAYS` (30);
+  - **and** it was watched after the last request, or never watched, or is that old;
+  - **or** `CLEANUP_ALWAYS_USER` requested it, whatever else.
+
+  It is deleted `CLEANUP_MOVIE_DELAY_DAYS` (30) after qualifying, from Radarr with its files.
+- **Ended shows** (per season) — it qualifies when
+  - it was last watched `CLEANUP_WATCHED_DAYS` (15) ago, or never watched and its last episode came `CLEANUP_UNWATCHED_DAYS` (20) ago, or every requester (or the owner, for the shared user's requests) watched every episode, or nobody requested it and every episode is watched;
+  - **and** it was watched after the last request, never watched, or not requested;
+  - **and** the season has finished airing;
+  - **and** the show has ended (or `CLEANUP_ALWAYS_USER` requested it).
+
+  It is deleted `CLEANUP_SEASON_DELAY_DAYS` (15) after qualifying: the season's files, and the show too once no season is left.
+- **Continuing shows** — the same, for shows still running that `CLEANUP_ALWAYS_USER` didn't request. The season's files are deleted and it is unmonitored; the show stays for its next season.
+
+The user names are optional: leave them out and those rules simply aren't there.
 
 Every `CLEANUP_INTERVAL_HOURS` (default 6, first run a minute after start) controllarr reads Plex (items and the whole watch history), Seerr (every request) and Sonarr (status and airing). Matching items enter their collection with that date; items that stop matching leave (unless added by hand, or a value couldn't be read this run). If any source fails, the run stops and nothing changes. State lives in `/logs/cleanup.json`.
 
@@ -78,6 +105,8 @@ Writes to `/logs/controllarr.log` (plain text, ANSI stripped). Lines older than 
 The log is also viewable in the browser at **`/logs`** — colour-coded per subsystem, newest first,
 auto-refreshing every 20s, with a search box that filters as you type (`?q=`); `?n=` sets how many
 trailing lines to show (default 2000).
+
+The log keeps to what happened: a delete, a torrent removed, a stream stopped, an upgrade, an error. `LOG_LEVEL=debug` (or *Debug logging* on `/settings`) adds the steps in between and the runs where nothing happened, which is meant for working out a problem rather than for every day.
 
 ---
 
@@ -161,7 +190,7 @@ A value changed on [`/settings`](#settings) wins over its env var here; the env 
 ### General (optional)
 | Variable | Default | Description |
 |---|---|---|
-| `LOG_LEVEL` | `info` | Set to `debug` to log every step, not just what changed: qBit runs and Plex stop times with nothing to do, each step of a cleanup delete, every days-left poster put or taken back, the cleanup queue after each run, how long Plex/Sonarr/Seerr and the calendar took, webhooks that aren't upgrades, and every request that isn't a page view (webhooks, Dispatch buttons, the pages' forms) |
+| `LOG_LEVEL` | `info` | Set to `debug` to log every step, not just what changed: qBit runs and Plex stop times with nothing to do, each step of a cleanup delete, how many days-left posters changed, what was read and what's queued after each cleanup run, calendar fetches, webhooks that aren't upgrades, and every request that isn't a page view (webhooks, Dispatch buttons, the pages' forms) |
 
 ### Prowlarr (required)
 | Variable | Default | Description |

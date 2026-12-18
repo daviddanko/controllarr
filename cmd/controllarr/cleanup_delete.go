@@ -65,7 +65,6 @@ func cleanupDueItems(run *cleanupRun, now time.Time) []cleanupDue {
 				continue
 			}
 			if ev, ok := run.Evals[col.ID][key]; !e.Manual && (!ok || !ev.Match || ev.Transient) {
-				logCleanupDebug("Cleanup: %s in %s is due but the rules don't back it this run — it waits", e.Title, col.Name)
 				continue
 			}
 			out = append(out, cleanupDue{col: col, it: it, at: at})
