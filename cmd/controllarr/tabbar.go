@@ -50,8 +50,8 @@ html { background: #14161c; color-scheme: dark; }
     color: #b4bac6; text-decoration: none; font-size: 1.02rem; font-weight: 600; line-height: 1.2;
     transition: background .12s, color .12s;
   }
-  .rail .rnav a svg { width: 1.4rem; height: 1.4rem; flex: none; color: var(--c); stroke-width: 1.9; }
-  .rail .rnav a:hover { background: color-mix(in srgb, var(--c) 12%, transparent); color: #e8eaef; }
+  .rail .rnav a svg { width: 1.4rem; height: 1.4rem; flex: none; color: inherit; stroke-width: 1.9; }
+  .rail .rnav a:hover { background: rgba(255, 255, 255, .05); color: #e8eaef; }
   .rail .rnav a.on { background: var(--c); color: #14161c; }
   .rail .rnav a.on svg { color: #14161c; stroke-width: 2.2; }
   /* The page's own sections start under a line. */

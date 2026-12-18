@@ -1162,25 +1162,38 @@ h1 a:hover { color: var(--text-dim); }
 }
 .sub:hover { color: var(--arr); }
 
-.layout { display: grid; grid-template-columns: 14.5rem minmax(0, 1fr); gap: 2.25rem; max-width: 1200px; margin: 0 auto; align-items: start; }
-
-/* ── sidebar ── */
-.side { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow-y: auto; scrollbar-width: none; }
-.side::-webkit-scrollbar { display: none; }
-.filters > summary { display: none; }
+.layout { max-width: 1200px; margin: 0 auto; }
 .stat { display: flex; gap: 1.5rem; margin-left: auto; }
 .stat div { display: flex; flex-direction: column; align-items: flex-end; }
 .stat b { font-size: 1.05rem; font-weight: 650; letter-spacing: -.01em; line-height: 1.25; font-variant-numeric: tabular-nums; }
 .stat span { font-size: .64rem; color: var(--text-faint); text-transform: uppercase; letter-spacing: .07em; font-weight: 600; }
+
+/* ── filters: a closed panel at the top of the list; the bar says what's on ── */
+.filters { background: var(--surface); border: 1px solid var(--line-soft); border-radius: 12px; padding: 0 1rem; margin-bottom: 1.25rem; }
+.filters > summary {
+  display: flex; align-items: center; gap: .6rem; padding: .65rem 0; cursor: pointer; list-style: none;
+  font-size: .9rem; color: var(--text-dim); -webkit-tap-highlight-color: transparent;
+}
+.filters > summary::-webkit-details-marker { display: none; }
+.filters > summary b { color: var(--text); font-weight: 600; }
+.filters > summary svg.fi { width: 1rem; height: 1rem; color: var(--text-faint); flex: none; }
+.filters > summary em { flex: 1; min-width: 0; text-align: right; font-style: normal; color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.filters > summary .chev { width: 1rem; height: 1rem; color: var(--text-faint); flex: none; margin-left: auto; transition: transform .15s; }
+.filters > summary em + .reset + .chev { margin-left: 0; }
+.filters[open] > summary .chev { transform: rotate(180deg); }
+.filters > summary:hover b, .filters > summary:hover .chev { color: var(--accent); }
+.filters[open] { padding-bottom: 1rem; }
+.filters[open] > summary { border-bottom: 1px solid var(--line-soft); margin-bottom: 1rem; }
+.fgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 0 1.75rem; }
 .search input {
-  width: 100%; background: var(--surface); border: 1px solid var(--line-soft); border-radius: 9px;
+  width: 100%; background: var(--bg); border: 1px solid var(--line-soft); border-radius: 9px;
   color: var(--text); padding: .45rem .7rem; font-size: .85rem;
 }
-.search input:focus, .side input:focus { outline: none; border-color: var(--arr); }
-.side input::placeholder { color: var(--text-faint); opacity: .55; }
-.side input.on { border-color: rgba(255, 209, 102, .45); color: var(--accent); }
-.side h3 {
-  margin: 1.35rem 0 .4rem; padding: 0 .1rem;
+.search input:focus { outline: none; border-color: var(--arr); }
+.filters input::placeholder { color: var(--text-faint); opacity: .55; }
+.filters input.on { border-color: rgba(255, 209, 102, .45); color: var(--accent); }
+.filters h3 {
+  margin: 1.1rem 0 .4rem; padding: 0 .1rem;
   font-size: .68rem; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--text-faint);
 }
 .opts { display: flex; flex-direction: column; gap: 1px; }
@@ -1189,7 +1202,7 @@ h1 a:hover { color: var(--text-dim); }
   padding: .3rem .6rem; border-radius: 7px; text-decoration: none; font-size: .87rem; color: var(--text-dim);
 }
 .opts a small { color: var(--text-faint); font-size: .75rem; font-variant-numeric: tabular-nums; }
-.opts a:hover { background: var(--surface); color: var(--text); }
+.opts a:hover { background: var(--surface-2); color: var(--text); }
 .opts a.on { background: rgba(255, 209, 102, .1); color: var(--accent); font-weight: 550; }
 .opts a.on small { color: var(--accent); opacity: .8; }
 .chips { display: flex; flex-wrap: wrap; gap: .3rem; }
@@ -1199,16 +1212,10 @@ h1 a:hover { color: var(--text-dim); }
 }
 .chips a:hover { color: var(--text); border-color: var(--text-faint); }
 .chips a.on { background: rgba(255, 209, 102, .1); border-color: rgba(255, 209, 102, .45); color: var(--accent); }
-.side .rows { margin-top: 1.6rem; padding-top: 1rem; border-top: 1px solid var(--line-soft); }
-.side .rows h3 { margin-top: 0; }
-/* Reset: quiet, only there while a filter is on; top right of the sidebar,
-   and in the collapsed Filters bar on a phone. */
-.reset { display: inline-flex; align-items: center; gap: .25rem; line-height: 1; font-size: .72rem; color: var(--text-faint); text-decoration: none; opacity: .75; }
+/* Reset: quiet, only there while a filter is on, in the Filters bar. */
+.reset { display: inline-flex; align-items: center; gap: .25rem; line-height: 1; font-size: .72rem; color: var(--text-faint); text-decoration: none; opacity: .75; flex: none; }
 .reset svg { width: .8rem; height: .8rem; }
 .reset:hover { color: var(--accent); opacity: 1; }
-/* on the Users heading's line, so turning it on moves nothing */
-.side h3.hrow { display: flex; align-items: center; justify-content: space-between; }
-.reset.top { margin: -.3rem 0; text-transform: none; letter-spacing: 0; font-weight: 500; }
 
 /* ── list ── */
 h2 {
@@ -1378,20 +1385,7 @@ a.media:hover { color: var(--accent); }
   body { font-size: 16px; }
   .sub + .sub { display: none; }
   .swap { display: block; position: absolute; inset: -.4rem -.6rem; -webkit-tap-highlight-color: transparent; }
-  .layout { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .side { position: static; max-height: none; overflow: visible; }
-  .filters { background: var(--surface); border: 1px solid var(--line-soft); border-radius: 12px; padding: 0 .9rem; margin-bottom: .5rem; }
-  .filters > summary {
-    display: flex; justify-content: space-between; gap: 1rem; padding: .7rem 0; cursor: pointer; list-style: none;
-    font-size: .9rem; color: var(--text-dim);
-  }
-  .filters > summary::-webkit-details-marker { display: none; }
-  .filters > summary b { color: var(--text); font-weight: 600; }
-  .filters > summary em { flex: 1; text-align: right; font-style: normal; color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .filters > summary .reset { flex-shrink: 0; margin-left: -.4rem; }
-  .reset.top { display: none; }
-  .filters[open] { padding-bottom: 1rem; }
-  .filters[open] > summary { border-bottom: 1px solid var(--line-soft); margin-bottom: 1rem; }
+  .filters { margin-bottom: .75rem; }
   .row { grid-template-columns: 2.6rem minmax(0, 1fr); gap: 0 .8rem; align-items: start; padding: .7rem .8rem; }
   .poster { width: 2.6rem; height: 3.9rem; grid-row: span 2; }
   .when { display: none; }
@@ -1439,30 +1433,29 @@ a.media:hover { color: var(--accent); }
 </div>
 </div>{{end}}
 <div class="layout">
-<aside class="side rail">` + railHead("/history") + `
-<details class="filters" open>
-<summary><b>Filters</b>{{if .Active}}<em>{{join .Active " · "}}</em><a class="reset" href="/history" title="Reset filters"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8a4.8 4.8 0 1 0 1.4-3.4M3 2.6v2.6h2.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Reset</a>{{end}}</summary>
+<aside class="side rail navonly">` + railHead("/history") + `</aside>
+<details class="filters">
+<summary><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M4.5 8h7M6.5 12h3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><b>Filters</b>{{if .Active}}<em>{{join .Active " · "}}</em><a class="reset" href="/history" title="Reset filters"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8a4.8 4.8 0 1 0 1.4-3.4M3 2.6v2.6h2.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Reset</a>{{end}}<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
 {{if .Focus}}<div class="focus"><span>{{.Focus}}</span><a href="{{.FocusURL}}" title="Show everything">×</a></div>{{end}}
 <form class="search" method="get" action="/history">
 {{range .KeepNoQ}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
 <input type="search" name="q" value="{{.Query}}"{{if .Query}} class="on"{{end}} placeholder="Search title, library, IP…" autocomplete="off">
 </form>
-<h3 class="hrow">Users{{if .Active}}<a class="reset top" href="/history" title="Reset filters"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8a4.8 4.8 0 1 0 1.4-3.4M3 2.6v2.6h2.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Reset</a>{{end}}</h3>
-<nav class="opts">{{range .Users}}<a{{if .On}} class="on"{{end}} href="{{.URL}}"><span>{{.Label}}</span><small>{{.Note}}</small></a>{{end}}</nav>
-<h3>Media</h3>
+<div class="fgrid">
+<div class="fg"><h3>Users</h3>
+<nav class="opts">{{range .Users}}<a{{if .On}} class="on"{{end}} href="{{.URL}}"><span>{{.Label}}</span><small>{{.Note}}</small></a>{{end}}</nav></div>
+<div class="fg"><h3>Media</h3>
 <nav class="chips">{{range .Types}}<a{{if .On}} class="on"{{end}} href="{{.URL}}">{{.Label}}</a>{{end}}</nav>
 <h3>Progress</h3>
-<nav class="chips">{{range .Progress}}<a{{if .On}} class="on"{{end}} href="{{.URL}}">{{.Label}}</a>{{end}}</nav>
-<h3>Period</h3>
+<nav class="chips">{{range .Progress}}<a{{if .On}} class="on"{{end}} href="{{.URL}}">{{.Label}}</a>{{end}}</nav></div>
+<div class="fg"><h3>Period</h3>
 <nav class="chips">{{range .Periods}}<a{{if .On}} class="on"{{end}} href="{{.URL}}">{{.Label}}</a>{{end}}</nav>
-<h3>Stream</h3>
-<nav class="opts">{{range .Streams}}<a{{if .On}} class="on"{{end}} href="{{.URL}}"{{if .Tip}} title="{{.Tip}}"{{end}}><span>{{.Label}}</span></a>{{end}}</nav>
-<div class="rows">
 <h3>Rows per page</h3>
-<nav class="chips">{{range .Rows}}<a{{if .On}} class="on"{{end}} href="{{.URL}}">{{.Label}}</a>{{end}}</nav>
+<nav class="chips">{{range .Rows}}<a{{if .On}} class="on"{{end}} href="{{.URL}}">{{.Label}}</a>{{end}}</nav></div>
+<div class="fg"><h3>Stream</h3>
+<nav class="opts">{{range .Streams}}<a{{if .On}} class="on"{{end}} href="{{.URL}}"{{if .Tip}} title="{{.Tip}}"{{end}}><span>{{.Label}}</span></a>{{end}}</nav></div>
 </div>
 </details>
-</aside>
 <main id="content">
 {{if .Disabled}}
 <div class="empty">History is off — set PLEX_URL and PLEX_TOKEN (and leave PLEX_HISTORY on).</div>
@@ -1488,7 +1481,7 @@ a.media:hover { color: var(--accent); }
     var doc = new DOMParser().parseFromString(await res.text(), "text/html");
     var f = document.querySelector(".filters"), open = f && f.open;
     var q = document.activeElement && document.activeElement.name === "q";
-    ["aside.side", "#content", ".topbar .stat"].forEach(function (sel) {
+    [".filters", "#content", ".topbar .stat"].forEach(function (sel) {
       var cur = document.querySelector(sel), next = doc.querySelector(sel);
       if (cur && next) cur.replaceWith(next);
     });
@@ -1618,8 +1611,6 @@ a.media:hover { color: var(--accent); }
       b.textContent = "Failed"; b.title = await res.text(); b.disabled = false;
     } catch (err) { b.textContent = "Failed"; b.disabled = false; }
   });
-  var f = document.querySelector(".filters");
-  if (f && window.matchMedia("(max-width: 900px)").matches) f.open = false;
   // Every 15s while something is playing (so pause/position keep up), else 60s.
   var lastRefresh = Date.now();
   setInterval(async function () {
