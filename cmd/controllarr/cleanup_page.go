@@ -872,6 +872,9 @@ h1 a:hover { color: var(--text-dim); }
 .rhd { font-size: .64rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--accent); margin-bottom: .1rem; padding: 0 .1rem; }
 .rules em, .checks em { font-style: normal; font-size: .64rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--accent); margin-right: .35rem; }
 .note { font-size: .76rem; color: var(--text-faint); line-height: 1.45; margin: .55rem .1rem 0; }
+/* what can be done by hand sits under the fixed rules, behind a line */
+.manual { margin-top: 1.1rem; border-top: 1px solid var(--line-soft); }
+.manual h3 { margin-top: .9rem; }
 .add { display: flex; flex-direction: column; gap: .4rem; }
 .add select {
   width: 100%; background: var(--bg); border: 1px solid var(--line-soft); border-radius: 9px;
@@ -994,7 +997,6 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
   position: absolute; top: .5rem; padding: .22rem .55rem; border-radius: 99px; font-size: .72rem; font-weight: 700; line-height: 1.2;
   letter-spacing: .03em; white-space: nowrap; box-shadow: 0 4px 12px rgba(0, 0, 0, .35);
 }
-.badge.sn { left: .5rem; background: rgba(20, 22, 28, .78); color: var(--text); text-transform: uppercase; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 .badge.left { right: .5rem; background: var(--accent); color: #241109; font-variant-numeric: tabular-nums; }
 .badge.left.due { background: var(--err); color: #2a0b0b; }
 .shade {
@@ -1008,6 +1010,7 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 .shade .ibtn:hover { background: var(--accent); color: #241109; }
 .eps { font-size: .72rem; color: var(--text); font-weight: 600; padding-bottom: .2rem; }
 .tt { margin-top: .55rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tsn { font-size: .82rem; color: var(--text-dim); margin-top: .05rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ts { font-size: .76rem; color: var(--text-faint); margin-top: .05rem; font-variant-numeric: tabular-nums; }
 .nq { color: var(--accent); }
 /* pointing at a poster (or tapping it) opens the rule checks in a popover beside it */
@@ -1219,12 +1222,12 @@ a.btn { text-decoration: none; display: inline-block; }
 {{end}}</nav></div>
 {{with .Col}}<div class="fg"><h3>Qualifies when</h3>
 {{range .RuleGroups}}<div class="rgroup">{{if .Head}}<div class="rhd">{{.Head}}</div>{{end}}<ul class="rules">{{range .Items}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
-<p class="note">Deleted {{.Delay}} after it qualifies.</p></div>
+<p class="note">Deleted {{.Delay}} after it qualifies.</p>
+{{if $.Candidates}}<div class="manual"><h3>Add by hand</h3>
+<form class="add" method="post" action="/cleanup/add"><input type="hidden" name="c" value="{{.ID}}"><input type="hidden" name="back" value="{{$.Back}}">
+<select name="key">{{range $.Candidates}}<option value="{{.ID}}">{{.Label}}</option>{{end}}</select>
+<button class="btn">Add to {{.Name}}</button></form></div>{{end}}</div>
 {{end}}
-{{if .Candidates}}<div class="fg"><h3>Add by hand</h3>
-<form class="add" method="post" action="/cleanup/add"><input type="hidden" name="c" value="{{.Col.ID}}"><input type="hidden" name="back" value="{{.Back}}">
-<select name="key">{{range .Candidates}}<option value="{{.ID}}">{{.Label}}</option>{{end}}</select>
-<button class="btn">Add to {{.Col.Name}}</button></form></div>{{end}}
 <div class="fg"><h3>Status</h3>
 <div class="status">
 {{if and .HasMaint .Ran (not .MaintErr) .Differences}}<a class="st" href="/cleanup?c=diff"><i class="dot bad"></i>{{.Differences}} not like Maintainerr</a>{{end}}
@@ -1242,7 +1245,6 @@ a.btn { text-decoration: none; display: inline-block; }
 {{range .Rows}}<div class="tile">
   <div class="art" tabindex="0">
     <img src="/cleanup/poster?key={{.Key}}" alt="" loading="lazy">
-    {{if .Season}}<span class="badge sn">{{.Season}}</span>{{end}}
     <span class="badge left {{if .Due}}due{{end}}">{{if .Due}}Due{{else if eq .DaysLeft 0}}Today{{else}}{{.DaysLeft}}d{{end}}</span>
     <div class="shade">
       {{if .Episodes}}<span class="eps">{{.Episodes}} {{if eq .Episodes 1}}episode{{else}}episodes{{end}}</span>{{else}}<span></span>{{end}}
@@ -1256,6 +1258,7 @@ a.btn { text-decoration: none; display: inline-block; }
     {{if not .Match}}<li class="verdict">Doesn't qualify right now</li>{{end}}</ul>
   </div>{{end}}
   <div class="tt" title="{{.Title}}">{{.Title}}</div>
+  {{if .Season}}<div class="tsn">{{.Season}}</div>{{end}}
   <div class="ts">{{if not .Due}}{{.LeaveDay}}{{if .Size}} · {{end}}{{end}}{{.Size}}{{if .Manual}} · added by hand{{end}}{{if and .Checks (not .Match)}} · <span class="nq" title="Doesn't qualify right now">doesn't qualify</span>{{end}}</div>
 </div>{{end}}
 </div>
