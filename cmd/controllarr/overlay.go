@@ -4,8 +4,7 @@ package main
 // Maintainerr does it, but with a fainter fade and a thin dark outline round
 // the letters so they stay readable on white posters too.
 //
-// Only the renderer exists so far. Nothing uploads to Plex yet: that comes with
-// real deletion (cleanup phase 2).
+// cleanup_overlay.go puts it on the Plex posters of queued items.
 
 import (
 	"bytes"

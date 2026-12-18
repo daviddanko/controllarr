@@ -58,6 +58,8 @@ Every `CLEANUP_INTERVAL_HOURS` (default 6, first run a minute after start) contr
 
 **Deleting** is off until `CLEANUP_DELETE=true` (or *Delete when due* on `/settings`); until then it runs in shadow mode and items that are due only say so. When on, each run deletes what is due — at most 10, oldest first, the rest on the next run — the way Maintainerr handles the same collections: a movie is deleted from Radarr with its files; a season is unmonitored in Sonarr and its episode files deleted (in *Ended shows* the show goes too once nothing is left and Seerr has no other open request for it); then its requests are cleared in Seerr so it can be requested again, and Plex rescans the folder. An item the rules no longer back that run waits (one added by hand goes anyway). If Radarr/Sonarr refuses, nothing else happens and the item stays queued. One ntfy message lists what each run deleted. **Delete now** (the bin on a poster) deletes a queued item at once, after a confirm.
 
+**Days-left posters:** everything queued gets "N DAYS LEFT" (or "LEAVING TODAY") written at the bottom of its poster in Plex, updated after every run and just after midnight. The original is saved to `/logs/overlays` first and put back once the item leaves its collection or is kept, or when `CLEANUP_OVERLAYS=false` (*Days-left posters* on `/settings`). controllarr's own pages always show the original.
+
 **Moving over from Maintainerr:** with `MAINTAINERR_URL` set, every collection is compared with Maintainerr's, and an item both hold takes Maintainerr's date, so it leaves on the day Maintainerr said it would. Turn Maintainerr's own deleting and poster overlays off (Settings → Overlays → reset restores the original posters) before switching `CLEANUP_DELETE` on, then drop `MAINTAINERR_URL`.
 
 ### qBittorrent — periodic maintenance
@@ -127,6 +129,7 @@ services:
       - CLEANUP_ALWAYS_USER=seerr-username
       - CLEANUP_INTERVAL_HOURS=6
       - CLEANUP_DELETE=false
+      - CLEANUP_OVERLAYS=true
       - CLEANUP_MOVIE_AGE_DAYS=30
       - CLEANUP_MOVIE_DELAY_DAYS=30
       - CLEANUP_WATCHED_DAYS=15
@@ -235,6 +238,7 @@ Upgrades are filtered server-side — only `isUpgrade: true` events send an ntfy
 | `CLEANUP_SEASON_DELAY_DAYS` | `15` | Days a season stays queued before it is due |
 | `CLEANUP_INTERVAL_HOURS` | `6` | How often the rules run |
 | `CLEANUP_DELETE` | `false` | `true` deletes what is due (needs `RADARR_URL` for movies); `false` is shadow mode |
+| `CLEANUP_OVERLAYS` | `true` | Writes the days left on the Plex poster of everything queued; `false` puts the originals back |
 | `MAINTAINERR_URL` | — | Optional, for moving over from Maintainerr: compare with its collections and take its dates (no API key needed) |
 
 Uses `PLEX_URL`/`PLEX_TOKEN` (the server owner's token, so the watch history covers every user), `SONARR_URL`/`SONARR_API_KEY`, and for deleting movies `RADARR_URL`/`RADARR_API_KEY`. The names are optional; without them those rules are simply left out.

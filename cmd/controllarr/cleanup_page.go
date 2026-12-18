@@ -1491,6 +1491,9 @@ func handleCleanupPoster(w http.ResponseWriter, r *http.Request) {
 }
 
 func fetchBigPoster(key string) ([]byte, error) {
+	if orig, ok := overlayOriginal(key); ok {
+		return resizePoster(orig, 300, 450) // Plex shows it with "N DAYS LEFT" on it
+	}
 	var meta struct {
 		MediaContainer struct {
 			Metadata []struct {

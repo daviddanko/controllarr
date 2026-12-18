@@ -134,6 +134,7 @@ func setupCleanup() {
 	cleanupLoadState()
 	cleanupLoadLast()
 	cleanupOn = true
+	setupOverlays()
 	s := conf().CleanupRules
 	mode := "shadow mode, nothing is deleted"
 	if conf().CleanupDelete {
@@ -284,6 +285,7 @@ func runCleanup() {
 	if due := cleanupApply(run, start); conf().CleanupDelete && len(due) > 0 {
 		cleanupDeleteDue(due)
 	}
+	overlayKick()
 }
 
 // cleanupApply files this run's matches into the collections and returns
@@ -452,6 +454,7 @@ func handleCleanupAction(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	overlayKick()
 	http.Redirect(w, r, back, http.StatusSeeOther)
 }
 

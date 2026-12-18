@@ -53,6 +53,7 @@ type Config struct {
 	MaintainerrURL  string // moving over: comparison, and Maintainerr's dates win
 	CleanupInterval time.Duration
 	CleanupDelete   bool // off: shadow mode, nothing is deleted
+	CleanupOverlays bool // "N DAYS LEFT" on the Plex posters of queued items
 	CleanupRules    cleanupRuleSettings
 
 	Debug bool
@@ -239,6 +240,7 @@ func loadConfig() Config {
 		SeasonDelay:   envDays("CLEANUP_SEASON_DELAY_DAYS", 15),
 	}
 	c.CleanupDelete = strings.EqualFold(os.Getenv("CLEANUP_DELETE"), "true")
+	c.CleanupOverlays = !strings.EqualFold(os.Getenv("CLEANUP_OVERLAYS"), "false")
 	hours := getEnvOrDefault("CLEANUP_INTERVAL_HOURS", "6")
 	if h, err := strconv.ParseFloat(hours, 64); err != nil || h <= 0 {
 		log.Fatalf("Invalid CLEANUP_INTERVAL_HOURS: %v", hours)

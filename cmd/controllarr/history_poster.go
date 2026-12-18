@@ -143,7 +143,9 @@ func posterFile(ck string) string {
 
 // shrinkPoster scales any poster down to posterW×posterH (box filter, cover
 // crop) and re-encodes it as JPEG.
-func shrinkPoster(raw []byte) ([]byte, error) {
+func shrinkPoster(raw []byte) ([]byte, error) { return resizePoster(raw, posterW, posterH) }
+
+func resizePoster(raw []byte, posterW, posterH int) ([]byte, error) {
 	src, _, err := image.Decode(bytes.NewReader(raw))
 	if err != nil {
 		return nil, err
@@ -198,6 +200,9 @@ func fetchBytes(req *http.Request) ([]byte, error) {
 func plexPoster(key string) ([]byte, error) {
 	if key == "" || conf().PlexURL == "" || conf().PlexToken == "" {
 		return nil, fmt.Errorf("no key")
+	}
+	if orig, ok := overlayOriginal(key); ok {
+		return orig, nil // Plex shows it with "N DAYS LEFT" on it
 	}
 	resp, err := plexRequest("GET", "/library/metadata/"+key)
 	if err != nil {
