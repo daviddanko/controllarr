@@ -454,7 +454,7 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 			switch col.ID {
 			case "movies":
 				c.Kind = "Movies"
-				c.Blurb = fmt.Sprintf("Watched by whoever asked for it, or on the server for %d days.", r.MovieAgeDays)
+				c.Blurb = fmt.Sprintf("Watched by whoever requested it, or on the server for %d days.", r.MovieAgeDays)
 			case "ended":
 				c.Kind = "Seasons"
 				c.Blurb = "Watched or forgotten seasons of shows that have ended."

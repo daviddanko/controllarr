@@ -103,12 +103,12 @@ func boolean(b bool) *customSpec {
 func cleanupCollections(s cleanupRuleSettings) []*cleanupCollection {
 	movies := &cleanupCollection{ID: "movies", Name: "Movies", DeleteAfterDays: s.MovieDelay, Action: "delete"}
 	movies.sections = append(movies.sections, ruleSection{
-		Label: "Everyone who asked for it watched it",
+		Label: "Everyone who requested it watched it",
 		Rules: []ruleSpec{cond("", "Plex.seenBy", "CONTAINS_ALL", "Seerr.addUser", nil)},
 	})
 	if s.Owner != "" && s.SharedUser != "" {
 		movies.sections = append(movies.sections, ruleSection{
-			Label: s.SharedUser + " asked, " + s.Owner + " watched it", Op: "OR",
+			Label: s.SharedUser + " requested, " + s.Owner + " watched it", Op: "OR",
 			Rules: []ruleSpec{
 				cond("", "Plex.seenBy", "CONTAINS_PARTIAL", "", text(s.Owner)),
 				cond("AND", "Seerr.addUser", "EQUALS", "", text(s.SharedUser)),
@@ -121,7 +121,7 @@ func cleanupCollections(s cleanupRuleSettings) []*cleanupCollection {
 			Rules: []ruleSpec{cond("", "Plex.addDate", "BEFORE", "", days(s.MovieAgeDays))},
 		},
 		ruleSection{
-			Label: "Not asked for again since the last watch", Op: "AND",
+			Label: "Not requested again since the last watch", Op: "AND",
 			Rules: []ruleSpec{
 				cond("", "Plex.lastViewedAt", "AFTER", "Seerr.requestDate", nil),
 				cond("OR", "Plex.viewCount", "EQUALS", "", num(0)),
@@ -130,7 +130,7 @@ func cleanupCollections(s cleanupRuleSettings) []*cleanupCollection {
 		})
 	if s.AlwaysUser != "" {
 		movies.sections = append(movies.sections, ruleSection{
-			Label: "Asked for by " + s.AlwaysUser, Op: "OR",
+			Label: "Requested by " + s.AlwaysUser, Op: "OR",
 			Rules: []ruleSpec{cond("", "Seerr.addUser", "EQUALS", "", text(s.AlwaysUser))},
 		})
 	}
@@ -147,23 +147,23 @@ func cleanupCollections(s cleanupRuleSettings) []*cleanupCollection {
 					cond("", "Plex.sw_viewedEpisodes", "EQUALS", "", num(0)),
 					cond("AND", "Plex.sw_lastEpisodeAddedAt", "BEFORE", "", days(s.UnwatchedDays)),
 				}},
-			{Label: "Everyone who asked for it watched it all", Op: "OR",
+			{Label: "Everyone who requested it watched it all", Op: "OR",
 				Rules: []ruleSpec{cond("", "Plex.sw_allEpisodesSeenBySinceAdded", "CONTAINS_ALL", "Seerr.addUser", nil)}},
 		}
 		if s.Owner != "" && s.SharedUser != "" {
-			secs = append(secs, ruleSection{Label: s.SharedUser + " asked, " + s.Owner + " watched it all", Op: "OR",
+			secs = append(secs, ruleSection{Label: s.SharedUser + " requested, " + s.Owner + " watched it all", Op: "OR",
 				Rules: []ruleSpec{
 					cond("", "Plex.sw_allEpisodesSeenBy", "CONTAINS_PARTIAL", "", text(s.Owner)),
 					cond("AND", "Seerr.addUser", "EQUALS", "", text(s.SharedUser)),
 				}})
 		}
 		return append(secs,
-			ruleSection{Label: "Nobody asked, all watched", Op: "OR",
+			ruleSection{Label: "Not requested, all watched", Op: "OR",
 				Rules: []ruleSpec{
 					cond("", "Seerr.isRequested", "EQUALS", "", boolean(false)),
 					cond("AND", "Plex.sw_viewedEpisodes", "EQUALS", "Plex.sw_episodes", nil),
 				}},
-			ruleSection{Label: "Not asked for again since the last watch", Op: "AND",
+			ruleSection{Label: "Not requested again since the last watch", Op: "AND",
 				Rules: []ruleSpec{
 					cond("", "Plex.lastViewedAt", "AFTER", "Seerr.requestDate", nil),
 					cond("OR", "Plex.sw_viewedEpisodes", "EQUALS", "", num(0)),
@@ -179,7 +179,7 @@ func cleanupCollections(s cleanupRuleSettings) []*cleanupCollection {
 	endedLast := ruleSection{Label: "Show ended", Op: "AND",
 		Rules: []ruleSpec{cond("", "Sonarr.status", "EQUALS", "", text("ended"))}}
 	if s.AlwaysUser != "" {
-		endedLast.Label = "Show ended, or " + s.AlwaysUser + " asked"
+		endedLast.Label = "Show ended, or " + s.AlwaysUser + " requested"
 		endedLast.Rules = append(endedLast.Rules, cond("OR", "Seerr.addUser", "EQUALS", "", text(s.AlwaysUser)))
 	}
 	ended.sections = append(ended.sections, endedLast)
@@ -189,7 +189,7 @@ func cleanupCollections(s cleanupRuleSettings) []*cleanupCollection {
 	contLast := ruleSection{Label: "Show still running", Op: "AND",
 		Rules: []ruleSpec{cond("", "Sonarr.status", "EQUALS", "", text("continuing"))}}
 	if s.AlwaysUser != "" {
-		contLast.Label = "Show still running, " + s.AlwaysUser + " didn't ask"
+		contLast.Label = "Show still running, " + s.AlwaysUser + " didn't request"
 		contLast.Rules = append(contLast.Rules, cond("AND", "Seerr.addUser", "NOT_EQUALS", "", text(s.AlwaysUser)))
 	}
 	continuing.sections = append(continuing.sections, contLast)
