@@ -1,5 +1,6 @@
 # compiled binary
 /controllarr
+cmd/controllarr/controllarr
 
 # Claude Code project files
 .claude/

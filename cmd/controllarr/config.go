@@ -147,8 +147,8 @@ func loadConfig() Config {
 	}
 
 	c.NtfyURL = strings.TrimRight(os.Getenv("NTFY_URL"), "/")
-	c.PlexTranscodeNotify = !strings.EqualFold(os.Getenv("PLEX_TRANSCODE_NOTIFY"), "false")
-	c.PlexHistory = !strings.EqualFold(os.Getenv("PLEX_HISTORY"), "false")
+	c.PlexTranscodeNotify = envSwitch("PLEX_TRANSCODE_NOTIFY", true)
+	c.PlexHistory = envSwitch("PLEX_HISTORY", true)
 
 	// qBittorrent config — optional
 	c.QbitURL = strings.TrimRight(os.Getenv("QBIT_URL"), "/")
@@ -222,7 +222,7 @@ func loadConfig() Config {
 		c.RadarrPublicURL = c.RadarrURL
 	}
 
-	// Cleanup (optional: on when cleanup.yaml exists)
+	// Cleanup (optional: on when SEERR_URL is set)
 	c.SeerrURL = strings.TrimRight(os.Getenv("SEERR_URL"), "/")
 	c.SeerrAPIKey = os.Getenv("SEERR_API_KEY")
 	if c.SeerrURL != "" && c.SeerrAPIKey == "" {
@@ -239,8 +239,8 @@ func loadConfig() Config {
 		UnwatchedDays: envDays("CLEANUP_UNWATCHED_DAYS", 20),
 		SeasonDelay:   envDays("CLEANUP_SEASON_DELAY_DAYS", 15),
 	}
-	c.CleanupDelete = strings.EqualFold(os.Getenv("CLEANUP_DELETE"), "true")
-	c.CleanupOverlays = !strings.EqualFold(os.Getenv("CLEANUP_OVERLAYS"), "false")
+	c.CleanupDelete = envSwitch("CLEANUP_DELETE", false)
+	c.CleanupOverlays = envSwitch("CLEANUP_OVERLAYS", true)
 	at := getEnvOrDefault("CLEANUP_TIME", "01:00")
 	if ts, err := parseTimes(at); err != nil || len(ts) != 1 {
 		log.Fatalf("Invalid CLEANUP_TIME: %q (expected one time like 01:00)", at)
@@ -249,6 +249,30 @@ func loadConfig() Config {
 	}
 
 	return c
+}
+
+// envSwitch reads an on/off env var: ON or OFF (true/false, yes/no and 1/0
+// work too, in any case). Unset or empty: def.
+func envSwitch(key string, def bool) bool {
+	v := strings.TrimSpace(os.Getenv(key))
+	if v == "" {
+		return def
+	}
+	on, ok := parseSwitch(v)
+	if !ok {
+		log.Fatalf("Invalid %s: %q (expected ON or OFF)", key, v)
+	}
+	return on
+}
+
+func parseSwitch(v string) (on, ok bool) {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "on", "true", "yes", "1":
+		return true, true
+	case "off", "false", "no", "0":
+		return false, true
+	}
+	return false, false
 }
 
 func envDays(key string, def int) int {

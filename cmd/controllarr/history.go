@@ -23,7 +23,7 @@ import (
 //
 // A lightweight stand-in for Tautulli's history: the session poll that drives
 // the transcode alerts also follows each stream, and when it ends one line is
-// appended to plex-history.jsonl (JSON Lines: one JSON object per line, so a
+// appended to history/plays.jsonl (JSON Lines: one JSON object per line, so a
 // play is a cheap append) next to controllarr.log. Each line is one session;
 // /history joins sessions that resume the same item into one play,
 // listed on each day it was watched. Kept forever (a line is ~350 bytes).
@@ -350,7 +350,13 @@ func setupHistory() {
 		logPlex("Plex: history — no log directory mounted, plays are not saved")
 		return
 	}
-	historyPath = filepath.Join(filepath.Dir(logFilePath), "plex-history.jsonl")
+	// the plays and their posters sit in their own folder next to the log
+	dir := filepath.Join(filepath.Dir(logFilePath), "history")
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		logError("Plex: history — ERROR creating %s — %v, plays are not saved", dir, err)
+		return
+	}
+	historyPath = filepath.Join(dir, "plays.jsonl")
 	setupPosterStore()
 	logPlex("Plex: history OK")
 }

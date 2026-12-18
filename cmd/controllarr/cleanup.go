@@ -64,12 +64,12 @@ var (
 	cleanupKick  = make(chan struct{}, 1)
 )
 
-func cleanupStatePath() string { return filepath.Join(cleanupDir, "cleanup.json") }
+func cleanupStatePath() string { return filepath.Join(cleanupDir, "state.json") }
 
 // The last good run is kept on disk too, so after a restart the page shows
 // sizes, posters, rule checks and the Maintainerr comparison straight away
 // instead of waiting for a fresh run.
-func cleanupLastPath() string { return filepath.Join(cleanupDir, "cleanup-last-run.json") }
+func cleanupLastPath() string { return filepath.Join(cleanupDir, "last-run.json") }
 
 // cleanupSaveLast writes the last run; the caller holds cleanupMu.
 func cleanupSaveLast(run *cleanupRun) {
@@ -127,9 +127,10 @@ func setupCleanup() {
 		logError("Cleanup: CLEANUP_DELETE is on but RADARR_URL isn't set, and movies are deleted through Radarr — off")
 		return
 	}
-	cleanupDir = "logs"
+	// everything Cleanup keeps sits in its own folder next to the log
+	cleanupDir = filepath.Join("logs", "cleanup")
 	if logFilePath != "" {
-		cleanupDir = filepath.Dir(logFilePath)
+		cleanupDir = filepath.Join(filepath.Dir(logFilePath), "cleanup")
 	}
 	if err := os.MkdirAll(cleanupDir, 0755); err != nil {
 		logError("Cleanup: ERROR creating %s — %v", cleanupDir, err)

@@ -32,8 +32,8 @@ services:
       - PLEX_TOKEN=your-plex-token
       - PLEX_STOP_TIMES=23:00
       - PLEX_STOP_USERS=user1,user2
-      - PLEX_TRANSCODE_NOTIFY=true
-      - PLEX_HISTORY=true          # /history page, stored in /logs/plex-history.jsonl
+      - PLEX_TRANSCODE_NOTIFY=ON
+      - PLEX_HISTORY=ON          # /history page, stored in /logs/history/plays.jsonl
 
       # Cleanup — Maintainerr-style collections (optional, needs Plex and Sonarr above)
       - SEERR_URL=http://seerr:5055
@@ -42,8 +42,8 @@ services:
       - CLEANUP_SHARED_USER=shared-seerr-username
       - CLEANUP_ALWAYS_USER=seerr-username
       - CLEANUP_TIME=01:00
-      - CLEANUP_DELETE=false
-      - CLEANUP_OVERLAYS=true
+      - CLEANUP_DELETE=OFF
+      - CLEANUP_OVERLAYS=ON
       - CLEANUP_MOVIE_AGE_DAYS=30
       - CLEANUP_MOVIE_DELAY_DAYS=30
       - CLEANUP_WATCHED_DAYS=15

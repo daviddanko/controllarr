@@ -34,10 +34,16 @@ type setting struct {
 	env              func(v string) string           // the page's value as the env var spells it (nil: the same)
 }
 
-// envValue is v as it would be written in the env (LOG_LEVEL=debug, not true).
+// envValue is v as it would be written in the env (LOG_LEVEL=debug, not
+// true; a switch as ON or OFF).
 func (s setting) envValue(v string) string {
-	if s.env != nil {
+	switch {
+	case s.env != nil:
 		return s.env(v)
+	case s.Kind == "bool" && v == "true":
+		return "ON"
+	case s.Kind == "bool" && v == "false":
+		return "OFF"
 	}
 	return v
 }
@@ -379,6 +385,13 @@ func setupSettings() {
 }
 
 func writeSettingsFile(over map[string]string) error {
+	if len(over) == 0 {
+		// nothing differs from the env: no file at all
+		if err := os.Remove(settingsPath); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		return nil
+	}
 	raw, _ := json.MarshalIndent(over, "", "  ")
 	tmp := settingsPath + ".tmp"
 	err := os.WriteFile(tmp, raw, 0644)
