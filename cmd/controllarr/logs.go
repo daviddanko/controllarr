@@ -213,8 +213,7 @@ input[type=search]:focus { outline: none; border-color: var(--arr); }
   font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 }
 .ln { white-space: pre-wrap; word-break: break-word; }
-/* a real space after the time, so a copied line reads "18:22:39 Listening"; the margin makes up the rest */
-.ln .ts { color: var(--text-faint); margin-right: calc(.7rem - 1ch); }
+.ln .ts { color: var(--text-faint); margin-right: .7rem; }
 .ln.err      { color: var(--err); }
 .ln.prowlarr { color: var(--prowlarr); }
 .ln.cleanup  { color: var(--cleanup); }
@@ -262,7 +261,7 @@ input[type=search]:focus { outline: none; border-color: var(--arr); }
 <div class="empty">No log lines{{if .Query}} matching “{{.Query}}”{{end}}.</div>
 {{else}}
 <div class="log" id="log">
-{{range .Lines}}<div class="ln {{.Lvl}}">{{if .TS}}<span class="ts">{{.TS}} </span>{{end}}{{.Msg}}</div>
+{{range .Lines}}<div class="ln {{.Lvl}}">{{if .TS}}<span class="ts">{{.TS}}</span>{{end}}{{.Msg}}</div>
 {{end}}</div>
 <div class="meta">
   {{.Count}} line{{if ne .Count 1}}s{{end}}{{if .Query}} matching “{{.Query}}”{{end}}
