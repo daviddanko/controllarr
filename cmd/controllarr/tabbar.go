@@ -4,7 +4,7 @@ import "strings"
 
 // ── Phone tab bar (and the header height all pages share) ─────────────────────
 //
-// Calendar, History, Cleanup and Logs share one bottom bar on phones (≤760px); on wider
+// Calendar, History, Cleanup, Logs and Settings share one bottom bar on phones (≤760px); on wider
 // screens each page header links to the other two instead. tabbarCSS goes at
 // the end of each page's <style> (so it wins), tabbarHTML(page) before </body>.
 
@@ -49,6 +49,7 @@ var tabbarPages = []struct{ path, label, icon string }{
 	{"/history", "History", `<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>`},
 	{"/cleanup", "Cleanup", `<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10.5 11v5M13.5 11v5"/>`},
 	{"/logs", "Logs", `<path d="M5 6.5h14M5 12h14M5 17.5h9"/>`},
+	{"/settings", "Settings", `<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>`},
 }
 
 func tabbarHTML(active string) string {
@@ -64,6 +65,6 @@ func tabbarHTML(active string) string {
 	b.WriteString(`</nav>`)
 	// Fetch the other two pages in the background so a tap shows them at once
 	// (Chrome; other browsers ignore it).
-	b.WriteString(`<script type="speculationrules">{"prefetch":[{"source":"list","urls":["/calendar","/history","/cleanup","/logs"]}]}</script>`)
+	b.WriteString(`<script type="speculationrules">{"prefetch":[{"source":"list","urls":["/calendar","/history","/cleanup","/logs","/settings"]}]}</script>`)
 	return b.String()
 }

@@ -5,6 +5,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -60,7 +61,19 @@ type timeOfDay struct {
 	hour, min int
 }
 
-var cfg Config
+// The live config. Settings saved on /settings swap in a changed copy, so
+// readers always see one whole version: read it with conf(), never keep the
+// pointer across a long wait.
+var cfgPtr atomic.Pointer[Config]
+
+func conf() *Config {
+	if c := cfgPtr.Load(); c != nil {
+		return c
+	}
+	return &Config{}
+}
+
+func setConf(c Config) { cfgPtr.Store(&c) }
 
 func loadConfig() Config {
 	prowlarrURL := mustEnv("PROWLARR_URL")
@@ -90,7 +103,7 @@ func loadConfig() Config {
 		ProwlarrAPIKey:      apiKey,
 		DefaultIndexerNames: defaultNames,
 		EnableDuration:      time.Duration(secs) * time.Second,
-		PlexStopMsg:         "Session stopped by an automatic task. Resume playback if you're not asleep.",
+		PlexStopMsg:         getEnvOrDefault("PLEX_STOP_MESSAGE", "Session stopped by an automatic task. Resume playback if you're not asleep."),
 		Debug:               strings.EqualFold(os.Getenv("LOG_LEVEL"), "debug"),
 	}
 

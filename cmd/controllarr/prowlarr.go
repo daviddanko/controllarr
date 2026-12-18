@@ -24,11 +24,11 @@ var (
 )
 
 func prowlarrRequest(method, path string, body io.Reader) (*http.Response, error) {
-	req, err := http.NewRequest(method, cfg.ProwlarrURL+path, body)
+	req, err := http.NewRequest(method, conf().ProwlarrURL+path, body)
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("X-Api-Key", cfg.ProwlarrAPIKey)
+	req.Header.Set("X-Api-Key", conf().ProwlarrAPIKey)
 	req.Header.Set("Content-Type", "application/json")
 	return http.DefaultClient.Do(req)
 }
@@ -77,7 +77,7 @@ func setIndexerEnabled(id int, enable bool) error {
 }
 
 func isDefault(name string) bool {
-	for _, d := range cfg.DefaultIndexerNames {
+	for _, d := range conf().DefaultIndexerNames {
 		if strings.EqualFold(d, name) {
 			return true
 		}
@@ -149,7 +149,7 @@ func restoreDefaultIndexersOnce() error {
 	if err != nil {
 		return fmt.Errorf("fetch indexers: %w", err)
 	}
-	for _, name := range cfg.DefaultIndexerNames {
+	for _, name := range conf().DefaultIndexerNames {
 		found := false
 		for _, idx := range indexers {
 			if strings.EqualFold(idx.Name, name) {
@@ -221,12 +221,12 @@ func restoreDefaultIndexersOnce() error {
 
 func prowlarrSyncApps() {
 	body := strings.NewReader(`{"name":"ApplicationIndexerSync"}`)
-	req, err := http.NewRequest("POST", cfg.ProwlarrURL+"/api/v1/command", body)
+	req, err := http.NewRequest("POST", conf().ProwlarrURL+"/api/v1/command", body)
 	if err != nil {
 		logError("Prowlarr: ERROR building sync request: %v", err)
 		return
 	}
-	req.Header.Set("X-Api-Key", cfg.ProwlarrAPIKey)
+	req.Header.Set("X-Api-Key", conf().ProwlarrAPIKey)
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -245,8 +245,8 @@ func triggerEnable() {
 	mu.Lock()
 	defer mu.Unlock()
 	if active {
-		timer.Reset(cfg.EnableDuration)
-		logProwlarr("Prowlarr: already active — timer reset to %s", formatDuration(cfg.EnableDuration))
+		timer.Reset(conf().EnableDuration)
+		logProwlarr("Prowlarr: already active — timer reset to %s", formatDuration(conf().EnableDuration))
 		return
 	}
 	if !prowlarrOK {
@@ -264,8 +264,8 @@ func triggerEnable() {
 	}
 	prowlarrSyncApps()
 	active = true
-	logProwlarr("Prowlarr: done — restoring defaults in %s", formatDuration(cfg.EnableDuration))
-	timer = time.AfterFunc(cfg.EnableDuration, func() {
+	logProwlarr("Prowlarr: done — restoring defaults in %s", formatDuration(conf().EnableDuration))
+	timer = time.AfterFunc(conf().EnableDuration, func() {
 		mu.Lock()
 		defer mu.Unlock()
 		withRetry("Prowlarr: restore", logProwlarr, func() error {
@@ -292,14 +292,14 @@ func startProwlarrReconnect() {
 			logProwlarr("Prowlarr: retry failed — %v", err)
 			if !alerted && failCount >= alertAfterFailures {
 				alerted = true
-				notifyError(fmt.Sprintf("Prowlarr: connection to %s FAILED — %v", cfg.ProwlarrURL, err))
+				notifyError(fmt.Sprintf("Prowlarr: connection to %s FAILED — %v", conf().ProwlarrURL, err))
 			}
 		} else {
 			prowlarrOK = true
 			logProwlarr("Prowlarr: connected — found %d indexer(s) | default: %s | window: %s",
-				len(indexers), strings.Join(cfg.DefaultIndexerNames, ", "), formatDuration(cfg.EnableDuration))
+				len(indexers), strings.Join(conf().DefaultIndexerNames, ", "), formatDuration(conf().EnableDuration))
 			if alerted {
-				notifyRecovered(fmt.Sprintf("Prowlarr: connection to %s restored", cfg.ProwlarrURL))
+				notifyRecovered(fmt.Sprintf("Prowlarr: connection to %s restored", conf().ProwlarrURL))
 			}
 			return
 		}

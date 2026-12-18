@@ -107,7 +107,7 @@ func buildCalendar(start, end time.Time) ([]calEntry, []string) {
 	var entries []calEntry
 	var warnings []string
 
-	if cfg.SonarrURL != "" {
+	if conf().SonarrURL != "" {
 		eps, err := fetchSonarrCalendar(start, end)
 		calReport("Sonarr", err)
 		if err != nil {
@@ -120,8 +120,8 @@ func buildCalendar(start, end time.Time) ([]calEntry, []string) {
 				}
 				badge, kind := sonarrBadge(e)
 				link := ""
-				if cfg.SonarrPublicURL != "" && e.Series.TitleSlug != "" {
-					link = cfg.SonarrPublicURL + "/series/" + e.Series.TitleSlug
+				if conf().SonarrPublicURL != "" && e.Series.TitleSlug != "" {
+					link = conf().SonarrPublicURL + "/series/" + e.Series.TitleSlug
 				}
 				entries = append(entries, calEntry{
 					When:      t.In(loc),
@@ -139,7 +139,7 @@ func buildCalendar(start, end time.Time) ([]calEntry, []string) {
 		}
 	}
 
-	if cfg.RadarrURL != "" {
+	if conf().RadarrURL != "" {
 		movies, err := fetchRadarrCalendar(start, end)
 		calReport("Radarr", err)
 		if err != nil {
@@ -155,8 +155,8 @@ func buildCalendar(start, end time.Time) ([]calEntry, []string) {
 				}
 				title := m.Title
 				link := ""
-				if cfg.RadarrPublicURL != "" && m.TitleSlug != "" {
-					link = cfg.RadarrPublicURL + "/movie/" + m.TitleSlug
+				if conf().RadarrPublicURL != "" && m.TitleSlug != "" {
+					link = conf().RadarrPublicURL + "/movie/" + m.TitleSlug
 				}
 				entries = append(entries, calEntry{
 					When:     d,
@@ -252,9 +252,9 @@ func fetchPoster(src, id string) (posterEntry, bool) {
 	var baseURL, apiKey string
 	switch src {
 	case "tv":
-		baseURL, apiKey = cfg.SonarrURL, cfg.SonarrAPIKey
+		baseURL, apiKey = conf().SonarrURL, conf().SonarrAPIKey
 	case "movie":
-		baseURL, apiKey = cfg.RadarrURL, cfg.RadarrAPIKey
+		baseURL, apiKey = conf().RadarrURL, conf().RadarrAPIKey
 	}
 	if baseURL == "" {
 		return posterEntry{}, false
@@ -459,7 +459,7 @@ func handleCalendar(w http.ResponseWriter, r *http.Request) {
 		Rolling:    offset == 0,
 	}
 
-	if cfg.SonarrURL == "" && cfg.RadarrURL == "" {
+	if conf().SonarrURL == "" && conf().RadarrURL == "" {
 		view.Nothing = true
 		renderCalendar(w, view)
 		return
@@ -630,23 +630,23 @@ func startCalendarReconnect(service string) {
 // logCalendarStartup probes each configured service at boot (with silent
 // startupProbe retries); a failure that survives them is routed through calReport, which alerts and starts the retry loop.
 func logCalendarStartup() {
-	if cfg.SonarrURL == "" && cfg.RadarrURL == "" {
+	if conf().SonarrURL == "" && conf().RadarrURL == "" {
 		return
 	}
 	go func() {
 		var ok []string
-		if cfg.SonarrURL != "" {
+		if conf().SonarrURL != "" {
 			if err := startupProbe(func() error { return probeCalendarService("Sonarr") }); err != nil {
 				calReport("Sonarr", err)
 			} else {
-				ok = append(ok, "Sonarr → "+cfg.SonarrURL)
+				ok = append(ok, "Sonarr → "+conf().SonarrURL)
 			}
 		}
-		if cfg.RadarrURL != "" {
+		if conf().RadarrURL != "" {
 			if err := startupProbe(func() error { return probeCalendarService("Radarr") }); err != nil {
 				calReport("Radarr", err)
 			} else {
-				ok = append(ok, "Radarr → "+cfg.RadarrURL)
+				ok = append(ok, "Radarr → "+conf().RadarrURL)
 			}
 		}
 		if len(ok) > 0 {
@@ -990,7 +990,7 @@ a.item:hover .cap-t { color: #fff; }
 <div class="topbar"><div class="bar">
 <div class="titles">
 <h1><a href="/calendar">Calendar</a>{{if .MonthLabel}}<span class="mlabel">{{.MonthLabel}}</span>{{end}}</h1>
-<div class="subs"><a class="sub" href="/history">History</a><a class="sub" href="/logs">Logs</a><a class="sub" href="/cleanup">Cleanup</a></div>
+<div class="subs"><a class="sub" href="/history">History</a><a class="sub" href="/logs">Logs</a><a class="sub" href="/cleanup">Cleanup</a><a class="sub" href="/settings">Settings</a></div>
 <a class="swap" href="/history" aria-hidden="true" tabindex="-1"></a>
 </div>
 <span class="nav">

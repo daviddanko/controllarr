@@ -7,7 +7,7 @@ import (
 )
 
 func sendNtfy(title, message string) error {
-	req, err := http.NewRequest("POST", cfg.NtfyURL, strings.NewReader(message))
+	req, err := http.NewRequest("POST", conf().NtfyURL, strings.NewReader(message))
 	if err != nil {
 		return err
 	}
@@ -21,7 +21,7 @@ func sendNtfy(title, message string) error {
 }
 
 func notifyError(msg string) {
-	if cfg.NtfyURL == "" {
+	if conf().NtfyURL == "" {
 		return
 	}
 	go func() {
@@ -34,7 +34,7 @@ func notifyError(msg string) {
 // notifyRecovered sends the recovery counterpart to a prior notifyError, so
 // an alerted-on failure doesn't leave the user wondering if it's still down.
 func notifyRecovered(msg string) {
-	if cfg.NtfyURL == "" {
+	if conf().NtfyURL == "" {
 		return
 	}
 	go func() {

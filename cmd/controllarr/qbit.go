@@ -43,16 +43,16 @@ func (t QbitTorrent) hasTag(name string) bool {
 // when it carries QBIT_LONG_TAG, else the defaults. A negative value means
 // no limit.
 func (t QbitTorrent) limits() (seedDays, ratio float64) {
-	if t.hasTag(cfg.QbitShortTag) {
-		if cfg.QbitShortHours < 0 {
-			return -1, cfg.QbitShortRatio
+	if t.hasTag(conf().QbitShortTag) {
+		if conf().QbitShortHours < 0 {
+			return -1, conf().QbitShortRatio
 		}
-		return cfg.QbitShortHours / 24, cfg.QbitShortRatio
+		return conf().QbitShortHours / 24, conf().QbitShortRatio
 	}
-	if t.hasTag(cfg.QbitLongTag) {
-		return cfg.QbitLongDays, cfg.QbitLongRatio
+	if t.hasTag(conf().QbitLongTag) {
+		return conf().QbitLongDays, conf().QbitLongRatio
 	}
-	return cfg.QbitMaxSeedDays, cfg.QbitMaxRatio
+	return conf().QbitMaxSeedDays, conf().QbitMaxRatio
 }
 
 type QbitTrackerEntry struct {
@@ -60,11 +60,11 @@ type QbitTrackerEntry struct {
 }
 
 func qbitRequest(path string) ([]byte, error) {
-	req, err := http.NewRequest("GET", cfg.QbitURL+path, nil)
+	req, err := http.NewRequest("GET", conf().QbitURL+path, nil)
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Authorization", "Bearer "+cfg.QbitAPIKey)
+	req.Header.Set("Authorization", "Bearer "+conf().QbitAPIKey)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return nil, err
@@ -81,12 +81,12 @@ func qbitDelete(hash string) error {
 	data.Set("hashes", hash)
 	data.Set("deleteFiles", "true")
 
-	req, err := http.NewRequest("POST", cfg.QbitURL+"/api/v2/torrents/delete", strings.NewReader(data.Encode()))
+	req, err := http.NewRequest("POST", conf().QbitURL+"/api/v2/torrents/delete", strings.NewReader(data.Encode()))
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("Authorization", "Bearer "+cfg.QbitAPIKey)
+	req.Header.Set("Authorization", "Bearer "+conf().QbitAPIKey)
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -140,13 +140,13 @@ func qbitApplyLimits(torrents []QbitTorrent) (int, error) {
 			data.Set("shareLimitAction", "RemoveWithContent")
 			data.Set("shareLimitsMode", "MatchAny")
 
-			req, err := http.NewRequest("POST", cfg.QbitURL+"/api/v2/torrents/setShareLimits", strings.NewReader(data.Encode()))
+			req, err := http.NewRequest("POST", conf().QbitURL+"/api/v2/torrents/setShareLimits", strings.NewReader(data.Encode()))
 			if err != nil {
 				return 0, err
 			}
 			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-			req.Header.Set("Authorization", "Bearer "+cfg.QbitAPIKey)
-			req.Header.Set("Referer", cfg.QbitURL)
+			req.Header.Set("Authorization", "Bearer "+conf().QbitAPIKey)
+			req.Header.Set("Referer", conf().QbitURL)
 
 			resp, err := http.DefaultClient.Do(req)
 			if err != nil {
@@ -307,9 +307,18 @@ func startQbitScheduler() {
 		withRetry("qBit", logQbit, func() error {
 			return runQbitCleanupOnce()
 		})
-		next := time.Now().Add(cfg.QbitInterval)
-		logQbitDebug("qBit: next run at %s (in %s)", next.Format("15:04"), formatDuration(cfg.QbitInterval))
-		time.Sleep(cfg.QbitInterval)
+		done := time.Now()
+		for {
+			// a new interval on /settings counts from the last run
+			next := done.Add(conf().QbitInterval)
+			logQbitDebug("qBit: next run at %s (in %s)", next.Format("15:04"), formatDuration(conf().QbitInterval))
+			select {
+			case <-time.After(time.Until(next)):
+			case <-settingsChanged():
+				continue
+			}
+			break
+		}
 	}
 }
 
@@ -325,15 +334,15 @@ func startQbitReconnect() {
 			logQbit("qBit: retry failed — %v", err)
 			if !alerted && failCount >= alertAfterFailures {
 				alerted = true
-				notifyError(fmt.Sprintf("qBit: connection to %s FAILED — %v", cfg.QbitURL, err))
+				notifyError(fmt.Sprintf("qBit: connection to %s FAILED — %v", conf().QbitURL, err))
 			}
 		} else {
 			var torrents []QbitTorrent
 			json.Unmarshal(body, &torrents)
 			logQbit("qBit: connected — %d torrent(s) | cleanup interval: %s | max seed time: %.0fd | max ratio: %.1f",
-				len(torrents), formatDuration(cfg.QbitInterval), cfg.QbitMaxSeedDays, cfg.QbitMaxRatio)
+				len(torrents), formatDuration(conf().QbitInterval), conf().QbitMaxSeedDays, conf().QbitMaxRatio)
 			if alerted {
-				notifyRecovered(fmt.Sprintf("qBit: connection to %s restored", cfg.QbitURL))
+				notifyRecovered(fmt.Sprintf("qBit: connection to %s restored", conf().QbitURL))
 			}
 			go startQbitScheduler()
 			return
@@ -349,7 +358,7 @@ func handleQbitTag(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if cfg.QbitURL == "" {
+	if conf().QbitURL == "" {
 		http.Error(w, "qBittorrent is not configured", http.StatusServiceUnavailable)
 		return
 	}

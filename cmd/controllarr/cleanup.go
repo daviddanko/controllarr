@@ -80,12 +80,12 @@ func cleanupCol(id string) *cleanupCollection {
 }
 
 func setupCleanup() {
-	cleanupCols = cleanupCollections(cfg.CleanupRules)
-	if cfg.SeerrURL == "" {
+	cleanupCols = cleanupCollections(conf().CleanupRules)
+	if conf().SeerrURL == "" {
 		logInfo("Cleanup: SEERR_URL not set — off")
 		return
 	}
-	if cfg.PlexURL == "" || cfg.PlexToken == "" || cfg.SonarrURL == "" {
+	if conf().PlexURL == "" || conf().PlexToken == "" || conf().SonarrURL == "" {
 		logError("Cleanup: needs PLEX_URL, PLEX_TOKEN and SONARR_URL as well as SEERR_URL — off")
 		return
 	}
@@ -99,9 +99,9 @@ func setupCleanup() {
 	}
 	cleanupLoadState()
 	cleanupOn = true
-	s := cfg.CleanupRules
+	s := conf().CleanupRules
 	logInfo("Cleanup: shadow mode, nothing is deleted | movies %dd + %dd, seasons %dd/%dd + %dd | every %s",
-		s.MovieAgeDays, s.MovieDelay, s.WatchedDays, s.UnwatchedDays, s.SeasonDelay, formatDuration(cfg.CleanupInterval))
+		s.MovieAgeDays, s.MovieDelay, s.WatchedDays, s.UnwatchedDays, s.SeasonDelay, formatDuration(conf().CleanupInterval))
 	go cleanupLoop()
 }
 
@@ -152,16 +152,44 @@ func cleanupLoop() {
 	time.Sleep(time.Minute) // let Plex & co come up after a host reboot
 	for {
 		runCleanup()
-		next := time.Now().Add(cfg.CleanupInterval)
-		cleanupMu.Lock()
-		if cleanupLast != nil {
-			cleanupLast.NextRunAt = next
+		done := time.Now()
+	wait:
+		for {
+			// a new interval on /settings counts from the last run
+			next := done.Add(conf().CleanupInterval)
+			cleanupMu.Lock()
+			if cleanupLast != nil {
+				cleanupLast.NextRunAt = next
+			}
+			cleanupMu.Unlock()
+			select {
+			case <-time.After(time.Until(next)):
+				break wait
+			case <-cleanupKick:
+				break wait
+			case <-settingsChanged():
+			}
 		}
-		cleanupMu.Unlock()
-		select {
-		case <-time.After(time.Until(next)):
-		case <-cleanupKick:
+	}
+}
+
+// cleanupRulesChanged rebuilds the collections after /settings changed a rule
+// setting, and runs the rules again so the collections follow.
+func cleanupRulesChanged(s cleanupRuleSettings) {
+	if !cleanupOn {
+		return
+	}
+	cleanupMu.Lock()
+	cleanupCols = cleanupCollections(s)
+	for _, c := range cleanupCols {
+		if cleanupState.Collections[c.ID] == nil {
+			cleanupState.Collections[c.ID] = map[string]*cleanupEntry{}
 		}
+	}
+	cleanupMu.Unlock()
+	select {
+	case cleanupKick <- struct{}{}:
+	default:
 	}
 }
 
@@ -191,7 +219,7 @@ func runCleanup() {
 	}
 	run.Snap = snap
 
-	if cfg.MaintainerrURL != "" {
+	if conf().MaintainerrURL != "" {
 		if run.Maint, err = maintainerrCollections(); err != nil {
 			run.MaintErr = err.Error()
 			logInfo("Cleanup: couldn't read Maintainerr for the comparison — %v", err)

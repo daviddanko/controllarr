@@ -52,11 +52,11 @@ type PlexSession struct {
 }
 
 func plexRequest(method, path string) (*http.Response, error) {
-	req, err := http.NewRequest(method, cfg.PlexURL+path, nil)
+	req, err := http.NewRequest(method, conf().PlexURL+path, nil)
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("X-Plex-Token", cfg.PlexToken)
+	req.Header.Set("X-Plex-Token", conf().PlexToken)
 	req.Header.Set("X-Plex-Client-Identifier", "controllarr")
 	req.Header.Set("X-Plex-Product", "controllarr")
 	req.Header.Set("Accept", "application/json")
@@ -92,7 +92,7 @@ func stopPlexSession(s PlexSession, reason string) error {
 		return stopPlexPlayer(s.Player.MachineIdentifier)
 	}
 	path := fmt.Sprintf("/status/sessions/terminate?sessionId=%s&reason=%s&X-Plex-Token=%s",
-		url.QueryEscape(s.Session.ID), url.QueryEscape(reason), url.QueryEscape(cfg.PlexToken))
+		url.QueryEscape(s.Session.ID), url.QueryEscape(reason), url.QueryEscape(conf().PlexToken))
 	resp, err := plexRequest("GET", path)
 	if err != nil {
 		return err
@@ -109,11 +109,11 @@ func stopPlexPlayer(machineID string) error {
 	if machineID == "" {
 		return fmt.Errorf("no Session.id and no player machineIdentifier — cannot stop")
 	}
-	req, err := http.NewRequest("GET", cfg.PlexURL+"/player/playback/stop?type=video&commandID=1", nil)
+	req, err := http.NewRequest("GET", conf().PlexURL+"/player/playback/stop?type=video&commandID=1", nil)
 	if err != nil {
 		return err
 	}
-	req.Header.Set("X-Plex-Token", cfg.PlexToken)
+	req.Header.Set("X-Plex-Token", conf().PlexToken)
 	req.Header.Set("X-Plex-Client-Identifier", "controllarr")
 	req.Header.Set("X-Plex-Product", "controllarr")
 	req.Header.Set("X-Plex-Target-Client-Identifier", machineID)
@@ -145,7 +145,7 @@ func findPlexSession(sessionKey string) (PlexSession, bool, error) {
 }
 
 func shouldStopUser(username string) bool {
-	for _, u := range cfg.PlexStopUsers {
+	for _, u := range conf().PlexStopUsers {
 		if strings.EqualFold(u, username) {
 			return true
 		}
@@ -185,7 +185,7 @@ func stopPlexSessions() {
 					}
 					s = fresh
 				}
-				stopErr = stopPlexSession(s, cfg.PlexStopMsg)
+				stopErr = stopPlexSession(s, conf().PlexStopMsg)
 				return stopErr
 			})
 		if stopErr != nil {
@@ -215,8 +215,12 @@ func startPlexScheduler() {
 	for {
 		next := nextStopTime()
 		logPlexDebug("Plex: next session stop at %s (in %s)", next.Format("15:04"), time.Until(next).Round(time.Second))
-		time.Sleep(time.Until(next))
-		logPlexDebug("Plex: stop time reached — checking sessions for: %s", strings.Join(cfg.PlexStopUsers, ", "))
+		select {
+		case <-time.After(time.Until(next)):
+		case <-settingsChanged(): // new stop times on /settings
+			continue
+		}
+		logPlexDebug("Plex: stop time reached — checking sessions for: %s", strings.Join(conf().PlexStopUsers, ", "))
 		stopPlexSessions()
 		time.Sleep(61 * time.Second)
 	}
@@ -225,7 +229,7 @@ func startPlexScheduler() {
 func nextStopTime() time.Time {
 	now := time.Now()
 	var earliest time.Time
-	for _, t := range cfg.PlexStopTimes {
+	for _, t := range conf().PlexStopTimes {
 		candidate := time.Date(now.Year(), now.Month(), now.Day(), t.hour, t.min, 0, 0, now.Location())
 		if !candidate.After(now) {
 			// next calendar day, not +24h — days are 23h/25h across DST changes
@@ -250,21 +254,21 @@ func startPlexReconnect() {
 			logPlex("Plex: retry failed — %v", err)
 			if !alerted && failCount >= alertAfterFailures {
 				alerted = true
-				notifyError(fmt.Sprintf("Plex: connection to %s FAILED — %v", cfg.PlexURL, err))
+				notifyError(fmt.Sprintf("Plex: connection to %s FAILED — %v", conf().PlexURL, err))
 			}
 		} else {
 			logPlex("Plex: connected — %d active session(s) | users: %s | schedule: %s",
 				len(sessions),
-				strings.Join(cfg.PlexStopUsers, ", "),
+				strings.Join(conf().PlexStopUsers, ", "),
 				func() string {
 					var ts []string
-					for _, t := range cfg.PlexStopTimes {
+					for _, t := range conf().PlexStopTimes {
 						ts = append(ts, fmt.Sprintf("%02d:%02d", t.hour, t.min))
 					}
 					return strings.Join(ts, ", ")
 				}())
 			if alerted {
-				notifyRecovered(fmt.Sprintf("Plex: connection to %s restored", cfg.PlexURL))
+				notifyRecovered(fmt.Sprintf("Plex: connection to %s restored", conf().PlexURL))
 			}
 			go startPlexScheduler()
 			return
@@ -332,7 +336,7 @@ type plexSessionOption struct {
 }
 
 func plexConfigured(w http.ResponseWriter) bool {
-	if cfg.PlexURL == "" || cfg.PlexToken == "" {
+	if conf().PlexURL == "" || conf().PlexToken == "" {
 		http.Error(w, "Plex is not configured", http.StatusServiceUnavailable)
 		return false
 	}

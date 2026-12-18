@@ -310,7 +310,7 @@ func readHistory() ([]playRecord, error) {
 
 // startSessionWatcher is the one Plex session poll: it feeds the transcode
 // alerts (when enabled) and the watch history.
-func startSessionWatcher(transcodes bool) {
+func startSessionWatcher() {
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGTERM, syscall.SIGINT)
 	go func() {
@@ -319,6 +319,12 @@ func startSessionWatcher(transcodes bool) {
 		os.Exit(0)
 	}()
 	for {
+		// transcode alerts can be switched on /settings
+		transcodes := conf().NtfyURL != "" && conf().PlexTranscodeNotify
+		if !transcodes && !conf().PlexHistory {
+			time.Sleep(sessionPollInterval)
+			continue
+		}
 		sessions, err := getPlexSessions()
 		if err != nil {
 			// Connectivity problems are alerted by the Plex reconnect loop.
@@ -327,7 +333,7 @@ func startSessionWatcher(transcodes bool) {
 			if transcodes {
 				checkTranscodes(sessions)
 			}
-			if cfg.PlexHistory {
+			if conf().PlexHistory {
 				trackHistory(sessions, time.Now())
 			}
 		}
@@ -337,7 +343,7 @@ func startSessionWatcher(transcodes bool) {
 
 // setupHistory picks the history file (next to the log) and reports it.
 func setupHistory() {
-	if !cfg.PlexHistory || cfg.PlexURL == "" || cfg.PlexToken == "" {
+	if !conf().PlexHistory || conf().PlexURL == "" || conf().PlexToken == "" {
 		return
 	}
 	if logFilePath == "" {
@@ -1087,7 +1093,7 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 		Query:   q, Active: active,
 		Count: len(rows), Total: total, Played: fmtHours(playedTotal),
 		Truncated: truncated, MoreURL: template.URL("/history?" + more.Encode()), More: moreN, Rows: rowsNav, Focus: focus, FocusURL: focusClear,
-		Disabled: cfg.PlexURL == "" || cfg.PlexToken == "" || !cfg.PlexHistory,
+		Disabled: conf().PlexURL == "" || conf().PlexToken == "" || !conf().PlexHistory,
 	}); err != nil {
 		logError("Plex: ERROR rendering history page: %v", err)
 	}
@@ -1402,7 +1408,7 @@ a.media:hover { color: var(--accent); }
 <div class="topbar"><div class="bar">
 <div class="titles">
 <h1><a href="/history">History</a></h1>
-<div class="subs"><a class="sub" href="/logs">Logs</a><a class="sub" href="/calendar">Calendar</a><a class="sub" href="/cleanup">Cleanup</a></div>
+<div class="subs"><a class="sub" href="/logs">Logs</a><a class="sub" href="/calendar">Calendar</a><a class="sub" href="/cleanup">Cleanup</a><a class="sub" href="/settings">Settings</a></div>
 <a class="swap" href="/logs" aria-hidden="true" tabindex="-1"></a>
 </div>
 {{if not .Disabled}}<div class="stat"><div><b>{{.Total}}</b><span>plays</span></div><div><b>{{.Played}}</b><span>watched</span></div></div>{{end}}

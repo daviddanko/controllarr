@@ -53,7 +53,7 @@ A lean replacement for [Maintainerr](https://github.com/Maintainerr/Maintainerr)
 
 Every `CLEANUP_INTERVAL_HOURS` (default 6, first run a minute after start) controllarr reads Plex (items and the whole watch history), Seerr (every request) and Sonarr (status and airing). Matching items enter their collection with that date; items that stop matching leave (unless added by hand, or a value couldn't be read this run). If any source fails, the run stops and nothing changes. State lives in `/logs/cleanup.json`.
 
-**`/cleanup`** opens on one card per collection (a fan of its posters, how many are queued, their size and the next leave date, plus the run status and the Maintainerr comparison). A card opens the collection: big posters (the season's own art for seasons, with season, days left and episode count on them), grouped by the day they leave, with days left and size. Each row's reason opens what the rules saw (requests, who watched, Sonarr status) and every check, ✓ or ✗. The sidebar picks a collection, shows its rules in plain words, and has **Add by hand**; the shield button **keeps** an item out of every collection for good (undo under *Kept*). With `MAINTAINERR_URL` set, each collection is compared with Maintainerr's and any difference is listed under *Not like Maintainerr*.
+**`/cleanup`** opens on one card per collection (a fan of its posters, how many are queued, their size and the next leave date, plus the run status and the Maintainerr comparison). A card opens the collection: big posters (the season's own art for seasons, with season, days left and episode count on them), grouped by the day they leave, with days left and size. Each poster's reason opens what the rules saw (requests, who watched, Sonarr status) and every check, ✓ or ✗. **Test media** (`/cleanup?c=test`) lists every movie and show in two columns, filtered as you type; pick one to see, for the movie or each season, which checks hold and whether it is in a collection, joins one on the next run, or doesn't qualify. The sidebar picks a collection, shows its rules in plain words, and has **Add by hand**; the shield button **keeps** an item out of every collection for good (undo under *Kept*). With `MAINTAINERR_URL` set, each collection is compared with Maintainerr's and any difference is listed under *Not like Maintainerr*.
 
 **Shadow mode:** nothing is deleted yet. Items that are due only say so, so it can run beside Maintainerr until both agree.
 
@@ -62,8 +62,11 @@ On a configurable interval, applies share limits and removes finished torrents t
 
 `POST /qbit/tag` runs that maintenance right away: tags/limits, then removes torrents that hit their ratio/seed-time limit (or are unregistered).
 
+### Settings
+**`/settings`** changes, while running and without a restart, the env vars that are safe to change live: the cleanup interval, day counts and user names; Plex stop times, users, stop message and transcode alerts; the qBittorrent intervals, limits and tags; the Prowlarr default indexers and window; debug logging. Only parts that are set up are shown, each in its colour from `/logs`. The env vars stay the defaults: a value changed on the page is kept in `/logs/settings.json` and wins over its env var, also after a restart; set it back to the env value (the *Use it* link) and it drops out of the file. URLs, API keys and which parts are on stay env-only.
+
 ### Pages
-`/calendar`, `/history`, `/cleanup` and `/logs` link to each other from the header; on phones they share a bottom tab bar.
+`/calendar`, `/history`, `/cleanup`, `/logs` and `/settings` link to each other from the header; on phones they share a bottom tab bar.
 
 ### Logging
 Writes to `/logs/controllarr.log` (plain text, ANSI stripped). Lines older than 30 days are trimmed nightly.
@@ -133,6 +136,8 @@ services:
 
 ## Environment variables
 
+A value changed on [`/settings`](#settings) wins over its env var here; the env var stays the default.
+
 ### General (optional)
 | Variable | Default | Description |
 |---|---|---|
@@ -153,6 +158,7 @@ services:
 | `PLEX_TOKEN` | — | Plex auth token |
 | `PLEX_STOP_TIMES` | — | Comma-separated `HH:MM` times to kill sessions |
 | `PLEX_STOP_USERS` | — | Comma-separated usernames to target |
+| `PLEX_STOP_MESSAGE` | *Session stopped by an automatic task…* | What the player shows when a scheduled stop ends a stream |
 | `PLEX_TRANSCODE_NOTIFY` | `true` | ntfy alert when any user's stream starts transcoding (needs `NTFY_URL`); `false` to disable |
 
 ### qBittorrent (optional)

@@ -46,13 +46,13 @@ func logQbit(format string, args ...interface{}) {
 }
 
 func logQbitDebug(format string, args ...interface{}) {
-	if cfg.Debug {
+	if conf().Debug {
 		log.Printf(colorTeal+format+colorReset, args...)
 	}
 }
 
 func logPlexDebug(format string, args ...interface{}) {
-	if cfg.Debug {
+	if conf().Debug {
 		log.Printf(colorGold+format+colorReset, args...)
 	}
 }

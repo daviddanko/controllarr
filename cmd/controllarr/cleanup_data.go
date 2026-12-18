@@ -151,7 +151,7 @@ func plexUserNames() (map[int64]string, []int64, error) {
 	}
 
 	req, _ := http.NewRequest("GET", "https://plex.tv/api/users", nil)
-	req.Header.Set("X-Plex-Token", cfg.PlexToken)
+	req.Header.Set("X-Plex-Token", conf().PlexToken)
 	req.Header.Set("X-Plex-Client-Identifier", "controllarr")
 	body, err := fetchBytes(req)
 	if err != nil {
@@ -168,7 +168,7 @@ func plexUserNames() (map[int64]string, []int64, error) {
 	}
 
 	req, _ = http.NewRequest("GET", "https://plex.tv/api/v2/user", nil)
-	req.Header.Set("X-Plex-Token", cfg.PlexToken)
+	req.Header.Set("X-Plex-Token", conf().PlexToken)
 	req.Header.Set("X-Plex-Client-Identifier", "controllarr")
 	req.Header.Set("Accept", "application/json")
 	body, err = fetchBytes(req)
@@ -245,11 +245,11 @@ func (r seerrRequest) hasSeason(n int) bool {
 }
 
 func seerrGet(path string, out interface{}) error {
-	req, err := http.NewRequest("GET", cfg.SeerrURL+"/api/v1"+path, nil)
+	req, err := http.NewRequest("GET", conf().SeerrURL+"/api/v1"+path, nil)
 	if err != nil {
 		return err
 	}
-	req.Header.Set("X-Api-Key", cfg.SeerrAPIKey)
+	req.Header.Set("X-Api-Key", conf().SeerrAPIKey)
 	req.Header.Set("Accept", "application/json")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -325,7 +325,7 @@ type sonarrSeries struct {
 }
 
 func sonarrAllSeries() ([]sonarrSeries, error) {
-	resp, err := arrRequest(cfg.SonarrURL, cfg.SonarrAPIKey, "/api/v3/series")
+	resp, err := arrRequest(conf().SonarrURL, conf().SonarrAPIKey, "/api/v3/series")
 	if err != nil {
 		return nil, err
 	}
@@ -371,10 +371,10 @@ func plexSections() ([]plexSection, error) {
 }
 
 func takeCleanupSnapshot(now time.Time) (*cleanupSnapshot, error) {
-	if cfg.PlexURL == "" || cfg.PlexToken == "" {
+	if conf().PlexURL == "" || conf().PlexToken == "" {
 		return nil, fmt.Errorf("PLEX_URL / PLEX_TOKEN not set")
 	}
-	if cfg.SonarrURL == "" {
+	if conf().SonarrURL == "" {
 		return nil, fmt.Errorf("SONARR_URL not set")
 	}
 	names, _, err := plexUserNames()
@@ -639,7 +639,7 @@ type maintainerrCollection struct {
 // (ended shows), other seasons (continuing shows).
 func maintainerrCollections() (map[string]*maintainerrCollection, error) {
 	get := func(path string, out interface{}) error {
-		resp, err := http.Get(cfg.MaintainerrURL + "/api" + path)
+		resp, err := http.Get(conf().MaintainerrURL + "/api" + path)
 		if err != nil {
 			return err
 		}

@@ -37,7 +37,8 @@ func main() {
 		logInfo("Starting controllarr %s...", version)
 	}
 
-	cfg = loadConfig()
+	setConf(loadConfig())
+	setupSettings()
 	setupHistory()
 	setupCleanup()
 
@@ -51,64 +52,63 @@ func main() {
 		var indexers []IndexerResponse
 		err := startupProbe(func() (e error) { indexers, e = getIndexers(); return })
 		if err != nil {
-			logProwlarr("Prowlarr: connection to %s FAILED — %v", cfg.ProwlarrURL, err)
+			logProwlarr("Prowlarr: connection to %s FAILED — %v", conf().ProwlarrURL, err)
 			startProwlarrReconnect()
 			return
 		}
 		prowlarrOK = true
 		logProwlarr("Prowlarr: OK — found %d indexer(s) | default: %s | window: %s",
-			len(indexers), strings.Join(cfg.DefaultIndexerNames, ", "), formatDuration(cfg.EnableDuration))
+			len(indexers), strings.Join(conf().DefaultIndexerNames, ", "), formatDuration(conf().EnableDuration))
 	}()
 
 	// ── Plex connection check ─────────────────────────────────────────────────
-	if cfg.PlexURL != "" && cfg.PlexToken != "" {
+	if conf().PlexURL != "" && conf().PlexToken != "" {
 		go func() {
 			var sessions []PlexSession
 			err := startupProbe(func() (e error) { sessions, e = getPlexSessions(); return })
 			if err != nil {
-				logPlex("Plex: connection to %s FAILED — %v", cfg.PlexURL, err)
+				logPlex("Plex: connection to %s FAILED — %v", conf().PlexURL, err)
 				startPlexReconnect()
 				return
 			}
 			var ts []string
-			for _, t := range cfg.PlexStopTimes {
+			for _, t := range conf().PlexStopTimes {
 				ts = append(ts, fmt.Sprintf("%02d:%02d", t.hour, t.min))
 			}
 			logPlex("Plex: OK — %d active session(s) | users: %s | schedule: %s",
-				len(sessions), strings.Join(cfg.PlexStopUsers, ", "), strings.Join(ts, ", "))
+				len(sessions), strings.Join(conf().PlexStopUsers, ", "), strings.Join(ts, ", "))
 			startPlexScheduler()
 		}()
-		transcodes := cfg.NtfyURL != "" && cfg.PlexTranscodeNotify
-		if transcodes || cfg.PlexHistory {
-			go startSessionWatcher(transcodes)
+		if conf().NtfyURL != "" || conf().PlexHistory {
+			go startSessionWatcher()
 		}
 	}
 
 	// ── qBittorrent connection check ──────────────────────────────────────────
-	if cfg.QbitURL != "" {
+	if conf().QbitURL != "" {
 		go func() {
 			var body []byte
 			err := startupProbe(func() (e error) { body, e = qbitRequest("/api/v2/torrents/info"); return })
 			if err != nil {
-				logQbit("qBit: connection to %s FAILED — %v", cfg.QbitURL, err)
+				logQbit("qBit: connection to %s FAILED — %v", conf().QbitURL, err)
 				startQbitReconnect()
 				return
 			}
 			var torrents []QbitTorrent
 			json.Unmarshal(body, &torrents)
 			logQbit("qBit: OK — %d torrent(s) | cleanup interval: %s | max seed time: %.0fd | max ratio: %.1f",
-				len(torrents), formatDuration(cfg.QbitInterval), cfg.QbitMaxSeedDays, cfg.QbitMaxRatio)
+				len(torrents), formatDuration(conf().QbitInterval), conf().QbitMaxSeedDays, conf().QbitMaxRatio)
 			startQbitScheduler()
 		}()
 	}
 
-	if cfg.NtfyURL != "" {
+	if conf().NtfyURL != "" {
 		uses := []string{"Radarr/Sonarr upgrades"}
-		if cfg.PlexURL != "" && cfg.PlexToken != "" && cfg.PlexTranscodeNotify {
+		if conf().PlexURL != "" && conf().PlexToken != "" && conf().PlexTranscodeNotify {
 			uses = append(uses, "Plex transcodes")
 		}
 		uses = append(uses, "errors")
-		logNtfy("ntfy: OK — %s → %s", strings.Join(uses, ", "), cfg.NtfyURL)
+		logNtfy("ntfy: OK — %s → %s", strings.Join(uses, ", "), conf().NtfyURL)
 	} else {
 		logNtfy("ntfy: NTFY_URL not set — notifications disabled")
 	}
@@ -136,6 +136,7 @@ func main() {
 	http.HandleFunc("/history", handleHistory)
 	http.HandleFunc("/history/poster", handleHistoryPoster)
 	http.HandleFunc("/history/rows", handleHistoryRows)
+	http.HandleFunc("/settings", handleSettings)
 	http.HandleFunc("/cleanup", handleCleanup)
 	http.HandleFunc("/cleanup/poster", handleCleanupPoster)
 	http.HandleFunc("/cleanup/", handleCleanupAction)

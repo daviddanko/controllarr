@@ -43,9 +43,11 @@ func TestPlaysByDay(t *testing.T) {
 
 // The page keeps yesterday's row when the film is finished, or playing, today.
 func TestHistoryPageKeepsEarlierDay(t *testing.T) {
-	oldCfg, oldPath, oldActive := cfg, historyPath, historyActive
-	t.Cleanup(func() { cfg, historyPath, historyActive = oldCfg, oldPath, oldActive })
-	cfg.PlexURL, cfg.PlexToken, cfg.PlexHistory = "http://127.0.0.1:1", "x", true
+	oldCfg, oldPath, oldActive := *conf(), historyPath, historyActive
+	t.Cleanup(func() { setConf(oldCfg); historyPath, historyActive = oldPath, oldActive })
+	c := *conf()
+	c.PlexURL, c.PlexToken, c.PlexHistory = "http://127.0.0.1:1", "x", true
+	setConf(c)
 	liveRefreshed = time.Now() // don't ask Plex
 	historyActive = map[string]*activePlay{}
 	historyPath = filepath.Join(t.TempDir(), "h.jsonl")

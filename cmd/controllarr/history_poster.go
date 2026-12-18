@@ -178,7 +178,7 @@ func fetchBytes(req *http.Request) ([]byte, error) {
 
 // plexPoster asks Plex for the item's poster (its show's, for an episode).
 func plexPoster(key string) ([]byte, error) {
-	if key == "" || cfg.PlexURL == "" || cfg.PlexToken == "" {
+	if key == "" || conf().PlexURL == "" || conf().PlexToken == "" {
 		return nil, fmt.Errorf("no key")
 	}
 	resp, err := plexRequest("GET", "/library/metadata/"+key)
@@ -212,8 +212,8 @@ func plexPoster(key string) ([]byte, error) {
 		return nil, fmt.Errorf("no artwork")
 	}
 	req, _ := http.NewRequest("GET", fmt.Sprintf("%s/photo/:/transcode?width=%d&height=%d&minSize=1&upscale=1&url=%s",
-		cfg.PlexURL, posterW, posterH, url.QueryEscape(thumb)), nil)
-	req.Header.Set("X-Plex-Token", cfg.PlexToken)
+		conf().PlexURL, posterW, posterH, url.QueryEscape(thumb)), nil)
+	req.Header.Set("X-Plex-Token", conf().PlexToken)
 	return fetchBytes(req)
 }
 
@@ -231,10 +231,10 @@ type arrLookup struct {
 // same one their "add new" screen uses), so it works for anything TVDB/TMDB
 // know, in the library or not.
 func arrPoster(show, movie, year string) ([]byte, error) {
-	base, key, term := cfg.SonarrURL, cfg.SonarrAPIKey, show
+	base, key, term := conf().SonarrURL, conf().SonarrAPIKey, show
 	path := "/api/v3/series/lookup?term="
 	if show == "" {
-		base, key, term = cfg.RadarrURL, cfg.RadarrAPIKey, strings.TrimSpace(movie+" "+year)
+		base, key, term = conf().RadarrURL, conf().RadarrAPIKey, strings.TrimSpace(movie+" "+year)
 		path = "/api/v3/movie/lookup?term="
 	}
 	if base == "" || strings.TrimSpace(term) == "" {
@@ -342,7 +342,7 @@ var (
 
 // runtimeOf is the record's runtime in ms, or 0 while it isn't known yet.
 func runtimeOf(r playRecord) int64 {
-	if r.Runtime > 0 || r.RatingKey == "" || cfg.PlexURL == "" || cfg.PlexToken == "" {
+	if r.Runtime > 0 || r.RatingKey == "" || conf().PlexURL == "" || conf().PlexToken == "" {
 		return r.Runtime
 	}
 	runtimeMu.Lock()

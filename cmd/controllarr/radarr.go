@@ -66,7 +66,7 @@ func handleRadarrWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 
 	logRadarr("Radarr: upgrade detected — %s", msg)
-	if cfg.NtfyURL == "" {
+	if conf().NtfyURL == "" {
 		logError("Radarr: NTFY_URL not set — skipping notification")
 		w.WriteHeader(http.StatusNoContent)
 		return
@@ -96,7 +96,7 @@ func fetchRadarrCalendar(start, end time.Time) ([]radarrCalMovie, error) {
 	q.Set("end", end.UTC().Format(time.RFC3339))
 	q.Set("unmonitored", "false")
 
-	resp, err := arrRequest(cfg.RadarrURL, cfg.RadarrAPIKey, "/api/v3/calendar?"+q.Encode())
+	resp, err := arrRequest(conf().RadarrURL, conf().RadarrAPIKey, "/api/v3/calendar?"+q.Encode())
 	if err != nil {
 		return nil, err
 	}

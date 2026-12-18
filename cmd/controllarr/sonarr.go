@@ -64,7 +64,7 @@ func handleSonarrWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 
 	logSonarr("Sonarr: upgrade detected — %s", msg)
-	if cfg.NtfyURL == "" {
+	if conf().NtfyURL == "" {
 		logError("Sonarr: NTFY_URL not set — skipping notification")
 		w.WriteHeader(http.StatusNoContent)
 		return
@@ -120,7 +120,7 @@ func fetchSonarrCalendar(start, end time.Time) ([]sonarrCalEpisode, error) {
 	q.Set("unmonitored", "false")
 	q.Set("includeSeries", "true")
 
-	resp, err := arrRequest(cfg.SonarrURL, cfg.SonarrAPIKey, "/api/v3/calendar?"+q.Encode())
+	resp, err := arrRequest(conf().SonarrURL, conf().SonarrAPIKey, "/api/v3/calendar?"+q.Encode())
 	if err != nil {
 		return nil, err
 	}

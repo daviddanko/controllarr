@@ -64,8 +64,25 @@ type cuCard struct {
 	Posters               []string
 }
 
+// cuTestItem is one item on the test page: what the rules saw and which
+// checks hold, for the collection it belongs in (or would).
+type cuTestItem struct {
+	Key, Title, Sub, Status string
+	Hit                     bool // in a collection, or joins one on the next run
+	Checks                  []cuCheck
+	Facts                   []string
+}
+
+type cuTest struct {
+	Q, Key        string
+	Movies, Shows []cuOpt
+	Head          string
+	Items         []cuTestItem
+}
+
 type cuPage struct {
 	Overview                  bool
+	Test                      *cuTest
 	Grid                      bool // a collection: posters instead of rows
 	Cards                     []cuCard
 	KeptCount                 int
@@ -224,7 +241,7 @@ func cuTitle(it *cleanupItem, fallback string) string {
 func handleCleanup(w http.ResponseWriter, r *http.Request) {
 	cleanupMu.Lock()
 	defer cleanupMu.Unlock()
-	pg := cuPage{Sel: r.URL.Query().Get("c"), HasMaint: cfg.MaintainerrURL != "", Back: r.URL.RequestURI()}
+	pg := cuPage{Sel: r.URL.Query().Get("c"), HasMaint: conf().MaintainerrURL != "", Back: r.URL.RequestURI()}
 	if pg.Sel == "" {
 		pg.Sel = "all"
 	}
@@ -402,6 +419,11 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 	}
 
 	pg.KeptCount = len(cleanupState.Excluded)
+	if pg.Sel == "test" {
+		pg.Test = cleanupTest(run, r.URL.Query().Get("key"), r.URL.Query().Get("q"), now)
+		render(w, pg)
+		return
+	}
 	if pg.Sel == "all" {
 		pg.Overview = true
 		sort.Slice(all, func(i, j int) bool {
@@ -418,7 +440,7 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 			if t := colNext[col.ID]; !t.IsZero() {
 				c.NextOut = cuDay(t)
 			}
-			r := cfg.CleanupRules
+			r := conf().CleanupRules
 			switch col.ID {
 			case "movies":
 				c.Kind = "Movies"
@@ -511,6 +533,131 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	render(w, pg)
+}
+
+// cleanupTest builds the test page: every movie and show to pick from, and for
+// the picked one (a movie, or each season of a show) its checks. The caller
+// holds cleanupMu.
+func cleanupTest(run *cleanupRun, key, q string, now time.Time) *cuTest {
+	t := &cuTest{Q: q, Key: key}
+	if run == nil || run.Snap == nil {
+		return t
+	}
+	for _, it := range run.Snap.Movies {
+		t.Movies = append(t.Movies, cuOpt{ID: it.Key, Label: it.Label()})
+	}
+	shows := map[string]bool{}
+	for _, it := range run.Snap.Seasons {
+		if !shows[it.ShowKey] {
+			shows[it.ShowKey] = true
+			label := it.Title
+			if it.Year > 0 {
+				label = fmt.Sprintf("%s (%d)", it.Title, it.Year)
+			}
+			t.Shows = append(t.Shows, cuOpt{ID: it.ShowKey, Label: label})
+		}
+	}
+	for _, l := range [][]cuOpt{t.Movies, t.Shows} {
+		sort.Slice(l, func(i, j int) bool { return strings.ToLower(l[i].Label) < strings.ToLower(l[j].Label) })
+	}
+	if key == "" {
+		return t
+	}
+	for _, it := range run.Snap.Movies {
+		if it.Key == key {
+			t.Items = append(t.Items, cleanupTestItem(run, it, now))
+		}
+	}
+	var seasons []*cleanupItem
+	for _, it := range run.Snap.Seasons {
+		if it.ShowKey == key {
+			seasons = append(seasons, it)
+		}
+	}
+	sort.Slice(seasons, func(i, j int) bool { return seasons[i].Season < seasons[j].Season })
+	for _, it := range seasons {
+		if t.Head == "" {
+			t.Head = it.Title
+			if it.Year > 0 {
+				t.Head = fmt.Sprintf("%s (%d)", it.Title, it.Year)
+			}
+		}
+		t.Items = append(t.Items, cleanupTestItem(run, it, now))
+	}
+	return t
+}
+
+func cleanupTestItem(run *cleanupRun, it *cleanupItem, now time.Time) cuTestItem {
+	var cols []*cleanupCollection
+	for _, c := range cleanupCols {
+		if c.Seasons == (it.Kind == "season") {
+			cols = append(cols, c)
+		}
+	}
+	// the collection it is in, else one it matches, else the one its show's
+	// status points at
+	var col *cleanupCollection
+	for _, c := range cols {
+		if cleanupState.Collections[c.ID][it.Key] != nil {
+			col = c
+			break
+		}
+	}
+	if col == nil {
+		for _, c := range cols {
+			if run.Evals[c.ID][it.Key].Match {
+				col = c
+				break
+			}
+		}
+	}
+	if col == nil {
+		col = cols[0]
+		for _, c := range cols {
+			if (c.ID == "ended") == (it.Facts.SonarrStatus == "ended") {
+				col = c
+			}
+		}
+	}
+	ti := cuTestItem{Key: it.Key, Title: cuTitle(it, it.Label()), Facts: it.factLines()}
+	if it.Kind == "season" {
+		ti.Title = seasonTag(it)
+	}
+	ti.Sub = humanSize(it.Size)
+	if it.Kind == "season" {
+		ti.Sub = fmt.Sprintf("%d episodes · %s", it.Facts.Episodes, ti.Sub)
+	}
+	ev, ok := run.Evals[col.ID][it.Key]
+	if ok {
+		ti.Checks = cuChecks(ev)
+	}
+	e := cleanupState.Collections[col.ID][it.Key]
+	switch {
+	case cleanupState.Excluded[it.Key] != nil:
+		ti.Status = "Kept · never cleaned up"
+	case e != nil:
+		ti.Hit = true
+		due := dueAt(e, col)
+		switch n := int(math.Ceil(due.Sub(now).Hours() / 24)); {
+		case !now.Before(due):
+			ti.Status = "In " + col.Name + " · due"
+		case n == 1:
+			ti.Status = "In " + col.Name + " · leaves tomorrow"
+		default:
+			ti.Status = fmt.Sprintf("In %s · leaves %s, in %d days", col.Name, due.Local().Format("Mon 2 Jan"), n)
+		}
+		if e.Manual {
+			ti.Status += " · added by hand"
+		}
+	case ev.Match:
+		ti.Hit = true
+		ti.Status = "Qualifies for " + col.Name + " · joins on the next run"
+	case ev.Transient:
+		ti.Status = "Doesn't qualify for " + col.Name + " · couldn't check everything"
+	default:
+		ti.Status = "Doesn't qualify for " + col.Name
+	}
+	return ti
 }
 
 func render(w http.ResponseWriter, pg cuPage) {
@@ -609,7 +756,7 @@ h1 a:hover { color: var(--text-dim); }
 .opts .gap { height: .5rem; }
 .rules { list-style: none; margin: 0; padding: 0 .1rem; font-size: .8rem; line-height: 1.4; color: var(--text-dim); }
 .rules li { padding: .18rem 0; }
-.rules em, .checks em { font-style: normal; font-size: .64rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--text-faint); margin-right: .35rem; }
+.rules em, .checks em { font-style: normal; font-size: .64rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--accent); margin-right: .35rem; }
 .note { font-size: .76rem; color: var(--text-faint); line-height: 1.45; margin: .55rem .1rem 0; }
 .add { display: flex; flex-direction: column; gap: .4rem; }
 .add select {
@@ -706,7 +853,7 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 .phone-only { display: none; }
 
 /* ── a collection: big posters, season art for seasons ── */
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(13.5rem, 1fr)); gap: 1.6rem 1.2rem; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 1.4rem 1rem; }
 .tile { min-width: 0; }
 .art { position: relative; aspect-ratio: 2 / 3; border-radius: 10px; overflow: hidden; background: var(--surface-2); border: 1px solid var(--line-soft); }
 .art img { display: block; width: 100%; height: 100%; object-fit: cover; }
@@ -732,7 +879,7 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 .tile .why { margin-top: .25rem; }
 .tile .reason { font-size: .76rem; }
 .tile .pop { left: -.4rem; right: auto; }
-.grid .tile:nth-child(3n) .pop { left: auto; right: -.4rem; }
+.tile .why.flip .pop { left: auto; right: -.4rem; }
 @media (hover: none) { .shade { opacity: 1; background: linear-gradient(to bottom, rgba(10, 11, 15, 0), rgba(10, 11, 15, .7)); } }
 
 /* ── overview: one big card per collection ── */
@@ -741,9 +888,9 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 .ccard {
   position: relative; display: flex; flex-direction: column; overflow: hidden; text-decoration: none;
   background: var(--surface); border: 1px solid var(--line-soft); border-radius: 16px;
-  transition: border-color .15s, transform .15s, box-shadow .15s;
+  transition: border-color .15s;
 }
-.ccard:hover, .ccard:focus-visible { border-color: var(--tint-line); transform: translateY(-2px); box-shadow: 0 14px 36px rgba(0, 0, 0, .35); outline: none; }
+.ccard:hover, .ccard:focus-visible { border-color: var(--tint-line); outline: none; }
 .fan { position: relative; height: 11.5rem; display: flex; align-items: center; justify-content: center; padding-left: 2rem; overflow: hidden; }
 .fan .glow { position: absolute; inset: -30px; background-size: cover; background-position: center; filter: blur(28px) saturate(140%); opacity: .35; }
 .fan::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(28, 31, 39, 0) 40%, var(--surface)); }
@@ -753,7 +900,7 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 }
 .ccard:hover .fan img:not(:only-of-type) { margin-left: -1.3rem; }
 .fan .none { position: relative; z-index: 1; margin-left: -2rem; color: var(--text-faint); font-size: .85rem; }
-.cbody { position: relative; padding: .2rem 1.3rem 1.1rem; flex: 1; display: flex; flex-direction: column; }
+.cbody { position: relative; padding: .2rem 1.3rem 1.2rem; flex: 1; display: flex; flex-direction: column; }
 .cbody .cstats { margin-top: auto; }
 .ck { font-size: .66rem; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--text-faint); }
 .ccard h3 { margin: .1rem 0 .3rem; font-size: 1.3rem; font-weight: 700; letter-spacing: -.01em; }
@@ -765,14 +912,42 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 .cstats div:nth-child(3) { align-items: flex-end; }
 .cstats b { font-size: 1.15rem; font-weight: 650; color: var(--accent); font-variant-numeric: tabular-nums; line-height: 1.25; }
 .cstats span { font-size: .62rem; color: var(--text-faint); text-transform: uppercase; letter-spacing: .07em; font-weight: 600; }
-.cfoot { display: flex; justify-content: space-between; align-items: center; gap: .6rem; padding: .7rem 1.3rem; border-top: 1px solid var(--line-soft); font-size: .76rem; color: var(--text-faint); }
-.cfoot svg { width: 1rem; height: 1rem; flex: none; transition: transform .15s; }
-.ccard:hover .cfoot svg { transform: translateX(3px); color: var(--accent); }
 .strip { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.4rem; margin-top: 1.4rem; padding: .8rem 1rem; border: 1px solid var(--line-soft); border-radius: 12px; font-size: .82rem; color: var(--text-dim); }
 .strip .st { display: flex; align-items: center; gap: .5rem; text-decoration: none; }
 .strip a.st:hover { color: var(--accent); }
 .strip .faint { color: var(--text-faint); }
-.strip form { margin: 0 0 0 auto; }
+.strip .acts { display: flex; gap: .5rem; margin-left: auto; }
+.strip form { margin: 0; }
+a.btn { text-decoration: none; display: inline-block; }
+.status .acts { display: flex; gap: .5rem; margin-top: .35rem; }
+.status .acts form { margin: 0; }
+
+/* ── test media ── */
+.test { display: grid; grid-template-columns: 30rem minmax(0, 1fr); gap: 2rem; align-items: start; }
+.picker { position: sticky; top: 1rem; }
+.search {
+  width: 100%; background: var(--surface); border: 1px solid var(--line-soft); border-radius: 10px;
+  color: var(--text); padding: .55rem .8rem; font-size: .95rem;
+}
+.search:focus { outline: none; border-color: var(--accent); }
+.pcols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; margin-top: .8rem; }
+.pcols h2 { margin: 0 0 .4rem; }
+.plist { position: relative; list-style: none; margin: 0; padding: .3rem; height: calc(100vh - 14rem); min-height: 14rem; overflow-y: auto; background: var(--surface); border: 1px solid var(--line-soft); border-radius: 12px; }
+.plist a { display: block; padding: .28rem .5rem; border-radius: 7px; font-size: .84rem; color: var(--text-dim); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.plist a:hover { background: var(--surface-2); color: var(--text); }
+.plist a.on { background: var(--tint); color: var(--accent); font-weight: 550; }
+.plist .none { padding: .5rem; font-size: .8rem; color: var(--text-faint); }
+.tres h2:first-child { margin-top: .35rem; }
+.tcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(22rem, 1fr)); gap: 1rem; }
+.tcard { display: flex; gap: 1rem; padding: .9rem; background: var(--surface); border: 1px solid var(--line-soft); border-radius: 14px; font-size: .8rem; line-height: 1.45; }
+.tcard.hit { border-color: var(--tint-line); }
+.tcard > img { width: 6rem; height: 9rem; flex: none; object-fit: cover; border-radius: 8px; background: var(--surface-2); }
+.tcard .tb { min-width: 0; flex: 1; }
+.tcard .tt { margin: 0; font-size: .95rem; }
+.tcard .ts { margin-bottom: .45rem; }
+.tstat { font-weight: 600; color: var(--text-dim); margin-bottom: .55rem; }
+.tcard.hit .tstat { color: var(--accent); }
+.tcard .facts { border-color: var(--line-soft); }
 .back { display: inline-flex; align-items: center; gap: .35rem; font-size: .8rem; color: var(--text-faint); text-decoration: none; margin: .35rem 0 .2rem .1rem; }
 .back:hover { color: var(--accent); }
 .back svg { width: .9rem; height: .9rem; }
@@ -780,17 +955,20 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 @media (max-width: 900px) {
   .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.2rem .9rem; }
   .tile .pop { width: min(20rem, calc(100vw - 2.5rem)); }
-  .grid .tile:nth-child(2n) .pop { left: auto; right: -.4rem; }
-  .grid .tile:nth-child(2n+1) .pop { left: -.4rem; right: auto; }
 }
 @media (max-width: 1000px) {
+  .test { grid-template-columns: minmax(0, 1fr); }
+  .picker { position: static; }
+  .plist { height: 15rem; }
   .cols { grid-template-columns: minmax(0, 1fr); }
   .fan { height: 9.5rem; }
   .fan img { width: 4.6rem; height: 6.9rem; }
 }
 @media (max-width: 900px) {
   html { font-size: 17px; }
-  .strip form { margin-left: 0; }
+  .strip .acts { margin-left: 0; }
+  .tcards { grid-template-columns: minmax(0, 1fr); }
+  .tcard > img { width: 4.5rem; height: 6.75rem; }
   .back { margin-bottom: .7rem; }
   body { font-size: 16px; }
   .sub + .sub { display: none; }
@@ -835,7 +1013,7 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 <div class="topbar"><div class="bar">
 <div class="titles">
 <h1><a href="/cleanup">Cleanup</a></h1>
-<div class="subs"><a class="sub" href="/calendar">Calendar</a><a class="sub" href="/history">History</a><a class="sub" href="/logs">Logs</a></div>
+<div class="subs"><a class="sub" href="/calendar">Calendar</a><a class="sub" href="/history">History</a><a class="sub" href="/logs">Logs</a><a class="sub" href="/settings">Settings</a></div>
 <a class="swap" href="/calendar" aria-hidden="true" tabindex="-1"></a>
 </div>
 {{if not .Off}}<div class="stat">
@@ -847,7 +1025,38 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 
 {{if .Off}}
 <main class="layout" style="display:block"><div class="empty">Cleanup is off. Set <code>SEERR_URL</code> and <code>SEERR_API_KEY</code> to turn it on (it also needs Plex and Sonarr).</div></main>
-{{else if .Overview}}
+{{else if .Test}}{{with .Test}}
+<main class="ov">
+<a class="back" href="/cleanup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>All collections</a>
+<div class="test">
+<div class="picker">
+<input id="q" class="search" type="search" placeholder="Search movies and shows" value="{{.Q}}" autocomplete="off" {{if not .Key}}autofocus{{end}}>
+<div class="pcols">
+<div><h2>Movies<span class="n">{{len .Movies}}</span></h2><ul class="plist">{{$k := .Key}}{{range .Movies}}<li><a href="/cleanup?c=test&amp;key={{.ID}}" class="{{if eq .ID $k}}on{{end}}">{{.Label}}</a></li>{{end}}<li class="none" hidden>No match</li></ul></div>
+<div><h2>Shows<span class="n">{{len .Shows}}</span></h2><ul class="plist">{{range .Shows}}<li><a href="/cleanup?c=test&amp;key={{.ID}}" class="{{if eq .ID $k}}on{{end}}">{{.Label}}</a></li>{{end}}<li class="none" hidden>No match</li></ul></div>
+</div>
+</div>
+<div class="tres" id="r">
+{{if .Items}}{{if .Head}}<h2>{{.Head}}<span>{{len .Items}} {{if eq (len .Items) 1}}season{{else}}seasons{{end}}</span></h2>{{end}}
+<div class="tcards">
+{{range .Items}}<div class="tcard {{if .Hit}}hit{{end}}">
+  <img src="/cleanup/poster?key={{.Key}}" alt="" loading="lazy">
+  <div class="tb">
+    <div class="tt">{{.Title}}</div>
+    <div class="ts">{{.Sub}}</div>
+    <div class="tstat">{{.Status}}</div>
+    {{if .Facts}}<ul class="facts">{{range .Facts}}<li>{{.}}</li>{{end}}</ul>{{end}}
+    <ul class="checks">{{range .Checks}}<li class="{{if .OK}}y{{else if .Unknown}}u{{end}}"><span>{{if .Op}}<em class="{{.Op}}">{{.Op}}</em>{{end}}{{.Label}}</span></li>{{end}}</ul>
+  </div>
+</div>{{end}}
+</div>
+{{else if .Key}}<div class="empty">Not in Plex as of the last run.</div>
+{{else if or .Movies .Shows}}<div class="empty">Pick a movie or show to see which rules it meets.</div>
+{{else}}<div class="empty">Nothing to test until the first run is done.</div>{{end}}
+</div>
+</div>
+</main>
+{{end}}{{else if .Overview}}
 <main class="ov">
 {{if .Err}}<div class="alert">Last run failed: {{.Err}}</div>{{end}}
 {{if .MaintErr}}<div class="alert">Couldn't read Maintainerr for the comparison: {{.MaintErr}}</div>{{end}}
@@ -864,16 +1073,13 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
       <div><b>{{.NextOut}}</b><span>Next out</span></div>
     </div>
   </div>
-  <div class="cfoot"><span>Open</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
 </a>{{end}}
 </div>
 <div class="strip">
-<span class="st"><i class="dot shadow"></i>Shadow mode — nothing is deleted</span>
-{{if .HasMaint}}{{if .MaintErr}}<span class="st"><i class="dot bad"></i>Couldn't read Maintainerr</span>
-{{else if .Ran}}{{if .Differences}}<a class="st" href="/cleanup?c=diff"><i class="dot bad"></i>{{.Differences}} not like Maintainerr</a>{{else}}<span class="st"><i class="dot ok"></i>Same as Maintainerr</span>{{end}}{{end}}{{end}}
-<a class="st" href="/cleanup?c=kept"><i class="dot"></i>Kept: {{.KeptCount}}</a>
+{{if and .HasMaint .Ran (not .MaintErr) .Differences}}<a class="st" href="/cleanup?c=diff"><i class="dot bad"></i>{{.Differences}} not like Maintainerr</a>{{end}}
+{{if .KeptCount}}<a class="st" href="/cleanup?c=kept"><i class="dot"></i>Kept: {{.KeptCount}}</a>{{end}}
 {{if .Ran}}<span class="faint">Last run {{.LastRun}} in {{.RunTook}}{{if .NextRun}} · next {{.NextRun}}{{end}}</span>{{end}}
-<form method="post" action="/cleanup/run"><input type="hidden" name="back" value="{{.Back}}"><button class="btn">Run now</button></form>
+<div class="acts"><a class="btn" href="/cleanup?c=test">Test media</a><form method="post" action="/cleanup/run"><input type="hidden" name="back" value="{{.Back}}"><button class="btn">Run now</button></form></div>
 </div>
 </main>
 {{else}}
@@ -896,11 +1102,9 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 <select name="key">{{range .Candidates}}<option value="{{.ID}}">{{.Label}}</option>{{end}}</select>
 <button class="btn">Add to {{.Col.Name}}</button></form>{{end}}
 <div class="status">
-<div class="st"><i class="dot shadow"></i>Shadow mode — nothing is deleted</div>
-{{if .HasMaint}}{{if .MaintErr}}<div class="st"><i class="dot bad"></i>Couldn't read Maintainerr</div>
-{{else if .Ran}}{{if .Differences}}<a class="st" href="/cleanup?c=diff"><i class="dot bad"></i>{{.Differences}} not like Maintainerr</a>{{else}}<div class="st"><i class="dot ok"></i>Same as Maintainerr</div>{{end}}{{end}}{{end}}
+{{if and .HasMaint .Ran (not .MaintErr) .Differences}}<a class="st" href="/cleanup?c=diff"><i class="dot bad"></i>{{.Differences}} not like Maintainerr</a>{{end}}
 {{if .Ran}}<div class="faint">Last run {{.LastRun}} · took {{.RunTook}}{{if .NextRun}}<br>Next run {{.NextRun}}{{end}}</div>{{end}}
-<form method="post" action="/cleanup/run"><input type="hidden" name="back" value="{{.Back}}"><button class="btn">Run now</button></form>
+<div class="acts"><a class="btn" href="/cleanup?c=test">Test media</a><form method="post" action="/cleanup/run"><input type="hidden" name="back" value="{{.Back}}"><button class="btn">Run now</button></form></div>
 </div>
 </details>
 </aside>
@@ -930,7 +1134,7 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
     <div class="pop">
       {{if .Facts}}<ul class="facts">{{range .Facts}}<li>{{.}}</li>{{end}}</ul>{{end}}
       <ul class="checks">{{range .Checks}}<li class="{{if .OK}}y{{else if .Unknown}}u{{end}}"><span>{{if .Op}}<em class="{{.Op}}">{{.Op}}</em>{{end}}{{.Label}}</span></li>{{end}}
-      <li class="verdict">{{if .Match}}Qualifies for {{.ColName}}{{else}}Doesn't qualify for {{.ColName}} right now{{end}}</li></ul>
+      {{if not .Match}}<li class="verdict">Doesn't qualify right now</li>{{end}}</ul>
     </div>
   </div>{{end}}
 </div>{{end}}
@@ -975,6 +1179,51 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 <script>
 // phones start with the rules/status folded away; wider screens always show them
 if (matchMedia("(max-width: 900px)").matches) document.querySelectorAll("details.more").forEach(function (d) { d.open = false; });
+
+// a tile's popover opens to the left when it would run off the right edge
+document.querySelectorAll(".tile .why").forEach(function (w) {
+  function place() {
+    var em = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    w.classList.toggle("flip", w.getBoundingClientRect().left + 22.5 * em > document.documentElement.clientWidth);
+  }
+  w.addEventListener("mouseenter", place);
+  w.addEventListener("focusin", place);
+});
+
+// test media: filter both lists as you type; Enter opens the first match
+(function () {
+  var s = document.getElementById("q");
+  if (!s) return;
+  function norm(t) { return t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); }
+  var lists = document.querySelectorAll(".plist");
+  lists.forEach(function (l) { l.querySelectorAll("li a").forEach(function (a) { a.parentNode.dataset.t = norm(a.textContent); }); });
+  function filter() {
+    var q = norm(s.value.trim());
+    lists.forEach(function (l) {
+      var n = 0;
+      l.querySelectorAll("li[data-t]").forEach(function (li) {
+        var on = !q || li.dataset.t.indexOf(q) >= 0;
+        li.hidden = !on;
+        if (on) n++;
+      });
+      l.querySelector(".none").hidden = n > 0;
+      l.parentNode.querySelector(".n").textContent = n;
+    });
+  }
+  function go(a) { location.href = a.getAttribute("href") + (s.value ? "&q=" + encodeURIComponent(s.value) : "") + "#r"; }
+  s.addEventListener("input", filter);
+  s.addEventListener("keydown", function (e) {
+    if (e.key !== "Enter") return;
+    var a = document.querySelector(".plist li[data-t]:not([hidden]) a");
+    if (a) { e.preventDefault(); go(a); }
+  });
+  document.querySelectorAll(".plist a").forEach(function (a) {
+    a.addEventListener("click", function (e) { e.preventDefault(); go(a); });
+  });
+  filter();
+  var on = document.querySelector(".plist a.on");
+  if (on) { var l = on.closest(".plist"); l.scrollTop = on.offsetTop - l.clientHeight / 2; }
+})();
 </script>
 ` + tabbarHTML("/cleanup") + `</body>
 </html>`))
@@ -1043,7 +1292,7 @@ func fetchBigPoster(key string) ([]byte, error) {
 		return nil, fmt.Errorf("no artwork")
 	}
 	req, _ := http.NewRequest("GET", fmt.Sprintf("%s/photo/:/transcode?width=300&height=450&minSize=1&upscale=1&url=%s",
-		cfg.PlexURL, url.QueryEscape(thumb)), nil)
-	req.Header.Set("X-Plex-Token", cfg.PlexToken)
+		conf().PlexURL, url.QueryEscape(thumb)), nil)
+	req.Header.Set("X-Plex-Token", conf().PlexToken)
 	return fetchBytes(req)
 }
