@@ -1096,9 +1096,6 @@ a.btn { text-decoration: none; display: inline-block; }
 .tstat { font-weight: 600; color: var(--text-dim); margin-bottom: .55rem; }
 .tcard.hit .tstat { color: var(--accent); }
 .tcard .facts { border-color: var(--line-soft); }
-.back { display: inline-flex; align-items: center; gap: .35rem; font-size: .8rem; color: var(--text-faint); text-decoration: none; margin: .35rem 0 .2rem .1rem; }
-.back:hover { color: var(--accent); }
-.back svg { width: .9rem; height: .9rem; }
 
 @media (max-width: 900px) {
   .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.2rem .9rem; }
@@ -1116,7 +1113,6 @@ a.btn { text-decoration: none; display: inline-block; }
   .strip .acts { margin-left: 0; }
   .tcards { grid-template-columns: minmax(0, 1fr); }
   .tcard > img { width: 4.5rem; height: 6.75rem; }
-  .back { margin-bottom: .7rem; }
   body { font-size: 16px; }
   .sub + .sub { display: none; }
   .swap { display: block; position: absolute; inset: -.4rem -.6rem; -webkit-tap-highlight-color: transparent; }
@@ -1156,7 +1152,6 @@ a.btn { text-decoration: none; display: inline-block; }
 <main class="layout" style="display:block"><div class="empty">Cleanup is off. Set <code>SEERR_URL</code> and <code>SEERR_API_KEY</code> to turn it on (it also needs Plex and Sonarr).</div></main>
 {{else if .Test}}{{with .Test}}
 <main class="ov">
-<a class="back" href="/cleanup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>All collections</a>
 <div class="test">
 <div class="picker">
 <input id="q" class="search" type="search" placeholder="Search movies and shows" value="{{.Q}}" autocomplete="off" {{if not .Key}}autofocus{{end}}>
@@ -1215,7 +1210,6 @@ a.btn { text-decoration: none; display: inline-block; }
 <div class="layout">
 <aside class="side rail navonly">` + railHead("/cleanup") + `</aside>
 <main>
-<a class="back" href="/cleanup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>All collections</a>
 <details class="filters">
 <summary><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M4.5 8h7M6.5 12h3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><b>{{range .Opts}}{{if .On}}{{.Label}}{{end}}{{end}}</b>{{if .Err}}<em class="bad">last run failed</em>{{else if and .HasMaint (not .MaintErr) .Ran}}{{if .Differences}}<em class="bad">{{.Differences}} not like Maintainerr</em>{{else}}<em class="ok">same as Maintainerr</em>{{end}}{{else}}<em>shadow mode</em>{{end}}<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
 <div class="fgrid">
