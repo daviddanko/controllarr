@@ -21,7 +21,7 @@ import (
 //
 // Everything queued in a collection gets its Plex poster swapped for one with
 // the days left written at the bottom (overlay.go draws it), the way
-// Maintainerr did. The original is saved to <log dir>/overlays first, and put
+// Maintainerr did. The original is saved to /config/cleanup/overlays first, and put
 // back once the item leaves (kept, taken out, no longer matching) or the
 // switch (CLEANUP_OVERLAYS, or Days-left posters on /settings) goes off.
 //

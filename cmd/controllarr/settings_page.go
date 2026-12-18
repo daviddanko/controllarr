@@ -316,7 +316,7 @@ code { font-size: .74rem; color: var(--text-dim); }
 </div>
 </form>
 {{if .Overlays}}<form method="post" action="/cleanup/purge-posters" id="purge" onsubmit="return confirm({{printf "Put the original poster back on %d items in Plex, and turn Days-left posters off?" .Overlays}})"></form>{{end}}
-<p class="note">Saved in <code>{{if .Path}}{{.Path}}{{else}}settings.json{{end}}</code>{{if not .Path}} (not kept: no log directory mounted){{end}}. The links, the names and which parts are on are set in that file and count after a restart; API keys and the Plex token stay in the env.</p>
+<p class="note">Saved in <code>{{if .Path}}{{.Path}}{{else}}settings.json{{end}}</code>{{if not .Path}} (not kept: nothing mounted at /config){{end}}. The links, the names and which parts are on are set in that file and count after a restart; API keys and the Plex token stay in the env.</p>
 </main>
 <script>
 (function () {

@@ -41,9 +41,9 @@ At configured times (e.g. midnight, 1am), kills active Plex sessions for specifi
 On demand: `GET /plex/sessions[?user=name]` lists active streams as `[{"id","label","detail"}]` (what's playing, on which device, progress), and `POST /plex/stop?session=<id>` stops one of them. Made for a Dispatch "pick" button, so you can see which stream is which before stopping it.
 
 ### Plex — watch history
-A lightweight replacement for Tautulli's history. The same 30s `/status/sessions` poll that drives the transcode alerts follows each stream; when it ends (gone for 3 polls), one line is appended to **`/logs/history/plays.jsonl`** ([JSON Lines](https://jsonlines.org): one JSON object per line, so saving a play is a plain append). Each line is one *session*: user, title, show, library, player, IP and LAN/remote, quality (e.g. `1080p HEVC`), stream decision (video only — an audio-only transcode counts as direct stream), start/stop, time actually played (pauses excluded), and where in the runtime it started and stopped. Sessions under a minute are dropped. Streams still playing are saved on shutdown (SIGTERM). Kept forever (~350 bytes a session).
+A lightweight replacement for Tautulli's history. The same 30s `/status/sessions` poll that drives the transcode alerts follows each stream; when it ends (gone for 3 polls), one line is appended to **`/config/history/plays.jsonl`** ([JSON Lines](https://jsonlines.org): one JSON object per line, so saving a play is a plain append). Each line is one *session*: user, title, show, library, player, IP and LAN/remote, quality (e.g. `1080p HEVC`), stream decision (video only — an audio-only transcode counts as direct stream), start/stop, time actually played (pauses excluded), and where in the runtime it started and stopped. Sessions under a minute are dropped. Streams still playing are saved on shutdown (SIGTERM). Kept forever (~350 bytes a session).
 
-**`/history`** shows it: *Now playing* on top (with a Stop button per stream), then plays grouped by day. Finished plays (90%+) get a ✓ and plays dropped without being resumed within two weeks are dimmed. Clicking a title lists every play of it (the whole show, for an episode). Rows have posters (the show's, for episodes) served by `/history/poster`: taken from Plex, or — for titles no longer in Plex — from Sonarr/Radarr's lookup search (TVDB/TMDB artwork), then shrunk and saved once to `/logs/history/posters` (~6 KB each) so it never has to be fetched again. Keys and tokens stay server-side. A user's consecutive sessions of the same item are joined into one play until it passes 90% (or two weeks go by), like Tautulli's grouping; the progress bar shows each session as its own coloured segment, and hovering (or tapping) it lists the sessions with their times and ranges. Video transcodes get a tag with red text, audio-only transcodes and plain container remuxes (“direct stream”) a grey one like the resolution; each explains itself on hover or tap. Filters live in a closed panel at the top of the page, one line of chips each: search (title, show, library, player, IP), user with watch time, media type, progress (unfinished / finished), period and stream (direct play / direct stream / video transcode / audio transcode) — all kept in the URL. *Rows per page* in that panel sets the default page length (50 / 100 / 250 / 500 / all; default 100, remembered in a cookie); `?n=` overrides it; `?format=json` returns the raw session records. Auto-refreshes every 60s. `plex.history: false` turns it off.
+**`/history`** shows it: *Now playing* on top (with a Stop button per stream), then plays grouped by day. Finished plays (90%+) get a ✓ and plays dropped without being resumed within two weeks are dimmed. Clicking a title lists every play of it (the whole show, for an episode). Rows have posters (the show's, for episodes) served by `/history/poster`: taken from Plex, or — for titles no longer in Plex — from Sonarr/Radarr's lookup search (TVDB/TMDB artwork), then shrunk and saved once to `/config/history/posters` (~6 KB each) so it never has to be fetched again. Keys and tokens stay server-side. A user's consecutive sessions of the same item are joined into one play until it passes 90% (or two weeks go by), like Tautulli's grouping; the progress bar shows each session as its own coloured segment, and hovering (or tapping) it lists the sessions with their times and ranges. Video transcodes get a tag with red text, audio-only transcodes and plain container remuxes (“direct stream”) a grey one like the resolution; each explains itself on hover or tap. Filters live in a closed panel at the top of the page, one line of chips each: search (title, show, library, player, IP), user with watch time, media type, progress (unfinished / finished), period and stream (direct play / direct stream / video transcode / audio transcode) — all kept in the URL. *Rows per page* in that panel sets the default page length (50 / 100 / 250 / 500 / all; default 100, remembered in a cookie); `?n=` overrides it; `?format=json` returns the raw session records. Auto-refreshes every 60s. `plex.history: false` turns it off.
 
 ### Cleanup — Maintainerr-style collections
 A lean replacement for [Maintainerr](https://github.com/Maintainerr/Maintainerr)'s collections, on when `seerr.url` is set.
@@ -79,13 +79,13 @@ The day counts and the three optional user names below can be changed (also on `
 
 The user names are optional: leave them out and those rules simply aren't there.
 
-Once a day at `cleanup.time` (default 01:00; a run missed while controllarr was down happens a minute after start) controllarr reads Plex (items and the whole watch history), Seerr (every request) and Sonarr (status and airing). Matching items enter their collection with that date; items that stop matching leave (unless added by hand, or a value couldn't be read this run). If any source fails, the run stops and nothing changes. State lives in `/logs/cleanup/state.json`.
+Once a day at `cleanup.time` (default 01:00; a run missed while controllarr was down happens a minute after start) controllarr reads Plex (items and the whole watch history), Seerr (every request) and Sonarr (status and airing). Matching items enter their collection with that date; items that stop matching leave (unless added by hand, or a value couldn't be read this run). If any source fails, the run stops and nothing changes. State lives in `/config/cleanup/state.json`.
 
 **`/cleanup`** opens on one card per collection, three a row: a fan of the posters leaving soonest (the next one in front), how many are queued, their size and the next leave date. A *Kept* card joins them once something is kept. The last run, the Maintainerr comparison, **Test media** and **Run now** sit on one quiet line at the bottom of the screen. A card opens the collection: big posters (the season's own art for seasons) in the order they leave, anything already due first under its own *Due* header. Each poster has its days left on it, and the title, season, leave day and size under it; pointing at it (or tapping it) shows the episode count, a **Keep** button, and what the rules saw (requests, who watched, Sonarr status) with every check, ✓ or ✗. **Test media** (`/cleanup?c=test`) lists every movie and show in two columns, filtered as you type; pick one to see, for the movie or each season, which checks hold and whether it is in a collection, joins one on the next run, or doesn't qualify. Inside a collection, the closed panel at the top shows its rules in plain words (grouped as *Any of* / *And all of* / *Or*), then how long after qualifying an item is deleted, and **Add by hand**; **Keep** on a poster keeps an item out of every collection for good (undo it on the *Kept* card's page). With `cleanup.maintainerr_url` set, each collection is compared with Maintainerr's and any difference is listed under *Not like Maintainerr*.
 
 **Deleting** is on by default (`cleanup.delete`, or *Delete when due* on `/settings`); with it off, Cleanup runs in shadow mode and items that are due only say so. When on, each run deletes what is due — at most 10, oldest first, the rest on the next run — the way Maintainerr handles the same collections: a movie is deleted from Radarr with its files; a season is unmonitored in Sonarr and its episode files deleted (in *Ended shows* the show goes too once nothing is left and Seerr has no other open request for it); then its requests are cleared in Seerr so it can be requested again, and Plex rescans the folder. Ten minutes after the last delete Plex is asked to clean bundles, so the deleted items' days-left posters go too (otherwise its weekly task does it). An item the rules no longer back that run waits (one added by hand goes anyway). If Radarr/Sonarr refuses, nothing else happens and the item stays queued. One ntfy message lists what each run deleted. **Delete** (bottom-right on a poster) deletes a queued item at once, after a confirm.
 
-**Days-left posters:** everything queued gets "N DAYS LEFT" (or "LEAVING TODAY") written at the bottom of its poster in Plex, updated after every run and after a change on the page. The original is saved to `/logs/cleanup/overlays` first and put back once the item leaves its collection or is kept, or when `cleanup.days_left_posters: false` (*Days-left posters* on `/settings`). **Purge posters** (under *Days-left posters* on `/settings`) puts every original back at once and turns Days-left posters off until you turn them on again. controllarr's own pages always show the original.
+**Days-left posters:** everything queued gets "N DAYS LEFT" (or "LEAVING TODAY") written at the bottom of its poster in Plex, updated after every run and after a change on the page. The original is saved to `/config/cleanup/overlays` first and put back once the item leaves its collection or is kept, or when `cleanup.days_left_posters: false` (*Days-left posters* on `/settings`). **Purge posters** (under *Days-left posters* on `/settings`) puts every original back at once and turns Days-left posters off until you turn them on again. controllarr's own pages always show the original.
 
 **Moving over from Maintainerr:** with `cleanup.maintainerr_url` set, every collection is compared with Maintainerr's, and an item both hold takes Maintainerr's date, so it leaves on the day Maintainerr said it would. Turn Maintainerr's own deleting and poster overlays off (Settings → Overlays → reset restores the original posters) before switching `cleanup.delete` on, then drop `cleanup.maintainerr_url`.
 
@@ -95,18 +95,18 @@ On a configurable interval, applies share limits and removes finished torrents t
 `POST /qbit/tag` runs that maintenance right away: tags/limits, then removes torrents that hit their ratio/seed-time limit (or are unregistered).
 
 ### Settings
-**`/settings`** changes, while running and without a restart, what is safe to change live, in the sidebar's order: Plex stop times, users, stop message and transcode alerts (when ntfy is set); the cleanup time, whether it deletes, day counts and user names; the qBittorrent interval, limits and tags; the Prowlarr default indexers and window; debug logging. Only parts that are set up are shown, each in its colour from `/logs`. A save writes [`/logs/settings.json`](#settingsjson) back; a value off its default offers *Use it* to go back. Links and which parts are on are set in the file, secrets in the env.
+**`/settings`** changes, while running and without a restart, what is safe to change live, in the sidebar's order: Plex stop times, users, stop message and transcode alerts (when ntfy is set); the cleanup time, whether it deletes, day counts and user names; the qBittorrent interval, limits and tags; the Prowlarr default indexers and window; debug logging. Only parts that are set up are shown, each in its colour from `/logs`. A save writes [`/config/settings.json`](#settingsjson) back; a value off its default offers *Use it* to go back. Links and which parts are on are set in the file, secrets in the env.
 
 ### Pages
 `/calendar`, `/history`, `/cleanup`, `/logs` and `/settings` share one sidebar on wider screens; below 900px a bottom tab bar takes its place. Each page has its own colour (Calendar sky, History Plex yellow, Cleanup coral, Logs green, Settings red-coral). They are set in [Inter](https://rsms.me/inter/) (SIL OFL), bundled in the binary and served from `/fonts`, so no page loads anything from a font CDN. None of them has a login of its own: run Controllarr on your LAN, or behind the same reverse proxy / access control as your other arr services.
 
 ### Logging
-Writes to `/logs/controllarr.log` (plain text, ANSI stripped). Lines older than 30 days are trimmed nightly.
+Writes to `/config/controllarr.log` (plain text, ANSI stripped). Lines older than 30 days are trimmed nightly.
 
 Everything controllarr keeps lives in that one mount:
 
 ```
-/logs/
+/config/
   controllarr.log
   settings.json        the settings (links, names, rules); secrets stay in the env
   cleanup/             state.json, last-run.json, overlays.json, overlays/ (original posters)
@@ -142,7 +142,7 @@ services:
       - PLEX_TOKEN=your-plex-token
       - QBIT_API_KEY=your-qbit-api-key
     volumes:
-      - ./logs:/logs
+      - ./config:/config
 ```
 
 | Variable | Description |
@@ -161,7 +161,7 @@ A link set in `settings.json` without its key stops the start, naming what's mis
 
 ## settings.json
 
-`/logs/settings.json`. On the first start controllarr writes it with the defaults below: every link and name empty, and a part with no link is off. Fill in what you use and restart. A setting the file leaves out keeps its default, and the file is written back in full (tidied), so a setting added in a new version shows up in it. A key controllarr doesn't know (misspelt?) is logged and the file is left alone. A bad value stops the start with the setting's name.
+`/config/settings.json`. On the first start controllarr writes it with the defaults below: every link and name empty, and a part with no link is off. Fill in what you use and restart. A setting the file leaves out keeps its default, and the file is written back in full (tidied), so a setting added in a new version shows up in it. A key controllarr doesn't know (misspelt?) is logged and the file is left alone. A bad value stops the start with the setting's name.
 
 Everything below except the links can also be changed on [`/settings`](#settings), which writes the file back.
 
@@ -215,7 +215,7 @@ Everything below except the links can also be changed on [`/settings`](#settings
 | `qbittorrent.url` | Turns on the torrent maintenance |
 | `ntfy.url` | Full topic URL. Radarr/Sonarr upgrade notifications, transcode alerts, cleanup summaries and every logged error |
 | `cleanup.maintainerr_url` | Moving over from Maintainerr: compare with its collections and take its dates (no API key needed) |
-| `plex.history` | `/history` and the plays it keeps in `/logs/history/plays.jsonl`; default `true` |
+| `plex.history` | `/history` and the plays it keeps in `/config/history/plays.jsonl`; default `true` |
 
 ### Prowlarr
 | Setting | Default | Description |

@@ -115,7 +115,7 @@ func (pw plainWriter) Write(p []byte) (int, error) {
 }
 
 // logFilePath is the file the /logs page reads back. Empty when file logging
-// is disabled (no writable log directory).
+// is disabled (nothing mounted at /config).
 var logFilePath string
 
 func setupFileLogging(dir string) {

@@ -341,16 +341,16 @@ func startSessionWatcher() {
 	}
 }
 
-// setupHistory picks the history file (next to the log) and reports it.
+// setupHistory picks the history file (in /config/history) and reports it.
 func setupHistory() {
 	if !conf().PlexHistory || conf().PlexURL == "" || conf().PlexToken == "" {
 		return
 	}
 	if logFilePath == "" {
-		logPlex("Plex: history — no log directory mounted, plays are not saved")
+		logPlex("Plex: history — nothing mounted at /config, plays are not saved")
 		return
 	}
-	// the plays and their posters sit in their own folder next to the log
+	// the plays and their posters sit in their own folder in /config
 	dir := filepath.Join(filepath.Dir(logFilePath), "history")
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		logError("Plex: history — ERROR creating %s — %v, plays are not saved", dir, err)

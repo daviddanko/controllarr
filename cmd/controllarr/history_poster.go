@@ -22,7 +22,7 @@ import (
 
 // ── /history/poster — artwork for history rows ────────────────────────────────
 //
-// Posters are saved once to <log dir>/posters (~6 KB each) and kept, so they
+// Posters are saved once to /config/history/posters (~6 KB each) and kept, so they
 // survive the item being removed from Plex. Episodes share their show's
 // poster. Lookup order: Plex (by ratingKey), then Sonarr/Radarr's lookup
 // search, which knows the TVDB/TMDB artwork even for titles no longer in the

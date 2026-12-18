@@ -127,8 +127,8 @@ func setupCleanup() {
 		logError("Cleanup: cleanup.delete is on but radarr.url isn't set, and movies are deleted through Radarr — off")
 		return
 	}
-	// everything Cleanup keeps sits in its own folder next to the log
-	cleanupDir = filepath.Join("logs", "cleanup")
+	// everything Cleanup keeps sits in its own folder in /config
+	cleanupDir = filepath.Join("config", "cleanup")
 	if logFilePath != "" {
 		cleanupDir = filepath.Join(filepath.Dir(logFilePath), "cleanup")
 	}

@@ -256,7 +256,7 @@ input[type=search]:focus { outline: none; border-color: var(--arr); }
 </div></div>
 <main id="main">
 {{if .Unavailable}}
-<div class="empty">File logging is disabled — no log directory is mounted.</div>
+<div class="empty">File logging is off — nothing is mounted at /config.</div>
 {{else if not .Lines}}
 <div class="empty">No log lines{{if .Query}} matching “{{.Query}}”{{end}}.</div>
 {{else}}

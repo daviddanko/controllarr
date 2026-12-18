@@ -7,7 +7,7 @@ services:
       - "5678:5678"
     environment:
       - TZ=Europe/London
-      # secrets only, for the parts you use; the rest is in /logs/settings.json
+      # secrets only, for the parts you use; the rest is in /config/settings.json
       - PROWLARR_API_KEY=your-prowlarr-api-key
       - SONARR_API_KEY=your-sonarr-api-key
       - RADARR_API_KEY=your-radarr-api-key
@@ -15,4 +15,4 @@ services:
       - PLEX_TOKEN=your-plex-token
       - QBIT_API_KEY=your-qbit-api-key
     volumes:
-      - ./logs:/logs
+      - ./config:/config

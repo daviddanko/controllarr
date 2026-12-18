@@ -12,7 +12,7 @@ import (
 
 // ── settings.json: everything but the secrets ─────────────────────────────────
 //
-// The links, names and rules live in settings.json next to the log. On the
+// The links, names and rules live in /config/settings.json. On the
 // first start controllarr writes it with the defaults: the links and names
 // empty (a part with no link is off), everything else as it's best used. The
 // env keeps only TZ and the secrets (API keys, the Plex token).
@@ -249,7 +249,7 @@ func encodeSettings(f settingsFile) []byte {
 	return append(raw, '\n')
 }
 
-// writeSettingsFile writes f in full. No file (no log directory): nothing.
+// writeSettingsFile writes f in full. No file (nothing at /config): nothing.
 func writeSettingsFile(f settingsFile) error {
 	if settingsPath == "" {
 		return nil

@@ -25,9 +25,11 @@ func main() {
 		}
 	}
 	log.SetFlags(log.Ldate | log.Ltime)
-	setupFileLogging("/logs")
+	// everything controllarr keeps (settings.json, the log, cleanup/,
+	// history/) is in the /config mount
+	setupFileLogging("/config")
 	if logFilePath == "" {
-		setupFileLogging("logs") // local dev fallback
+		setupFileLogging("config") // local dev fallback
 	}
 	http.DefaultClient.Timeout = 30 * time.Second
 	logSeparator()

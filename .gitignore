@@ -14,5 +14,6 @@ cmd/controllarr/controllarr
 run-local.sh
 todolist.txt
 
-# logs
+# local data (settings.json, log, cleanup/, history/)
+config/
 logs/
