@@ -324,6 +324,20 @@ func handleCalendarPoster(w http.ResponseWriter, r *http.Request) {
 
 // ── HTTP handler ──────────────────────────────────────────────────────────────
 
+// TitleHead and TitleLast split the title before its last word, so the
+// downloaded tick can be glued to that word and never wrap onto a line alone.
+func (v calItemView) TitleHead() string {
+	if i := strings.LastIndexByte(strings.TrimSpace(v.Title), ' '); i >= 0 {
+		return strings.TrimSpace(v.Title)[:i+1]
+	}
+	return ""
+}
+
+func (v calItemView) TitleLast() string {
+	t := strings.TrimSpace(v.Title)
+	return t[strings.LastIndexByte(t, ' ')+1:]
+}
+
 type calItemView struct {
 	Source       string
 	Title        string
@@ -845,12 +859,13 @@ a.item { cursor: pointer; }
 .cell.today .item.done .poster { opacity: .82; }
 .cap { display: block; width: 110px; margin-top: .4rem; line-height: 1.25; }
 .cap-t {
-  display: flex; align-items: flex-end; gap: .3em;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
   font-size: .72rem; font-weight: 600; color: var(--text);
 }
-/* the title gives way (two lines, then …); the downloaded tick after it never does */
-.cap-t .ctx { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-width: 0; }
-.tick { flex: none; width: 1em; height: 1em; margin-bottom: .12em; color: var(--done); }
+/* the downloaded tick follows the title's last word, glued to it; a title
+   too long for two lines with it is shortened (…) by the script, never the tick */
+.nw { white-space: nowrap; }
+.tick { display: inline-block; width: 1em; height: 1em; margin-left: .25em; vertical-align: -.15em; color: var(--done); }
 .cap-c {
   display: block; margin-top: .12rem;
   font-size: .66rem; font-weight: 700; color: var(--ep-mid);
@@ -1009,7 +1024,7 @@ a.item:hover .cap-t { color: #fff; }
 {{if .Items}}<div class="items">
 {{range .Items}}<a class="item {{.Source}}{{if .HasFile}} done{{end}}" title="{{.Title}}{{if .Code}} {{.Code}}{{if .CodeLast}}–{{.CodeLast}}{{end}}{{end}}{{if .EpTitle}} · {{.EpTitle}}{{end}}{{if .Badge}} · {{.Badge}}{{end}}{{if .Badge2}} · {{.Badge2}}{{end}}"{{if .Link}} href="{{.Link}}" target="_blank" rel="noopener noreferrer"{{end}}>
 <span class="pw">{{if .PosterURL}}<img class="poster" src="{{.PosterURL}}" alt="{{.Title}}" loading="lazy">{{else}}<span class="poster"></span>{{end}}</span>
-<span class="cap"><span class="cap-t"><span class="ctx">{{.Title}}</span>{{if .HasFile}}<svg class="tick" viewBox="0 0 16 16" role="img" aria-label="Downloaded"><path d="M3.5 8.4l2.9 2.9 6.1-6.3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>{{end}}</span>{{if .Code}}<span class="cap-c"><span class="{{.CodeKind}}">{{.Code}}</span>{{if .CodeLast}}<span class="rdash">–</span><span class="{{.CodeLastKind}}">{{.CodeLast}}</span>{{end}}</span>{{end}}{{if .EpTitle}}<span class="cap-s">{{.EpTitle}}</span>{{end}}{{if .Badge}}<span class="cap-b {{.BadgeKind}}">{{.Badge}}</span>{{end}}{{if .Badge2}}<span class="cap-b {{.BadgeKind2}}">{{.Badge2}}</span>{{end}}</span>
+<span class="cap"><span class="cap-t">{{if .HasFile}}<span class="th">{{.TitleHead}}</span><span class="nw"><span class="tl">{{.TitleLast}}</span><svg class="tick" viewBox="0 0 16 16" role="img" aria-label="Downloaded"><path d="M3.5 8.4l2.9 2.9 6.1-6.3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>{{else}}{{.Title}}{{end}}</span>{{if .Code}}<span class="cap-c"><span class="{{.CodeKind}}">{{.Code}}</span>{{if .CodeLast}}<span class="rdash">–</span><span class="{{.CodeLastKind}}">{{.CodeLast}}</span>{{end}}</span>{{end}}{{if .EpTitle}}<span class="cap-s">{{.EpTitle}}</span>{{end}}{{if .Badge}}<span class="cap-b {{.BadgeKind}}">{{.Badge}}</span>{{end}}{{if .Badge2}}<span class="cap-b {{.BadgeKind2}}">{{.Badge2}}</span>{{end}}</span>
 </a>{{end}}
 </div>{{end}}
 </div>{{end}}
@@ -1018,6 +1033,27 @@ a.item:hover .cap-t { color: #fff; }
 {{end}}
 </main>
 <script>
+// a downloaded item's title that runs past two lines with its tick: drop words
+// from the end (…) until it fits, so the tick always shows
+(function () {
+  function fit() {
+    document.querySelectorAll('.cap-t .tick').forEach(function (tick) {
+      var c = tick.closest('.cap-t'), th = c.querySelector('.th'), tl = c.querySelector('.tl');
+      if (!c.dataset.full) c.dataset.full = (th.textContent + tl.textContent).trim();
+      var words = c.dataset.full.split(/\s+/);
+      th.textContent = words.slice(0, -1).join(' ') + (words.length > 1 ? ' ' : '');
+      tl.textContent = words[words.length - 1];
+      while (c.scrollHeight > c.clientHeight + 1 && words.length > 1) {
+        words.pop();
+        th.textContent = words.slice(0, -1).join(' ') + (words.length > 1 ? ' ' : '');
+        tl.textContent = words[words.length - 1].replace(/[,:;.\-–]+$/, '') + '…';
+      }
+    });
+  }
+  fit();
+  if (document.fonts) document.fonts.ready.then(fit);
+  var t; window.addEventListener('resize', function () { clearTimeout(t); t = setTimeout(fit, 150); });
+})();
 (function () {
   var bar = document.querySelector('.topbar');
   function setBar() { if (bar) document.documentElement.style.setProperty('--bar-h', bar.offsetHeight + 'px'); }
