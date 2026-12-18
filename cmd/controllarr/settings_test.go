@@ -93,6 +93,19 @@ func TestSettingsSaveAndReload(t *testing.T) {
 	if got := fmtTimes(conf().PlexStopTimes); got != "23:30, 01:05" {
 		t.Fatalf("not reloaded: %s", got)
 	}
+	// compose changed to the saved value: no longer an override, so it
+	// leaves the file at start
+	c = *conf()
+	c.PlexStopTimes = []timeOfDay{{23, 30}, {1, 5}}
+	setConf(c)
+	settingsDefaults, settingsOver = map[string]string{}, map[string]string{}
+	setupSettings()
+	raw, _ = os.ReadFile(filepath.Join(dir, "settings.json"))
+	saved = nil
+	json.Unmarshal(raw, &saved)
+	if len(saved) != 0 || len(settingsOver) != 0 {
+		t.Fatalf("value the env now matches kept: file %s, over %v", raw, settingsOver)
+	}
 }
 
 func TestSettingsPageRenders(t *testing.T) {

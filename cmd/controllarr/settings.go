@@ -337,7 +337,7 @@ func setupSettings() {
 		logError("Settings: ERROR reading %s — %v (using the env vars)", settingsPath, err)
 		return
 	}
-	var used []string
+	var used, same []string
 	for _, s := range settingsList {
 		v, ok := saved[s.Key]
 		if !ok {
@@ -348,14 +348,39 @@ func setupSettings() {
 			s.set(&c, settingsDefaults[s.Key])
 			continue
 		}
-		settingsOver[s.Key] = s.get(&c)
-		used = append(used, s.Key)
+		v = s.get(&c)
+		if v == settingsDefaults[s.Key] {
+			// the env says the same now (compose changed to match): not an
+			// override any more, so it leaves the file
+			same = append(same, s.Key)
+			continue
+		}
+		settingsOver[s.Key] = v
+		used = append(used, fmt.Sprintf("%s %s (env %s)", s.Key, s.envValue(v), s.envValue(settingsDefaults[s.Key])))
 	}
 	setConf(c)
+	if len(same) > 0 {
+		if err := writeSettingsFile(settingsOver); err != nil {
+			logError("Settings: ERROR saving %s — %v", settingsPath, err)
+		} else {
+			sort.Strings(same)
+			logInfo("Settings: %s the same as the env now — dropped from %s", strings.Join(same, ", "), filepath.Base(settingsPath))
+		}
+	}
 	if len(used) > 0 {
 		sort.Strings(used)
-		logInfo("Settings: %d changed on the settings page — %s", len(used), strings.Join(used, ", "))
+		logInfo("Settings: %d changed on the settings page, over the env — %s", len(used), strings.Join(used, " | "))
 	}
+}
+
+func writeSettingsFile(over map[string]string) error {
+	raw, _ := json.MarshalIndent(over, "", "  ")
+	tmp := settingsPath + ".tmp"
+	err := os.WriteFile(tmp, raw, 0644)
+	if err == nil {
+		err = os.Rename(tmp, settingsPath)
+	}
+	return err
 }
 
 // saveSettings applies the page's values. All or nothing: any bad value and
@@ -398,13 +423,7 @@ func saveSettings(form func(key string) (string, bool)) (map[string]string, []st
 		}
 	}
 	if settingsPath != "" {
-		raw, _ := json.MarshalIndent(over, "", "  ")
-		tmp := settingsPath + ".tmp"
-		err := os.WriteFile(tmp, raw, 0644)
-		if err == nil {
-			err = os.Rename(tmp, settingsPath)
-		}
-		if err != nil {
+		if err := writeSettingsFile(over); err != nil {
 			errs[""] = "couldn't save: " + err.Error()
 			return errs, nil
 		}
