@@ -1266,10 +1266,10 @@ h2.now span { color: var(--text-faint); }
 .pst em { font-style: normal; font-weight: 500; text-transform: none; opacity: .75; margin-left: .15rem; }
 .pst svg { width: .8rem; height: .8rem; }
 .list { background: var(--surface); border: 1px solid var(--line-soft); border-radius: 12px; }
-/* the same gap on all four sides of the poster: left, top, bottom and to the title */
+/* a slim gap above and below the poster, the same one left of it and to the title */
 .row {
   display: grid; grid-template-columns: 4rem minmax(0, 1fr) auto 8rem; gap: 0 .9rem; align-items: center;
-  padding: .9rem; border-top: 1px solid var(--line-soft);
+  padding: .5rem .9rem; border-top: 1px solid var(--line-soft);
 }
 .row .when, .row .prog { margin-left: .35rem; } /* the rest keeps its wider spacing */
 .row:first-child { border-top: 0; }
@@ -1390,7 +1390,7 @@ a.media:hover { color: var(--accent); }
   .fgrid .sep { margin: .5rem 0 .2rem; }
   /* the same gap on all four sides of the poster: left, top, bottom (it sits
      in the middle when the text runs taller) and to the title */
-  .row { grid-template-columns: 3.4rem minmax(0, 1fr); gap: 0 .8rem; align-items: start; padding: .8rem; }
+  .row { grid-template-columns: 3.4rem minmax(0, 1fr); gap: 0 .8rem; align-items: start; padding: .5rem .8rem; }
   .row .prog { margin-left: 0; }
   .poster { width: 3.4rem; height: 5.1rem; grid-row: span 2; align-self: center; }
   .when { display: none; }

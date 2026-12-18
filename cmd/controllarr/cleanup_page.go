@@ -108,7 +108,7 @@ type cuFanPoster struct {
 }
 
 // cuFanMax is how many posters a card shows: the ones leaving soonest.
-const cuFanMax = 10
+const cuFanMax = 7
 
 // cuTestItem is one item on the test page: what the rules saw and which
 // checks hold, for the collection it belongs in (or would).
@@ -1081,7 +1081,7 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 
 /* ── overview: one big card per collection ── */
 .ov { max-width: 1200px; margin: 0 auto; }
-.cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.1rem; }
+.cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.1rem; }
 .ccard {
   position: relative; display: flex; flex-direction: column; overflow: hidden; text-decoration: none;
   background: linear-gradient(rgba(255, 138, 91, .035), rgba(255, 138, 91, .035)), var(--surface); /* a slight orange hue, even all over */
@@ -1120,8 +1120,12 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 .cstats div:nth-child(3) { align-items: flex-end; }
 .cstats b { font-size: 1.15rem; font-weight: 650; color: var(--accent); font-variant-numeric: tabular-nums; line-height: 1.25; }
 .cstats span { font-size: .62rem; color: var(--text-faint); text-transform: uppercase; letter-spacing: .07em; font-weight: 600; }
-/* last run and the two actions: a quiet line above the cards, no box */
-.strip { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.4rem; margin: 0 .2rem 1rem; font-size: .8rem; color: var(--text-dim); }
+/* last run and the two actions: a quiet line at the bottom of the screen
+   (under the cards when they run longer), no box */
+body:has(main.home) { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+@media (min-width: 901px) { body:has(main.home) { padding-bottom: 1.25rem; } }
+main.home { flex: 1; width: 100%; display: flex; flex-direction: column; }
+.strip { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.4rem; margin: auto .2rem 0; padding-top: 1.4rem; font-size: .8rem; color: var(--text-dim); }
 .strip .btn { padding: .28rem .65rem; font-size: .78rem; }
 .strip .st { display: flex; align-items: center; gap: .5rem; text-decoration: none; }
 .strip a.st:hover { color: var(--accent); }
@@ -1248,15 +1252,10 @@ a.btn { text-decoration: none; display: inline-block; }
 </div>
 </main>
 {{end}}{{else if .Overview}}
-<main class="ov">
+<main class="ov home">
 {{if .Err}}<div class="alert">Last run failed: {{.Err}}</div>{{end}}
 {{if .MaintErr}}<div class="alert">Couldn't read Maintainerr for the comparison: {{.MaintErr}}</div>{{end}}
 {{if not .Ran}}<div class="empty" style="margin-bottom:1.1rem">The first run starts a minute after controllarr does.</div>{{end}}
-<div class="strip">
-{{if and .HasMaint .Ran (not .MaintErr) .Differences}}<a class="st" href="/cleanup?c=diff"><i class="dot bad"></i>{{.Differences}} not like Maintainerr</a>{{end}}
-{{if .Ran}}<span class="faint">Last run {{.LastRun}} in {{.RunTook}}{{if .NextRun}} · next {{.NextRun}}{{end}}</span>{{end}}
-<div class="acts"><a class="btn" href="/cleanup?c=test">Test media</a><form method="post" action="/cleanup/run"><input type="hidden" name="back" value="{{.Back}}"><button class="btn">Run now</button></form></div>
-</div>
 <div class="cols">
 {{range .Cards}}<a class="ccard" href="/cleanup?c={{.ID}}">
   <div class="fan">{{range .Posters}}<span style="--o: {{.Off}}; z-index: {{.Z}}"><img src="/history/poster?key={{.Key}}" alt="" loading="lazy"></span>{{else}}<span class="none">Nothing queued</span>{{end}}{{if .More}}<em class="more">+{{.More}}</em>{{end}}</div>
@@ -1270,6 +1269,11 @@ a.btn { text-decoration: none; display: inline-block; }
     </div>
   </div>
 </a>{{end}}
+</div>
+<div class="strip">
+{{if and .HasMaint .Ran (not .MaintErr) .Differences}}<a class="st" href="/cleanup?c=diff"><i class="dot bad"></i>{{.Differences}} not like Maintainerr</a>{{end}}
+{{if .Ran}}<span class="faint">Last run {{.LastRun}} in {{.RunTook}}{{if .NextRun}} · next {{.NextRun}}{{end}}</span>{{end}}
+<div class="acts"><a class="btn" href="/cleanup?c=test">Test media</a><form method="post" action="/cleanup/run"><input type="hidden" name="back" value="{{.Back}}"><button class="btn">Run now</button></form></div>
 </div>
 </main>
 {{else}}
