@@ -179,7 +179,7 @@ button, input { font: inherit; }
   -webkit-backdrop-filter: blur(18px) saturate(140%);
   border-bottom: 1px solid var(--line-soft);
 }
-.bar { display: flex; align-items: center; max-width: calc(820px + 2.5rem); margin: 0 auto; padding: 0 1.25rem; }
+.bar { display: flex; align-items: center; max-width: calc(1200px + 2.5rem); margin: 0 auto; padding: 0 1.25rem; }
 .titles { display: flex; flex-direction: column; gap: .12rem; position: relative; }
 h1 { margin: 0; font-size: 1.05rem; font-weight: 650; letter-spacing: -.01em; }
 h1 a { text-decoration: none; }
@@ -187,7 +187,9 @@ h1 a { text-decoration: none; }
 .sub { font-size: .72rem; font-weight: 600; letter-spacing: .02em; color: var(--text-faint); text-decoration: none; transition: color .12s ease; }
 .sub:hover { color: var(--text); }
 
-main { max-width: 820px; margin: 0 auto; }
+/* the header and the page start where every other page's do; the form keeps a readable width */
+main { max-width: 1200px; margin: 0 auto; }
+main > * { max-width: 820px; }
 .jump { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 1.2rem; }
 .jump a { display: flex; align-items: center; gap: .45rem; padding: .25rem .7rem; border-radius: 99px; border: 1px solid var(--line-soft); font-size: .8rem; color: var(--text-dim); text-decoration: none; }
 .jump a:hover { color: var(--text); border-color: color-mix(in srgb, var(--c) 50%, transparent); }
