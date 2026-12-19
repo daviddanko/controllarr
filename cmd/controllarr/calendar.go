@@ -418,13 +418,20 @@ type calCell struct {
 	Items       []calItemView
 }
 
+// calWeek is one grid row. Before marks the rolling view's past weeks: only the
+// phone list shows them (scrolled past on load); the desktop grid hides them.
+type calWeek struct {
+	Before bool
+	Days   []calCell
+}
+
 type calView struct {
 	MonthLabel string
-	PrevOffset int
-	NextOffset int
 	HasPrev    bool
 	HasNext    bool
-	Weeks      [][]calCell
+	PrevHref   string
+	NextHref   string
+	Weeks      []calWeek
 	Warnings   []string
 	Nothing    bool
 	Empty      bool
@@ -433,7 +440,8 @@ type calView struct {
 
 const (
 	calDefaultWeeks = 8 // the default view: current week + this many weeks forward
-	calMonthsBack   = 2 // how far the header arrows may step back from the current month
+	calWeeksBack    = 4 // …plus this many past weeks, which only the phone list shows
+	calMonthsBack   = 1 // how far the header arrows may step back from the current month
 	calMonthsFwd    = 4 // …and forward
 )
 
@@ -443,11 +451,12 @@ func handleCalendar(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// offset == 0 (no ?m=) is the default rolling view anchored to the current
-	// week; a non-zero offset browses that many whole calendar months away.
-	offset := 0
+	// No ?m= is the default rolling view anchored to the current week; ?m=N
+	// browses the whole calendar month N months away (?m=0 is this month, the
+	// first step back from the rolling view).
+	offset, rolling := 0, true
 	if v, err := strconv.Atoi(r.URL.Query().Get("m")); err == nil {
-		offset = v
+		offset, rolling = v, false
 	}
 	if offset < -calMonthsBack {
 		offset = -calMonthsBack
@@ -461,9 +470,11 @@ func handleCalendar(w http.ResponseWriter, r *http.Request) {
 
 	var gridStart, gridEnd, viewMonth time.Time
 	var monthLabel string
-	if offset == 0 {
-		gridStart = weekStart(now, loc)
-		gridEnd = gridStart.AddDate(0, 0, calDefaultWeeks*7)
+	beforeWeeks := 0
+	if rolling {
+		beforeWeeks = calWeeksBack
+		gridStart = weekStart(now, loc).AddDate(0, 0, -beforeWeeks*7)
+		gridEnd = weekStart(now, loc).AddDate(0, 0, calDefaultWeeks*7)
 	} else {
 		viewMonth = time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, loc).AddDate(0, offset, 0)
 		gridStart = weekStart(viewMonth, loc)
@@ -475,12 +486,18 @@ func handleCalendar(w http.ResponseWriter, r *http.Request) {
 
 	view := calView{
 		MonthLabel: monthLabel,
-		PrevOffset: offset - 1,
-		NextOffset: offset + 1,
 		HasPrev:    offset > -calMonthsBack,
 		HasNext:    offset < calMonthsFwd,
+		PrevHref:   fmt.Sprintf("/calendar?m=%d", offset-1),
+		NextHref:   fmt.Sprintf("/calendar?m=%d", offset+1),
 		Empty:      true,
-		Rolling:    offset == 0,
+		Rolling:    rolling,
+	}
+	if rolling { // ‹ opens this whole month, › the next one
+		view.PrevHref = "/calendar?m=0"
+		view.HasPrev = true
+	} else if offset == -1 { // › from last month: back to the rolling view
+		view.NextHref = "/calendar"
 	}
 
 	if conf().SonarrURL == "" && conf().RadarrURL == "" {
@@ -533,24 +550,25 @@ func handleCalendar(w http.ResponseWriter, r *http.Request) {
 				Weekday:     day.Format("Mon"),
 				WeekdayFull: day.Format("Monday"),
 				Month:       day.Format("January"),
-				MonStart:    wk == 0 && d == 0 || day.Day() == 1,
+				MonStart:    wk == beforeWeeks && d == 0 || day.Day() == 1,
 				MonthPill:   day.Day() == 1,
 				Today:       day.Equal(today),
 				Past:        day.Before(today),
-				OtherMonth:  offset != 0 && day.Month() != viewMonth.Month(),
+				OtherMonth:  !rolling && day.Month() != viewMonth.Month(),
 				HasTV:       hasTV,
 				HasMovie:    hasMovie,
 				Items:       items,
 			})
-			// The phone list shows today and days with items (not past ones
-			// in the rolling view); the first of those in a new month gets a pill.
+			// The phone list shows today and days with items; the first of
+			// those in a new month gets a pill.
 			c := &week[len(week)-1]
-			if c.Today || len(items) > 0 && !(c.Past && offset == 0) {
-				c.ListPill = prevShown != 0 && day.Month() != prevShown
+			if c.Today || len(items) > 0 {
+				// (the first one too when it's in an earlier month than today)
+				c.ListPill = prevShown != 0 && day.Month() != prevShown || prevShown == 0 && day.Month() != now.Month()
 				prevShown = day.Month()
 			}
 		}
-		view.Weeks = append(view.Weeks, week)
+		view.Weeks = append(view.Weeks, calWeek{Before: wk < beforeWeeks, Days: week})
 	}
 
 	renderCalendar(w, view)
@@ -803,6 +821,7 @@ html[data-f="tv"] .item.movie, html[data-f="movie"] .item.tv { display: none; }
 
 .cal-grid { display: flex; flex-direction: column; gap: 8px; }
 .week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; align-items: stretch; }
+.week.before { display: none; } /* rolling view's past weeks: phone list only */
 
 .cell {
   position: relative; display: flex; flex-direction: column;
@@ -923,7 +942,7 @@ a.item:hover .cap-t { color: #fff; }
     min-height: 0; padding: 0; margin: 0; box-shadow: none;
   }
   .cell.past .poster { opacity: 1; }
-  .cal-grid.rolling .cell.past.has-items { display: none; }
+  .week.before { display: block; }
   .daynum {
     position: sticky; top: var(--bar-h, 4.2rem); z-index: 20;
     justify-content: flex-start; align-items: baseline; gap: .5rem;
@@ -1016,8 +1035,8 @@ a.item:hover .cap-t { color: #fff; }
 <button type="button" data-f="movie">Movies</button>
 <button type="button" data-f="tv">Shows</button>
 </span>
-{{if .HasPrev}}<a class="arrow" href="/calendar?m={{.PrevOffset}}" aria-label="Previous month" rel="nofollow">‹</a>{{else}}<span class="arrow" aria-hidden="true">‹</span>{{end}}
-{{if .HasNext}}<a class="arrow" href="/calendar?m={{.NextOffset}}" aria-label="Next month" rel="nofollow">›</a>{{else}}<span class="arrow" aria-hidden="true">›</span>{{end}}
+{{if .HasPrev}}<a class="arrow" href="{{.PrevHref}}" aria-label="Previous month" rel="nofollow">‹</a>{{else}}<span class="arrow" aria-hidden="true">‹</span>{{end}}
+{{if .HasNext}}<a class="arrow" href="{{.NextHref}}" aria-label="Next month" rel="nofollow">›</a>{{else}}<span class="arrow" aria-hidden="true">›</span>{{end}}
 </span>
 </div></div>
 <main>
@@ -1028,8 +1047,8 @@ a.item:hover .cap-t { color: #fff; }
 <div class="empty">Nothing scheduled {{if .MonthLabel}}in {{.MonthLabel}}{{else}}in the coming weeks{{end}}.</div>
 {{else}}
 <div class="cal-grid{{if .Rolling}} rolling{{end}}">
-{{range .Weeks}}<div class="week">
-{{range .}}<div class="cell{{if .Items}} has-items{{else}} empty{{end}}{{if .HasTV}} has-tv{{end}}{{if .HasMovie}} has-movie{{end}}{{if .Today}} today{{end}}{{if .Past}} past{{end}}{{if .OtherMonth}} other-month{{end}}">
+{{range .Weeks}}<div class="week{{if .Before}} before{{end}}">
+{{range .Days}}<div class="cell{{if .Items}} has-items{{else}} empty{{end}}{{if .HasTV}} has-tv{{end}}{{if .HasMovie}} has-movie{{end}}{{if .Today}} today{{end}}{{if .Past}} past{{end}}{{if .OtherMonth}} other-month{{end}}">
 <span class="daynum"><span class="dnum"><span class="wd"><span class="ws">{{.Weekday}}</span><span class="wf">{{.WeekdayFull}}</span></span><span class="n">{{.DayNum}}</span></span><span class="mon{{if .MonStart}} at-start{{end}}{{if .MonthPill}} pill-g{{end}}{{if .ListPill}} pill-l{{end}}">{{.Month}}</span></span>
 {{if .Items}}<div class="items">
 {{range .Items}}<a class="item {{.Source}}{{if .HasFile}} done{{end}}" title="{{.Title}}{{if .Code}} {{.Code}}{{if .CodeLast}}–{{.CodeLast}}{{end}}{{end}}{{if .EpTitle}} · {{.EpTitle}}{{end}}{{if .Badge}} · {{.Badge}}{{end}}{{if .Badge2}} · {{.Badge2}}{{end}}"{{if .Link}} href="{{.Link}}" target="_blank" rel="noopener noreferrer"{{end}}>
@@ -1081,7 +1100,8 @@ a.item:hover .cap-t { color: #fff; }
   if (cyc) cyc.addEventListener('click', function () { setFilter(next[root.dataset.f || 'all']); });
   if (!window.matchMedia('(max-width: 760px)').matches) return;
   var grid = document.querySelector('.cal-grid');
-  if (!grid || grid.classList.contains('rolling') || location.hash) return;
+  if (!grid || location.hash) return;
+  // open at today; the rolling view's past weeks sit above it, a scroll up away
   var c = grid.querySelector('.cell.today');
   var kind = root.dataset.f ? '.has-' + root.dataset.f : '';
   if (!c) c = grid.querySelector('.cell.has-items' + kind + ':not(.past)'); // today not in this view
