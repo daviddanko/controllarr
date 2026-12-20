@@ -18,6 +18,7 @@ import (
 	"math"
 	"sync"
 
+	xdraw "golang.org/x/image/draw"
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/opentype"
 	"golang.org/x/image/math/fixed"
@@ -41,6 +42,7 @@ const (
 	ovTracking    = 0.04  // letter spacing, as a fraction of the text size
 	ovOutline     = 0.11  // outline width, as a fraction of the text size
 	ovOutlineSoft = 0.6   // outline opacity
+	ovRefHeight   = 3000  // letters and outline are drawn at least this tall, then scaled to the poster
 )
 
 // overlayText is what the poster says for the days left.
@@ -84,11 +86,35 @@ func renderOverlay(poster []byte, text string) ([]byte, error) {
 		}
 	}
 
-	// Text mask, centred, with a little tracking.
+	// Letters and outline are drawn on a canvas at least ovRefHeight tall and
+	// scaled down to the poster, so a small poster gets the same outline as a
+	// big one (drawn straight onto a small poster, the 1px soft edge eats it).
+	sc := math.Max(1, ovRefHeight/float64(h))
+	W, H := int(math.Round(float64(w)*sc)), int(math.Round(float64(h)*sc))
+	mask, grown, err := overlayMasks(text, W, H)
+	if err != nil {
+		return nil, err
+	}
+	if sc > 1 {
+		mask, grown = shrinkAlpha(mask, w, h), shrinkAlpha(grown, w, h)
+	}
+	blend(img, grown, color.RGBA{0, 0, 0, 255}, ovOutlineSoft)
+	blend(img, mask, color.RGBA{255, 255, 255, 255}, 1)
+
+	var out bytes.Buffer
+	if err := jpeg.Encode(&out, img, &jpeg.Options{Quality: 92}); err != nil {
+		return nil, err
+	}
+	return out.Bytes(), nil
+}
+
+// overlayMasks draws the text (centred, with a little tracking) and its
+// outline (the text grown by a disc) as masks on a w×h canvas.
+func overlayMasks(text string, w, h int) (mask, grown *image.Alpha, err error) {
 	size := float64(h) * ovTextSize
 	face, err := opentype.NewFace(overlayFont, &opentype.FaceOptions{Size: size, DPI: 72, Hinting: font.HintingNone})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer face.Close()
 	track := fixed.Int26_6(size * ovTracking * 64)
@@ -100,31 +126,26 @@ func renderOverlay(poster []byte, text string) ([]byte, error) {
 			adv += track
 		}
 	}
-	mask := image.NewAlpha(img.Bounds())
+	base := h - int(float64(h)*ovTextBottom)
+	mask = image.NewAlpha(image.Rect(0, 0, w, h))
 	d := font.Drawer{Dst: mask, Src: image.Opaque, Face: face,
-		Dot: fixed.Point26_6{X: fixed.I(w)/2 - adv/2, Y: fixed.I(h - int(float64(h)*ovTextBottom))}}
+		Dot: fixed.Point26_6{X: fixed.I(w)/2 - adv/2, Y: fixed.I(base)}}
 	for i, r := range text {
 		if i > 0 {
 			d.Dot.X += track
 		}
 		d.DrawString(string(r))
 	}
-
-	// Outline: the mask grown by a disc, laid under the letters.
 	m := face.Metrics()
-	y0 := h - int(float64(h)*ovTextBottom) - m.Ascent.Ceil()
-	y1 := h - int(float64(h)*ovTextBottom) + m.Descent.Ceil()
-	area := image.Rect(0, y0, w, y1)
-	rad := size * ovOutline
-	grown := dilate(mask, area, rad)
-	blend(img, grown, color.RGBA{0, 0, 0, 255}, ovOutlineSoft)
-	blend(img, mask, color.RGBA{255, 255, 255, 255}, 1)
+	area := image.Rect(0, base-m.Ascent.Ceil(), w, base+m.Descent.Ceil())
+	return mask, dilate(mask, area, size*ovOutline), nil
+}
 
-	var out bytes.Buffer
-	if err := jpeg.Encode(&out, img, &jpeg.Options{Quality: 92}); err != nil {
-		return nil, err
-	}
-	return out.Bytes(), nil
+// shrinkAlpha scales a mask down to w×h.
+func shrinkAlpha(src *image.Alpha, w, h int) *image.Alpha {
+	dst := image.NewAlpha(image.Rect(0, 0, w, h))
+	xdraw.CatmullRom.Scale(dst, dst.Bounds(), src, src.Bounds(), draw.Src, nil)
+	return dst
 }
 
 // dilate grows a mask by radius r (a disc, with a soft edge) inside area.
