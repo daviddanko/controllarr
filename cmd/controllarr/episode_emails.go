@@ -667,7 +667,7 @@ func seerrMailer() (*seerrMail, error) {
 // The email: one short line, then a card with the poster, the show and the
 // new episodes, and a faint line saying why it came. Tables and inline styles
 // only, so Gmail, Apple Mail and Outlook draw it alike; controllarr's dark
-// colours with Seerr's indigo.
+// colours with Seerr's purple (the light end of its logo).
 var episodeEmailTmpl = template.Must(template.New("email").Parse(`<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="x-apple-disable-message-reformatting"><meta name="format-detection" content="telephone=no, date=no, address=no, email=no"><meta name="color-scheme" content="dark"><meta name="supported-color-schemes" content="dark"><title>{{.Subject}}</title></head>
 <body style="margin: 0; padding: 0; background-color: #14161c;">
@@ -679,15 +679,14 @@ var episodeEmailTmpl = template.Must(template.New("email").Parse(`<!DOCTYPE html
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
 {{if .ImageURL}}<td width="108" valign="top" style="width: 108px; padding-right: 16px;"><img src="{{.ImageURL}}" width="108" alt="" style="display: block; width: 108px; height: auto; border: 0; border-radius: 10px;"></td>{{end}}
 <td valign="top">
-<div style="font-size: 11px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: #818cf8;">{{.Label}}</div>
+<div style="font-size: 11px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: #c395fc;">{{.Label}}</div>
 <div style="margin-top: 6px; font-size: 22px; font-weight: 700; line-height: 1.2; color: #ffffff;">{{.Show}}</div>
 {{if .Year}}<div style="margin-top: 2px; font-size: 13px; color: #6b7280;">{{.Year}}</div>{{end}}
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top: 14px;">
-{{range .Episodes}}<tr><td valign="top" style="padding: 3px 10px 3px 0; white-space: nowrap; font-size: 13px; line-height: 20px; font-weight: 700; color: #818cf8;">{{.Code}}</td><td valign="top" style="padding: 3px 0; font-size: 15px; line-height: 20px; color: #e8eaef;">{{.Title}}</td></tr>
+{{range .Episodes}}<tr><td valign="top" style="padding: 3px 10px 3px 0; white-space: nowrap; font-size: 13px; line-height: 20px; font-weight: 700; color: #c395fc;">{{.Code}}</td><td valign="top" style="padding: 3px 0; font-size: 15px; line-height: 20px; color: #e8eaef;">{{.Title}}</td></tr>
 {{end}}</table>
 </td></tr></table>
 </td></tr>
-{{if .ActionURL}}<tr><td align="center" style="padding-top: 20px;"><a href="{{.ActionURL}}" style="display: inline-block; padding: 10px 22px; border-radius: 10px; background-color: #818cf8; color: #14161c; font-size: 14px; font-weight: 700; text-decoration: none;">Open in {{.AppTitle}}</a></td></tr>{{end}}
 <tr><td align="center" style="padding: 22px 8px 0; font-size: 12px; line-height: 1.5; color: #6b7280;">{{.Footer}}</td></tr>
 </table>
 </td></tr></table>
@@ -696,9 +695,9 @@ var episodeEmailTmpl = template.Must(template.New("email").Parse(`<!DOCTYPE html
 type epEmailEpisode struct{ Code, Title string }
 
 type epEmailView struct {
-	Subject, Preheader, Greeting, Intro, Label, Show, Year, AppTitle, Footer, ActionURL string
-	ImageURL                                                                            template.URL // cid: isn't a scheme html/template lets through by itself
-	Episodes                                                                            []epEmailEpisode
+	Subject, Preheader, Greeting, Intro, Label, Show, Year, Footer string
+	ImageURL                                                       template.URL // cid: isn't a scheme html/template lets through by itself
+	Episodes                                                       []epEmailEpisode
 }
 
 type epEmail struct {
@@ -716,7 +715,7 @@ func epTitle(e epImport) string {
 }
 
 func buildEpisodeEmail(m *seerrMail, show *seerrShow, u epRecipient, eps []epImport) epEmail {
-	v := epEmailView{Show: show.Name, Year: show.Year, AppTitle: m.appTitle,
+	v := epEmailView{Show: show.Name, Year: show.Year,
 		Footer: fmt.Sprintf("You get this because you requested %s on %s.", show.Name, m.appTitle)}
 	if len(eps) == 1 {
 		v.Label = "New episode"
@@ -739,9 +738,6 @@ func buildEpisodeEmail(m *seerrMail, show *seerrShow, u epRecipient, eps []epImp
 	default:
 		v.ImageURL = template.URL(show.Poster)
 	}
-	if m.appURL != "" && show.TmdbID != 0 {
-		v.ActionURL = fmt.Sprintf("%s/tv/%d", m.appURL, show.TmdbID)
-	}
 	for i, e := range eps {
 		if i == epEmailMaxShown && len(eps) > epEmailMaxShown+1 {
 			v.Episodes = append(v.Episodes, epEmailEpisode{"", fmt.Sprintf("and %d more", len(eps)-i)})
@@ -759,9 +755,6 @@ func buildEpisodeEmail(m *seerrMail, show *seerrShow, u epRecipient, eps []epImp
 	fmt.Fprintf(&text, "%s\n\n", v.Intro)
 	for _, x := range v.Episodes {
 		fmt.Fprintf(&text, "%s %s\n", x.Code, x.Title)
-	}
-	if v.ActionURL != "" {
-		fmt.Fprintf(&text, "\nOpen in %s: %s\n", m.appTitle, v.ActionURL)
 	}
 	fmt.Fprintf(&text, "\n%s\n", v.Footer)
 	return epEmail{Subject: v.Subject, HTML: html.String(), Text: text.String(), Poster: inline}
