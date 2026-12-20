@@ -189,7 +189,10 @@ func dialSVG(page, attrs string) string {
 // handleFaviconSVG serves a page's dial as its tab icon: /favicon.svg?p=cleanup.
 func handleFaviconSVG(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "image/svg+xml")
-	w.Header().Set("Cache-Control", "no-cache")
+	// cached: with no-cache Zen/Firefox fetched it again on every page change
+	// and the tab flickered while it did. The link carries ?p= (and a v= to
+	// bump when the colours change).
+	w.Header().Set("Cache-Control", "public, max-age=604800")
 	page := ""
 	if p := r.URL.Query().Get("p"); p != "" {
 		page = "/" + p
