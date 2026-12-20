@@ -163,31 +163,27 @@ func railHead(active string) string {
 	return b.String()
 }
 
-// The dial (the Controllarr C with its needle), flat, in two colours: the C
-// in the page's own colour and the needle and dot in Ember, so each page has
-// its own icon that is still recognisably the same one. Pages already in an
-// Ember colour (Cleanup, Settings) take the other Ember end for the dot.
-const (
-	emberArc = "#ffaa5e" // Ember flat: between its amber and coral
-	emberDot = "#ff8a5b"
-)
-
+// The dial (the Controllarr C with its needle) in each page's own colourway:
+// a top-to-bottom blend of two colours near the page's tab colour, from the
+// icon canvas (Ocean, Ember, Sunset, Mint, Lava). Ember is the app's own.
 var dialColors = map[string][2]string{
-	"":          {emberArc, emberDot},
-	"/calendar": {"#1ea7e0", emberDot},
-	"/history":  {"#ffd166", emberDot},
-	"/cleanup":  {"#ff8a5b", "#ffd166"},
-	"/logs":     {"#6ed8a3", emberDot},
-	"/settings": {"#ff6b6b", "#ffd166"},
+	"":          {"#ffd166", "#ff8a5b"}, // Ember
+	"/calendar": {"#35d0e0", "#6e7bff"}, // Ocean
+	"/history":  {"#ffd166", "#ff8a5b"}, // Ember
+	"/cleanup":  {"#ff8a5b", "#ff5f7e"}, // Sunset
+	"/logs":     {"#c4f7a1", "#35d0a0"}, // Mint
+	"/settings": {"#ffb347", "#ff3d3d"}, // Lava
 }
 
 // dialSVG is the dial for a page ("" for plain Ember), attrs going on <svg>.
+// The blend runs over the whole dial (y 12 to 88), not per shape.
 func dialSVG(page, attrs string) string {
 	c, ok := dialColors[page]
 	if !ok {
 		c = dialColors[""]
 	}
-	return `<svg xmlns="http://www.w3.org/2000/svg" ` + attrs + `><path d="M74.5 29.4A32 32 0 1 0 74.5 70.6" fill="none" stroke="` + c[0] + `" stroke-width="12" stroke-linecap="round"/><path d="M50 50L64 36" stroke="` + c[1] + `" stroke-width="4" stroke-linecap="round"/><circle cx="50" cy="50" r="10" fill="` + c[1] + `"/></svg>`
+	return `<svg xmlns="http://www.w3.org/2000/svg" ` + attrs + `><defs><linearGradient id="dialg" x1="0" y1="12" x2="0" y2="88" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="` + c[0] + `"/><stop offset="1" stop-color="` + c[1] + `"/></linearGradient></defs>` +
+		`<g fill="url(#dialg)" stroke="url(#dialg)" stroke-linecap="round"><path d="M74.5 29.4A32 32 0 1 0 74.5 70.6" fill="none" stroke-width="12"/><path d="M50 50L64 36" stroke-width="4"/><circle cx="50" cy="50" r="10" stroke="none"/></g></svg>`
 }
 
 // handleFaviconSVG serves a page's dial as its tab icon: /favicon.svg?p=cleanup.
