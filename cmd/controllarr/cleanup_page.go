@@ -1084,8 +1084,7 @@ h2 .kp { text-transform: none; }
 
 /* ── overview: one big card per collection ── */
 .ov { max-width: 1200px; margin: 0 auto; }
-/* the collections share the width (two, or three with Kept) and, on a
-   laptop or bigger, the height down to the bottom line */
+/* the collections share the width: two, or three with Kept */
 main.ov.home { max-width: none; }
 .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 1.1rem; }
 .ccard {
@@ -1130,14 +1129,6 @@ main.ov.home { max-width: none; }
 body:has(main.home) { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
 @media (min-width: 901px) { body:has(main.home) { padding-bottom: 1.25rem; } }
 main.home { flex: 1; width: 100%; display: flex; flex-direction: column; }
-@media (min-width: 1001px) and (min-height: 700px) {
-  main.home .cols { flex: 1; }
-  main.home .fan { --pw: clamp(7rem, 26vh, 15rem); flex: 1; height: auto; min-height: 16rem; }
-  main.home .fan .more { font-size: .8rem; right: 1rem; bottom: .9rem; }
-  main.home .cbody { flex: none; padding: .4rem 1.6rem 1.4rem; }
-  main.home .ccard h3 { font-size: 1.6rem; }
-  main.home .ccard p { font-size: .95rem; min-height: 2.9em; } /* two lines either way, so the cards line up */
-  main.home .cfoot { font-size: .95rem; }
 }
 .strip { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.4rem; margin: auto .2rem 0; padding-top: 1.4rem; font-size: .8rem; color: var(--text-dim); }
 .strip .btn { padding: .28rem .65rem; font-size: .78rem; }
