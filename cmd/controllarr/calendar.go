@@ -915,7 +915,8 @@ a.item:hover .cap-t { color: #fff; }
   .sub + .sub { display: none; }
   .swap { display: block; position: absolute; inset: -.4rem -.6rem; -webkit-tap-highlight-color: transparent; }
   body { padding: 0 .9rem calc(4rem + env(safe-area-inset-bottom)); }
-  .topbar { position: sticky; top: 0; z-index: 50; margin: 0 -.9rem .5rem; padding: calc(.7rem + env(safe-area-inset-top)) 0 .7rem; }
+  /* the header scrolls away like on the other pages; only the day headings stick */
+  .topbar { margin: 0 -.9rem .5rem; padding: calc(.7rem + env(safe-area-inset-top)) 0 .7rem; }
   .bar { padding: 0 .9rem; gap: .6rem; }
   /* Phone: no month arrows or tab row — one button cycles All → Movies → Shows,
      with dots showing where in the cycle it is. */
@@ -948,7 +949,7 @@ a.item:hover .cap-t { color: #fff; }
   .week.before { display: block; }
   html.fold .week.before, html.fold .cell.past { display: none; }
   .daynum {
-    position: sticky; top: var(--bar-h, 4.2rem); z-index: 20;
+    position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20;
     justify-content: flex-start; align-items: baseline; gap: .5rem;
     margin: 0 -.9rem; padding: .55rem .9rem .45rem;
     background: var(--bg);
@@ -988,7 +989,7 @@ a.item:hover .cap-t { color: #fff; }
   }
   .cell.other-month .daynum { opacity: 1; color: var(--text-dim); }
   .items { padding: .6rem 0 1.1rem; }
-  .daynum { scroll-margin-top: var(--bar-h, 4.2rem); }
+  .daynum { scroll-margin-top: env(safe-area-inset-top, 0px); }
   .items { flex-direction: column; gap: .9rem; }
   .item {
     display: flex; align-items: center; gap: .9rem; width: 100%; line-height: 1.45;
@@ -1088,9 +1089,6 @@ a.item:hover .cap-t { color: #fff; }
   var t; window.addEventListener('resize', function () { clearTimeout(t); t = setTimeout(fit, 150); });
 })();
 (function () {
-  var bar = document.querySelector('.topbar');
-  function setBar() { if (bar) document.documentElement.style.setProperty('--bar-h', bar.offsetHeight + 'px'); }
-  setBar(); window.addEventListener('resize', setBar);
   var root = document.documentElement;
   function setFilter(f) {
     if (f === 'all') delete root.dataset.f; else root.dataset.f = f;
