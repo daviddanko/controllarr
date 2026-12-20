@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"crypto/rand"
 	"crypto/tls"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"html/template"
+	"io"
 	"mime"
 	"mime/quotedprintable"
 	"net"
@@ -525,6 +527,7 @@ func seerrHasType(value, typ int) bool {
 type seerrShow struct {
 	Name, Year, Poster string
 	TmdbID             int
+	PosterJPEG         []byte // the poster, small, to attach; nil: link Poster instead
 }
 
 // seerrTVShow is the show as Seerr's email names it: TMDB's name, year and
@@ -555,8 +558,28 @@ func seerrTVShow(tmdb int, requests []seerrTVReq, tvdb int) (*seerrShow, error) 
 	}
 	if tv.PosterPath != "" {
 		s.Poster = "https://image.tmdb.org/t/p/w600_and_h900_bestv2" + tv.PosterPath
+		s.PosterJPEG = fetchEmailPoster("https://image.tmdb.org/t/p/w342" + tv.PosterPath)
 	}
 	return s, nil
+}
+
+// fetchEmailPoster gets a poster to attach (a JPEG under 1 MB); nil if it can't.
+func fetchEmailPoster(u string) []byte {
+	resp, err := http.Get(u)
+	if err != nil {
+		logSeerrDebug("Seerr email: poster %s — %v (linked instead)", u, err)
+		return nil
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || !strings.HasPrefix(resp.Header.Get("Content-Type"), "image/jpeg") {
+		logSeerrDebug("Seerr email: poster %s — status %d, %s (linked instead)", u, resp.StatusCode, resp.Header.Get("Content-Type"))
+		return nil
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20+1))
+	if err != nil || len(b) > 1<<20 {
+		return nil
+	}
+	return b
 }
 
 func (s *seerrShow) title() string {
@@ -651,7 +674,10 @@ func seerrMailer() (*seerrMail, error) {
 
 const seerrPublicLogo = "https://raw.githubusercontent.com/seerr-team/seerr/develop/public/logo_full.png"
 
-// Seerr's templates/email/media-request/html.pug, as it renders.
+// Seerr's templates/email/media-request/html.pug, as it renders, trimmed:
+// no "Requested By" (it's the reader) and no timestamp, and the poster is
+// attached to the email rather than linked, so it shows where remote images
+// are blocked.
 var episodeEmailTmpl = template.Must(template.New("email").Parse(`<!DOCTYPE html><head><meta charset="utf-8"><meta name="x-apple-disable-message-reformatting"><meta http-equiv="x-ua-compatible" content="ie=edge"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="format-detection" content="telephone=no, date=no, address=no, email=no"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light only"><style>.title:hover * {
 text-decoration: underline;
 }
@@ -660,13 +686,14 @@ table {
 font-size: 20px !important;
 width: 100% !important;
 }
-}</style></head><div bgcolor="#111827" style="display: block; background-color: #111827; padding: 2.5rem 0;"><table bgcolor="#111827" style="margin: 0 auto; font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, Oxygen, Ubuntu, Cantarell, &quot;Helvetica Neue&quot;, Arial, sans-serif; color: #fff; font-size: 16px; width: 26rem;"><tr><td style="text-align: center;">{{if .LogoURL}}{{if .AppURL}}<a href="{{.AppURL}}" style="margin: 0 1rem;"><img src="{{.LogoURL}}" style="width: 26rem; image-rendering: crisp-edges; image-rendering: -webkit-optimize-contrast;"></a>{{else}}<img src="{{.LogoURL}}" style="margin: 0 1rem; width: 26rem; image-rendering: crisp-edges; image-rendering: -webkit-optimize-contrast;">{{end}}{{else}}<div style="margin: 0 1rem 2.5rem; font-size: 3em; font-weight: 700;">{{.AppTitle}}</div>{{end}}</td></tr>{{if .Greeting}}<tr><td style="text-align: center;"><div style="margin: 1rem 0 0; font-size: 1.25em;">Hi, {{.Greeting}}!</div></td></tr>{{end}}<tr><td style="text-align: center;"><div style="margin: 1rem 0 0; font-size: 1.25em;">{{.Body}}</div></td></tr><tr><td><div bgcolor="#111827" style="box-sizing: border-box; margin: 1.5rem 0 0; width: 100%; color: #fff; border-radius: .75rem; padding: 1rem; border: 1px solid rgb(100,100,100); background-color: #111827;"><table bgcolor="#111827" style="color: #fff; width: 100%; background-color: #111827;"><tr><td style="vertical-align: top;"><a href="{{.ActionURL}}" style="display: block; max-width: 20rem; color: #fff; font-weight: 700; text-decoration: none; margin: 0 1rem 0.25rem 0; font-size: 1.3em; line-height: 1.25em; margin-bottom: 5px;" class="title">{{.MediaName}}</a><div style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #d1d5db; font-size: .975em; line-height: 1.45em; padding-top: .25rem; padding-bottom: .25rem;"><span style="display: block;"><b style="color: #9ca3af; font-weight: 700;">Requested By&nbsp;</b>{{.RequestedBy}}</span>{{range .Extra}}<span style="display: block;"><b style="color: #9ca3af; font-weight: 700;">{{.Name}}&nbsp;</b>{{.Value}}</span>{{end}}</div></td>{{if .ImageURL}}<td rowspan="2" style="width: 7rem;"><a style="display: block; width: 7rem; overflow: hidden; border-radius: .375rem;" href="{{.ActionURL}}"><div style="overflow: hidden; box-sizing: border-box; margin: 0px;"><img alt="" src="{{.ImageURL}}" style="box-sizing: border-box; padding: 0px; border: none; margin: auto; display: block; min-width: 100%; max-width: 100%; min-height: 100%; max-height: 100%;"></div></a></td>{{end}}</tr><tr><td style="font-size: .85em; color: #9ca3af; line-height: 1em; vertical-align: bottom; margin-right: 1rem"><span>{{.Timestamp}}</span></td></tr></table></div></td></tr>{{if .ActionURL}}<tr><td><a href="{{.ActionURL}}" style="display: block; margin: 1.5rem 3rem 0; text-decoration: none; font-size: 1.0em; line-height: 2.25em;"><span style="padding: 0.2rem; font-weight: 500; text-align: center; border-radius: 10px; background-color: rgb(99,102,241); color: #fff; display: block; border: 1px solid rgba(255,255,255,0.2);">View Media in {{.AppTitle}}</span></a></td></tr>{{end}}</table></div>`))
+}</style></head><div bgcolor="#111827" style="display: block; background-color: #111827; padding: 2.5rem 0;"><table bgcolor="#111827" style="margin: 0 auto; font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, Oxygen, Ubuntu, Cantarell, &quot;Helvetica Neue&quot;, Arial, sans-serif; color: #fff; font-size: 16px; width: 26rem;"><tr><td style="text-align: center;">{{if .LogoURL}}{{if .AppURL}}<a href="{{.AppURL}}" style="margin: 0 1rem;"><img src="{{.LogoURL}}" style="width: 26rem; image-rendering: crisp-edges; image-rendering: -webkit-optimize-contrast;"></a>{{else}}<img src="{{.LogoURL}}" style="margin: 0 1rem; width: 26rem; image-rendering: crisp-edges; image-rendering: -webkit-optimize-contrast;">{{end}}{{else}}<div style="margin: 0 1rem 2.5rem; font-size: 3em; font-weight: 700;">{{.AppTitle}}</div>{{end}}</td></tr>{{if .Greeting}}<tr><td style="text-align: center;"><div style="margin: 1rem 0 0; font-size: 1.25em;">Hi, {{.Greeting}}!</div></td></tr>{{end}}<tr><td style="text-align: center;"><div style="margin: 1rem 0 0; font-size: 1.25em;">{{.Body}}</div></td></tr><tr><td><div bgcolor="#111827" style="box-sizing: border-box; margin: 1.5rem 0 0; width: 100%; color: #fff; border-radius: .75rem; padding: 1rem; border: 1px solid rgb(100,100,100); background-color: #111827;"><table bgcolor="#111827" style="color: #fff; width: 100%; background-color: #111827;"><tr><td style="vertical-align: top;">{{if .ActionURL}}<a href="{{.ActionURL}}" style="display: block; max-width: 20rem; color: #fff; font-weight: 700; text-decoration: none; margin: 0 1rem 0.25rem 0; font-size: 1.3em; line-height: 1.25em; margin-bottom: 5px;" class="title">{{.MediaName}}</a>{{else}}<div style="max-width: 20rem; color: #fff; font-weight: 700; margin: 0 1rem 0.25rem 0; font-size: 1.3em; line-height: 1.25em; margin-bottom: 5px;">{{.MediaName}}</div>{{end}}<div style="color: #d1d5db; font-size: .975em; line-height: 1.45em; padding-top: .25rem; padding-bottom: .25rem; margin-right: 1rem;">{{range .Extra}}<span style="display: block;"><b style="color: #9ca3af; font-weight: 700;">{{.Name}}&nbsp;</b>{{.Value}}</span>{{end}}</div></td>{{if .ImageURL}}<td style="width: 7rem; vertical-align: top;"><div style="display: block; width: 7rem; overflow: hidden; border-radius: .375rem;"><img alt="" src="{{.ImageURL}}" width="112" style="box-sizing: border-box; padding: 0px; border: none; margin: auto; display: block; width: 7rem; max-width: 100%; height: auto; border-radius: .375rem;"></div></td>{{end}}</tr></table></div></td></tr>{{if .ActionURL}}<tr><td><a href="{{.ActionURL}}" style="display: block; margin: 1.5rem 3rem 0; text-decoration: none; font-size: 1.0em; line-height: 2.25em;"><span style="padding: 0.2rem; font-weight: 500; text-align: center; border-radius: 10px; background-color: rgb(99,102,241); color: #fff; display: block; border: 1px solid rgba(255,255,255,0.2);">View Media in {{.AppTitle}}</span></a></td></tr>{{end}}</table></div>`))
 
 type epEmailExtra struct{ Name, Value string }
 
 type epEmailView struct {
-	AppTitle, AppURL, LogoURL, Greeting, Body, MediaName, RequestedBy, ImageURL, Timestamp, ActionURL string
-	Extra                                                                                             []epEmailExtra
+	AppTitle, AppURL, LogoURL, Greeting, Body, MediaName, ActionURL string
+	ImageURL                                                        template.URL // cid: isn't a scheme html/template lets through by itself
+	Extra                                                           []epEmailExtra
 }
 
 // unlink is Seerr's .replace(/\.|@/g, x => x + '\ufeff'): no auto-links in
@@ -677,15 +704,17 @@ func unlink(s string) string {
 
 type epEmail struct {
 	Subject, HTML, Text string
+	Poster              []byte // JPEG, attached inline as cid:epPosterCID
 }
+
+const epPosterCID = "poster@controllarr"
 
 func buildEpisodeEmail(m *seerrMail, show *seerrShow, u epRecipient, eps []epImport) epEmail {
 	event, body := "New Episode Now Available", "A new episode of the following series you requested is now available:"
 	if len(eps) > 1 {
 		event, body = "New Episodes Now Available", "New episodes of the following series you requested are now available:"
 	}
-	v := epEmailView{AppTitle: m.appTitle, AppURL: m.appURL, Body: body, MediaName: show.title(),
-		RequestedBy: unlink(u.Name), Timestamp: time.Now().Format("15:04:05 GMT-0700 (MST)")}
+	v := epEmailView{AppTitle: m.appTitle, AppURL: m.appURL, Body: body, MediaName: show.title()}
 	switch {
 	case m.opt.UsePublicLogo:
 		v.LogoURL = seerrPublicLogo
@@ -695,8 +724,13 @@ func buildEpisodeEmail(m *seerrMail, show *seerrShow, u epRecipient, eps []epImp
 	if u.Name != u.Email {
 		v.Greeting = unlink(u.Name)
 	}
-	if m.embedPoster {
-		v.ImageURL = show.Poster
+	var inline []byte
+	switch {
+	case !m.embedPoster:
+	case len(show.PosterJPEG) > 0:
+		v.ImageURL, inline = template.URL("cid:"+epPosterCID), show.PosterJPEG
+	default:
+		v.ImageURL = template.URL(show.Poster)
 	}
 	if m.appURL != "" && show.TmdbID != 0 {
 		v.ActionURL = fmt.Sprintf("%s/tv/%d", m.appURL, show.TmdbID)
@@ -719,14 +753,14 @@ func buildEpisodeEmail(m *seerrMail, show *seerrShow, u epRecipient, eps []epImp
 	if v.Greeting != "" {
 		fmt.Fprintf(&text, "Hi, %s!\n\n", u.Name)
 	}
-	fmt.Fprintf(&text, "%s\n\n%s\nRequested By %s\n", body, v.MediaName, u.Name)
+	fmt.Fprintf(&text, "%s\n\n%s\n", body, v.MediaName)
 	for _, x := range v.Extra {
 		fmt.Fprintf(&text, "%s %s\n", x.Name, x.Value)
 	}
 	if v.ActionURL != "" {
 		fmt.Fprintf(&text, "\nView Media in %s: %s\n", m.appTitle, v.ActionURL)
 	}
-	return epEmail{Subject: fmt.Sprintf("%s - %s [%s]", event, v.MediaName, m.appTitle), HTML: html.String(), Text: text.String()}
+	return epEmail{Subject: fmt.Sprintf("%s - %s [%s]", event, v.MediaName, m.appTitle), HTML: html.String(), Text: text.String(), Poster: inline}
 }
 
 // send builds the MIME message (text and HTML, like Seerr's) and sends it.
@@ -741,12 +775,31 @@ func (m *seerrMail) send(to string, e epEmail) error {
 	fmt.Fprintf(&b, "From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: <%s@%s>\r\nMIME-Version: 1.0\r\n",
 		from, to, mime.QEncoding.Encode("utf-8", e.Subject), time.Now().Format(time.RFC1123Z), randHex(16), domain)
 	fmt.Fprintf(&b, "Content-Type: multipart/alternative; boundary=\"%s\"\r\n\r\n", boundary)
-	for _, part := range []struct{ typ, body string }{{"text/plain", e.Text}, {"text/html", e.HTML}} {
-		fmt.Fprintf(&b, "--%s\r\nContent-Type: %s; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n", boundary, part.typ)
-		qp := quotedprintable.NewWriter(&b)
-		qp.Write([]byte(part.body))
-		qp.Close()
+	qp := func(typ, body string) {
+		fmt.Fprintf(&b, "Content-Type: %s; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n", typ)
+		w := quotedprintable.NewWriter(&b)
+		w.Write([]byte(body))
+		w.Close()
 		b.WriteString("\r\n")
+	}
+	fmt.Fprintf(&b, "--%s\r\n", boundary)
+	qp("text/plain", e.Text)
+	fmt.Fprintf(&b, "--%s\r\n", boundary)
+	if len(e.Poster) == 0 {
+		qp("text/html", e.HTML)
+	} else {
+		// the HTML with its poster: multipart/related, the image by Content-ID
+		rel := randHex(12)
+		fmt.Fprintf(&b, "Content-Type: multipart/related; boundary=\"%s\"\r\n\r\n--%s\r\n", rel, rel)
+		qp("text/html", e.HTML)
+		fmt.Fprintf(&b, "--%s\r\nContent-Type: image/jpeg; name=\"poster.jpg\"\r\nContent-Transfer-Encoding: base64\r\nContent-ID: <%s>\r\nContent-Disposition: inline; filename=\"poster.jpg\"\r\n\r\n", rel, epPosterCID)
+		enc := base64.StdEncoding.EncodeToString(e.Poster)
+		for len(enc) > 76 {
+			b.WriteString(enc[:76] + "\r\n")
+			enc = enc[76:]
+		}
+		b.WriteString(enc + "\r\n")
+		fmt.Fprintf(&b, "--%s--\r\n", rel)
 	}
 	fmt.Fprintf(&b, "--%s--\r\n", boundary)
 	return smtpSend(m, to, b.Bytes())

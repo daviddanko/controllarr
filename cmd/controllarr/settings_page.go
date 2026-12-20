@@ -281,7 +281,7 @@ main { max-width: 820px; margin: 0 auto; }
 .popt.on .ck { background: var(--c); border-color: var(--c); color: #14161c; }
 .popt span { min-width: 0; }
 .popt small { display: block; font-size: .74rem; color: var(--text-faint); }
-.popt small.warn { color: #ffb86b; }
+.popt small.warn { color: var(--c); }
 .pmsg { display: block; padding: .5rem .55rem; font-size: .8rem; color: var(--text-faint); }
 .sw input:focus-visible + span { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 25%, transparent); }
 
