@@ -378,6 +378,7 @@ func runCleanup() {
 	if due := cleanupApply(run, start); conf().CleanupDelete && len(due) > 0 {
 		cleanupDeleteDue(due)
 	}
+	syncNewSeasons()
 	overlayKick()
 }
 

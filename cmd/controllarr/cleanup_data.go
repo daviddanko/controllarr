@@ -219,6 +219,7 @@ func plexUserNames() (map[int64]string, []int64, error) {
 type seerrRequest struct {
 	ID        int    `json:"id"`
 	Type      string `json:"type"` // movie | tv
+	Status    int    `json:"status"` // 1 pending, 2 approved, 3 declined, 4 failed, 5 completed
 	CreatedAt string `json:"createdAt"`
 	Media     struct {
 		TmdbID int `json:"tmdbId"`
