@@ -19,9 +19,9 @@ import (
 // handled the way Maintainerr handles the same collections:
 //
 //   - a movie is deleted from Radarr with its files (no import exclusion);
-//   - a season is unmonitored in Sonarr and its episode files deleted; in
-//     Ended shows the show goes too once it has no files left and Seerr holds
-//     no other open request for it;
+//   - a season is unmonitored in Sonarr and its episode files deleted; a show
+//     that has ended goes too once it has no files left and Seerr holds no
+//     other open request for it (a running one stays for its next season);
 //   - then a movie, or a show that's gone whole, is marked Deleted in Seerr:
 //     its trash bin badge. Its requests stay, as they did with Maintainerr,
 //     and don't stop it being requested again. A single season gets the
@@ -163,6 +163,82 @@ func cleanupDeleteOne(col *cleanupCollection, it *cleanupItem, why string) error
 	logCleanup("Cleanup: deleted %s from %s — %s freed (%s)", name, col.Name, humanSize(it.Size), why)
 	plexCleanBundlesSoon()
 	return nil
+}
+
+// cleanupDeleteShow takes a whole show away at once (Delete show on the page), for
+// a show nobody wants any more: the series is deleted from Sonarr with every
+// file (so no new season comes either), marked Deleted in Seerr with its
+// requests kept, and Plex rescans its folder. Not tied to Delete when due:
+// it's asked for by hand, after a confirm. Returns a line for the page.
+func cleanupDeleteShow(showKey string) string {
+	cleanupRunMu.Lock()
+	defer cleanupRunMu.Unlock()
+	cleanupMu.Lock()
+	var seasons []*cleanupItem
+	if cleanupLast != nil && cleanupLast.Snap != nil {
+		for _, it := range cleanupLast.Snap.Seasons {
+			if it.ShowKey == showKey && cleanupState.Handled[it.Key] == nil {
+				seasons = append(seasons, it)
+			}
+		}
+	}
+	cleanupMu.Unlock()
+	if len(seasons) == 0 {
+		return "That show is gone already, or not in Plex as of the last run."
+	}
+	it := seasons[0]
+	name := withYear(it.Title, it.Year)
+	var size int64
+	for _, s := range seasons {
+		size += s.Size
+	}
+	logCleanupDebug("Cleanup: deleting the whole show %s — asked on the page", name)
+	sec, folder := plexScanTarget(it)
+	id, err := sonarrFindSeries(it)
+	if err == nil {
+		err = sonarrCall("DELETE", fmt.Sprintf("/api/v3/series/%d?deleteFiles=true&addImportListExclusion=false", id), nil, nil)
+	}
+	if err != nil {
+		logError("Cleanup: ERROR deleting the whole show %s — %v", name, err)
+		return fmt.Sprintf("Couldn't delete %s: %v", name, err)
+	}
+	logCleanupDebug("Cleanup: %s — deleted from Sonarr with its files", name)
+	if conf().SeerrURL != "" {
+		if what, err := seerrMarkGone(it, sonarrAfter{showGone: true}); err != nil {
+			logError("Cleanup: ERROR marking %s deleted in Seerr — %v (Seerr's availability sync marks it later)", name, err)
+		} else {
+			logCleanupDebug("Cleanup: %s — Seerr: %s", name, what)
+		}
+	}
+	if folder == "" {
+		logError("Cleanup: ERROR finding %s's folder in Plex — it drops the show at its next library scan", name)
+	} else if err := plexScanFolder(sec, folder); err != nil {
+		logError("Cleanup: ERROR asking Plex to rescan %s — %v (it drops the show at its next library scan)", folder, err)
+	} else {
+		logCleanupDebug("Cleanup: %s — Plex rescanning %s", name, folder)
+	}
+
+	cleanupMu.Lock()
+	now := time.Now()
+	for _, s := range seasons {
+		for _, entries := range cleanupState.Collections {
+			delete(entries, s.Key)
+		}
+		cleanupState.Handled[s.Key] = &cleanupHandled{Title: s.Label(), At: now, Size: s.Size}
+	}
+	cleanupSaveState()
+	cleanupMu.Unlock()
+	logCleanup("Cleanup: deleted the whole show %s — %s, %s freed (Delete show on the page)", name, plural(len(seasons), "season"), humanSize(size))
+	if conf().NtfyURL != "" {
+		msg := fmt.Sprintf("Deleted the whole show %s: %s, %s", name, plural(len(seasons), "season"), humanSize(size))
+		go func() {
+			if err := sendNtfy("Cleanup", msg); err != nil {
+				logError("Cleanup: ERROR sending ntfy notification — %v", err)
+			}
+		}()
+	}
+	plexCleanBundlesSoon()
+	return fmt.Sprintf("Deleted %s, the whole show (%s).", name, humanSize(size))
 }
 
 // Plex keeps a deleted item's metadata folder (with every days-left poster
@@ -311,8 +387,8 @@ type sonarrAfter struct {
 	showGone bool
 }
 
-// deleteSeason unmonitors the season and deletes its episode files; in a
-// "delete show if empty" collection the show goes too once nothing is left.
+// deleteSeason unmonitors the season and deletes its episode files; when the
+// show has ended (see removesShow) it goes too once nothing is left.
 func deleteSeason(col *cleanupCollection, it *cleanupItem) (sonarrAfter, error) {
 	var after sonarrAfter
 	id, err := sonarrFindSeries(it)
@@ -361,7 +437,7 @@ func deleteSeason(col *cleanupCollection, it *cleanupItem) (sonarrAfter, error) 
 	}
 	logCleanupDebug("Cleanup: %s — %s deleted in Sonarr", it.Label(), plural(deleted, "episode file"))
 
-	if col.Action == "delete-show-if-empty" {
+	if col.removesShow(&it.Facts) {
 		after.showGone = deleteShowIfEmpty(id, it)
 	}
 	return after, nil

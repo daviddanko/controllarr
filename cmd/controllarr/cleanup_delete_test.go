@@ -152,8 +152,9 @@ func TestDeleteSeasonEndedShowGoesWhenEmpty(t *testing.T) {
 			"requests":[{"id":801,"status":2,"seasons":[{"seasonNumber":2,"status":5}]}]}}`,
 	}
 	setupDeleteTest(t, f)
-	col := &cleanupCollection{ID: "ended", Name: "Ended shows", Seasons: true, Action: "delete-show-if-empty"}
-	it := &cleanupItem{Key: "502", Kind: "season", Title: "The Wire", Season: 2, ShowKey: "500", TVDB: 79126, TMDB: 1438}
+	col := &cleanupCollection{ID: "tv", Name: "TV shows", Seasons: true, Action: "delete-show-if-empty"}
+	it := &cleanupItem{Key: "502", Kind: "season", Title: "The Wire", Season: 2, ShowKey: "500", TVDB: 79126, TMDB: 1438,
+		Facts: itemFacts{SonarrStatus: "ended"}}
 	if err := cleanupDeleteOne(col, it, "test"); err != nil {
 		t.Fatal(err)
 	}
@@ -192,8 +193,9 @@ func TestDeleteSeasonKeepsShowWithOtherRequestOpen(t *testing.T) {
 			"requests":[{"id":801,"status":2,"seasons":[{"seasonNumber":2,"status":5},{"seasonNumber":3,"status":2}]}]}}`,
 	}
 	setupDeleteTest(t, f)
-	col := &cleanupCollection{ID: "ended", Name: "Ended shows", Seasons: true, Action: "delete-show-if-empty"}
-	it := &cleanupItem{Key: "502", Kind: "season", Title: "The Wire", Season: 2, ShowKey: "500", TVDB: 79126, TMDB: 1438}
+	col := &cleanupCollection{ID: "tv", Name: "TV shows", Seasons: true, Action: "delete-show-if-empty"}
+	it := &cleanupItem{Key: "502", Kind: "season", Title: "The Wire", Season: 2, ShowKey: "500", TVDB: 79126, TMDB: 1438,
+		Facts: itemFacts{SonarrStatus: "ended"}}
 	if err := cleanupDeleteOne(col, it, "test"); err != nil {
 		t.Fatal(err)
 	}
@@ -286,7 +288,7 @@ func TestDeleteCleansPlexBundles(t *testing.T) {
 	}
 }
 
-// A continuing show keeps the series, and Seerr is left alone: its
+// A running show keeps the series, and Seerr is left alone: its
 // availability sync marks the season deleted, as with Maintainerr.
 func TestDeleteSeasonOfKeptShowLeavesSeerr(t *testing.T) {
 	f := &fakeArrs{
@@ -294,8 +296,9 @@ func TestDeleteSeasonOfKeptShowLeavesSeerr(t *testing.T) {
 		tvMedia: `{"mediaInfo":{"id":30,"requests":[{"id":801,"status":5,"seasons":[{"seasonNumber":2,"status":5}]}]}}`,
 	}
 	setupDeleteTest(t, f)
-	col := &cleanupCollection{ID: "continuing", Name: "Continuing shows", Seasons: true, Action: "delete"}
-	it := &cleanupItem{Key: "502", Kind: "season", Title: "The Wire", Season: 2, ShowKey: "500", TVDB: 79126, TMDB: 1438}
+	col := &cleanupCollection{ID: "tv", Name: "TV shows", Seasons: true, Action: "delete-show-if-empty"}
+	it := &cleanupItem{Key: "502", Kind: "season", Title: "The Wire", Season: 2, ShowKey: "500", TVDB: 79126, TMDB: 1438,
+		Facts: itemFacts{SonarrStatus: "continuing"}}
 	if err := cleanupDeleteOne(col, it, "test"); err != nil {
 		t.Fatal(err)
 	}
@@ -331,6 +334,47 @@ func TestDeleteNowFromTestMedia(t *testing.T) {
 		t.Errorf("calls: %v", f.calls)
 	}
 	if msg := cleanupDeleteNow("42", "movies", true); !strings.Contains(msg, "gone already") {
+		t.Errorf("second time: %q", msg)
+	}
+}
+
+// Delete show takes the whole show: series deleted from Sonarr with its files,
+// marked deleted in Seerr, Plex rescanned, and every season handled.
+func TestDeleteShow(t *testing.T) {
+	f := &fakeArrs{tvMedia: `{"mediaInfo":{"id":30,"requests":[{"id":801,"status":5,"seasons":[{"seasonNumber":1,"status":5}]}]}}`}
+	setupDeleteTest(t, f)
+	oldLast := cleanupLast
+	t.Cleanup(func() { cleanupLast = oldLast })
+	s1 := &cleanupItem{Key: "501", Kind: "season", Title: "The Wire", Year: 2002, Season: 1, ShowKey: "500", TVDB: 79126, TMDB: 1438, Size: 1 << 30}
+	s2 := &cleanupItem{Key: "502", Kind: "season", Title: "The Wire", Year: 2002, Season: 2, ShowKey: "500", TVDB: 79126, TMDB: 1438, Size: 1 << 30}
+	other := &cleanupItem{Key: "601", Kind: "season", Title: "Scrubs", Season: 1, ShowKey: "600"}
+	cleanupLast = &cleanupRun{Snap: &cleanupSnapshot{Seasons: []*cleanupItem{s1, s2, other}}}
+	cleanupState.Collections["tv"] = map[string]*cleanupEntry{"501": {Title: "The Wire S1"}, "601": {Title: "Scrubs S1"}}
+
+	if msg := cleanupDeleteShow("500"); !strings.HasPrefix(msg, "Deleted The Wire (2002), the whole show") {
+		t.Fatalf("msg: %q", msg)
+	}
+	want := []string{
+		"DELETE /sonarr/api/v3/series/9?deleteFiles=true&addImportListExclusion=false",
+		"DELETE /seerr/api/v1/media/30/file",
+		"GET /plex/library/sections/5/refresh?path=%2Ftv%2FThe+Wire",
+	}
+	got := f.writes()
+	if len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
+		t.Errorf("writes: %v", got)
+	}
+	f.mu.Lock()
+	if f.countCalls(want[2]) != 1 || f.countCalls("PUT ") != 0 {
+		t.Errorf("calls: %v", f.calls)
+	}
+	f.mu.Unlock()
+	if cleanupState.Handled["501"] == nil || cleanupState.Handled["502"] == nil || cleanupState.Collections["tv"]["501"] != nil {
+		t.Errorf("seasons not handled: %+v", cleanupState)
+	}
+	if cleanupState.Collections["tv"]["601"] == nil || cleanupState.Handled["601"] != nil {
+		t.Error("another show was touched")
+	}
+	if msg := cleanupDeleteShow("500"); !strings.Contains(msg, "gone already") {
 		t.Errorf("second time: %q", msg)
 	}
 }

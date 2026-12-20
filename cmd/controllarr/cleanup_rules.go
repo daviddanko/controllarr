@@ -10,8 +10,8 @@ import (
 
 // ── Cleanup rules ─────────────────────────────────────────────────────────────
 //
-// Three fixed collections, the same as a common Maintainerr setup: movies,
-// seasons of ended shows, and seasons of continuing shows. Only the day counts
+// Two fixed collections: movies, and seasons of shows (Maintainerr's ended
+// and continuing show collections in one). Only the day counts
 // and three user names are settings (see Config). Each rule is written as a
 // Maintainerr condition and evaluated the way Maintainerr's rule comparator
 // (rule.comparator.service.ts) does it, quirks included, so the collections
@@ -30,11 +30,12 @@ import (
 //   - Text is compared case-insensitively.
 
 type cleanupCollection struct {
-	ID              string // movies | ended | continuing (state key, URL filter)
+	ID              string // movies | tv (state key, URL filter)
 	Name            string
 	Seasons         bool
 	DeleteAfterDays int
-	Action          string // delete | delete-show-if-empty
+	Action          string // delete | delete-show-if-empty (see removesShow)
+	alwaysUser      string // for removesShow
 	sections        []ruleSection
 }
 
@@ -171,27 +172,47 @@ func cleanupCollections(s cleanupRuleSettings) []*cleanupCollection {
 		)
 	}
 
-	ended := &cleanupCollection{ID: "ended", Name: "Ended shows", Seasons: true, DeleteAfterDays: s.SeasonDelay, Action: "delete-show-if-empty",
-		sections: seasonRules()}
-	endedLast := ruleSection{Label: "Show ended", Op: "AND",
-		Rules: []ruleSpec{cond("", "Sonarr.status", "EQUALS", "", text("ended"))}}
-	if s.AlwaysUser != "" {
-		endedLast.Label = "Show ended, or " + s.AlwaysUser + " requested"
-		endedLast.Rules = append(endedLast.Rules, cond("OR", "Seerr.addUser", "EQUALS", "", text(s.AlwaysUser)))
-	}
-	ended.sections = append(ended.sections, endedLast)
-
-	continuing := &cleanupCollection{ID: "continuing", Name: "Continuing shows", Seasons: true, DeleteAfterDays: s.SeasonDelay, Action: "delete",
-		sections: seasonRules()}
-	contLast := ruleSection{Label: "Show still running", Op: "AND",
+	// One collection for every show. Ended and running shows go through the
+	// same season rules; they only differ after a season is deleted: a show
+	// that has ended (or that AlwaysUser requested) leaves Sonarr once it's
+	// empty, a running one stays for its next season. Maintainerr needed two
+	// collections for that, one per action.
+	tv := &cleanupCollection{ID: "tv", Name: "TV shows", Seasons: true, DeleteAfterDays: s.SeasonDelay, Action: "delete-show-if-empty",
+		alwaysUser: s.AlwaysUser, sections: seasonRules()}
+	// Both old collections' last sections, left to right: running (and, with
+	// AlwaysUser set, someone else requested it, which Seerr has to be able to
+	// say), or ended, or AlwaysUser requested it.
+	last := ruleSection{Label: "Show ended or still running", Op: "AND",
 		Rules: []ruleSpec{cond("", "Sonarr.status", "EQUALS", "", text("continuing"))}}
 	if s.AlwaysUser != "" {
-		contLast.Label = "Show still running, " + s.AlwaysUser + " didn't request"
-		contLast.Rules = append(contLast.Rules, cond("AND", "Seerr.addUser", "NOT_EQUALS", "", text(s.AlwaysUser)))
+		last.Rules = append(last.Rules, cond("AND", "Seerr.addUser", "NOT_EQUALS", "", text(s.AlwaysUser)))
 	}
-	continuing.sections = append(continuing.sections, contLast)
+	last.Rules = append(last.Rules, cond("OR", "Sonarr.status", "EQUALS", "", text("ended")))
+	if s.AlwaysUser != "" {
+		last.Label = "Show ended or still running, or " + s.AlwaysUser + " requested"
+		last.Rules = append(last.Rules, cond("OR", "Seerr.addUser", "EQUALS", "", text(s.AlwaysUser)))
+	}
+	tv.sections = append(tv.sections, last)
 
-	return []*cleanupCollection{movies, ended, continuing}
+	return []*cleanupCollection{movies, tv}
+}
+
+// removesShow says whether deleting this season also takes the show out of
+// Sonarr once it has nothing left: when the show has ended, or AlwaysUser
+// requested it, compared the way the rules compare it (as the old Ended
+// shows collection did).
+func (c *cleanupCollection) removesShow(f *itemFacts) bool {
+	if c.Action != "delete-show-if-empty" {
+		return false
+	}
+	if f.SonarrStatus == "ended" {
+		return true
+	}
+	if c.alwaysUser == "" {
+		return false
+	}
+	ok, _, _ := evalRule(cond("", "Seerr.addUser", "EQUALS", "", text(c.alwaysUser)), f, time.Now())
+	return ok
 }
 
 // ── Values ────────────────────────────────────────────────────────────────────

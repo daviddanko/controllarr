@@ -209,9 +209,9 @@ func TestCleanupPagesRender(t *testing.T) {
 	}
 	cleanupLast = run
 	cleanupState = cleanupStateFile{Collections: map[string]map[string]*cleanupEntry{
-		"movies": {"1": {Added: now, Title: "Dune (2021)"}}, "ended": {}, "continuing": {}}, Excluded: map[string]*cleanupExclusion{}}
+		"movies": {"1": {Added: now, Title: "Dune (2021)"}}, "tv": {}}, Excluded: map[string]*cleanupExclusion{}}
 
-	for _, q := range []string{"", "?c=movies", "?c=ended", "?c=kept", "?c=test", "?c=test&key=1", "?c=test&key=2&q=wire", "?c=test&key=99"} {
+	for _, q := range []string{"", "?c=movies", "?c=tv", "?c=kept", "?c=test", "?c=test&key=1", "?c=test&key=2&q=wire", "?c=test&key=99"} {
 		rec := httptest.NewRecorder()
 		handleCleanup(rec, httptest.NewRequest("GET", "/cleanup"+q, nil))
 		body := rec.Body.String()
@@ -223,9 +223,15 @@ func TestCleanupPagesRender(t *testing.T) {
 			if !strings.Contains(body, "In Movies · leaves") || !strings.Contains(body, `tcard hit`) {
 				t.Fatalf("movie test result missing:\n%s", body)
 			}
+			if strings.Contains(body, "delete-show") {
+				t.Fatal("a movie got Delete show")
+			}
 		case "?c=test&key=2&q=wire":
-			if !strings.Contains(body, "Season 1") || !strings.Contains(body, "Qualifies for Ended shows · joins on the next run") {
+			if !strings.Contains(body, "Season 1") || !strings.Contains(body, "Qualifies for TV shows · joins on the next run") {
 				t.Fatalf("show test result missing:\n%s", body)
+			}
+			if !strings.Contains(body, `action="/cleanup/delete-show"`) || !strings.Contains(body, ">Delete show</button>") {
+				t.Fatal("show heading has no Delete show")
 			}
 		case "":
 			if strings.Contains(body, "Shadow mode") || strings.Contains(body, "Kept: 0") || strings.Contains(body, "<span>Open</span>") {

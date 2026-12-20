@@ -98,10 +98,73 @@ func cleanupLoadLast() {
 		logError("Cleanup: ERROR reading %s — %v", cleanupLastPath(), err)
 		return
 	}
+	cleanupMergeShowEvals(&run)
 	cleanupMu.Lock()
 	cleanupLast = &run
 	cleanupMu.Unlock()
 	logCleanupDebug("Cleanup: showing the run from %s until the next one", run.At.Local().Format("2 Jan 15:04"))
+}
+
+// The show collections used to be two, "ended" and "continuing". These move
+// what was saved under them to "tv": each season keeps the date it was queued
+// (the earlier one, if both somehow had it), so its leave day doesn't move.
+var cleanupOldShowCols = []string{"ended", "continuing"}
+
+func cleanupMergeShowCollections(cols map[string]map[string]*cleanupEntry) int {
+	moved := 0
+	for _, old := range cleanupOldShowCols {
+		entries, ok := cols[old]
+		if !ok {
+			continue
+		}
+		if cols["tv"] == nil {
+			cols["tv"] = map[string]*cleanupEntry{}
+		}
+		for k, e := range entries {
+			cur := cols["tv"][k]
+			switch {
+			case cur == nil:
+				cols["tv"][k] = e
+				moved++
+			default:
+				if e.Added.Before(cur.Added) {
+					cur.Added, cur.Due = e.Added, e.Due
+				}
+				cur.Manual = cur.Manual || e.Manual
+			}
+		}
+		delete(cols, old)
+	}
+	return moved
+}
+
+// cleanupMergeShowEvals does the same for a run saved before the merge, so
+// the page shows its checks until the next run.
+func cleanupMergeShowEvals(run *cleanupRun) {
+	for _, old := range cleanupOldShowCols {
+		if evs, ok := run.Evals[old]; ok {
+			if run.Evals["tv"] == nil {
+				run.Evals["tv"] = map[string]evalResult{}
+			}
+			for k, ev := range evs {
+				if cur, ok := run.Evals["tv"][k]; !ok || (!cur.Match && ev.Match) {
+					run.Evals["tv"][k] = ev
+				}
+			}
+			delete(run.Evals, old)
+		}
+		if mc, ok := run.Maint[old]; ok {
+			if run.Maint["tv"] == nil {
+				run.Maint["tv"] = &maintainerrCollection{Keys: map[string]time.Time{}}
+			}
+			if mc != nil {
+				for k, t := range mc.Keys {
+					run.Maint["tv"].Keys[k] = t
+				}
+			}
+			delete(run.Maint, old)
+		}
+	}
 }
 
 func cleanupCol(id string) *cleanupCollection {
@@ -161,6 +224,10 @@ func cleanupLoadState() {
 	}
 	if cleanupState.Collections == nil {
 		cleanupState.Collections = map[string]map[string]*cleanupEntry{}
+	}
+	if n := cleanupMergeShowCollections(cleanupState.Collections); n > 0 {
+		logCleanup("Cleanup: Ended and Continuing shows are one collection now — %s moved to TV shows, dates kept", plural(n, "season"))
+		cleanupSaveState()
 	}
 	if cleanupState.Excluded == nil {
 		cleanupState.Excluded = map[string]*cleanupExclusion{}
@@ -502,6 +569,13 @@ func handleCleanupAction(w http.ResponseWriter, r *http.Request) {
 			cleanupSaveState()
 		}
 		cleanupMu.Unlock()
+	case "delete-show":
+		msg := cleanupDeleteShow(key)
+		sep := "?"
+		if strings.Contains(back, "?") {
+			sep = "&"
+		}
+		back += sep + "msg=" + url.QueryEscape(msg)
 	case "purge-posters":
 		back = "/settings?purged=" + url.QueryEscape(overlayPurge()) + "#cleanup"
 	case "delete":

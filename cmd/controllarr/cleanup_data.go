@@ -645,8 +645,8 @@ type maintainerrCollection struct {
 }
 
 // maintainerrCollections reads Maintainerr's collections and files each under
-// ours by what it holds: movies, seasons deleted with "delete show if empty"
-// (ended shows), other seasons (continuing shows).
+// ours by what it holds: movies, or seasons (its ended and continuing show
+// collections both go under TV shows).
 func maintainerrCollections() (map[string]*maintainerrCollection, error) {
 	get := func(path string, out interface{}) error {
 		resp, err := http.Get(conf().MaintainerrURL + "/api" + path)
@@ -678,10 +678,8 @@ func maintainerrCollections() (map[string]*maintainerrCollection, error) {
 		switch {
 		case c.Type == "movie":
 			id = "movies"
-		case c.Type == "season" && c.ArrAction == 5: // DELETE_SHOW_IF_EMPTY
-			id = "ended"
 		case c.Type == "season":
-			id = "continuing"
+			id = "tv"
 		default:
 			continue
 		}

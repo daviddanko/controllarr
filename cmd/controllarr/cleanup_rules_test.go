@@ -52,7 +52,7 @@ func TestCleanupMovieRules(t *testing.T) {
 }
 
 func TestCleanupSeasonRules(t *testing.T) {
-	col := testCols()[2] // continuing
+	col := testCols()[1] // tv
 	now := time.Now()
 	base := itemFacts{Episodes: 8, ViewedEpisodes: 8, SonarrSeries: true, SonarrSeasonListed: true, SonarrStatus: "continuing"}
 	if !evalCollection(col, &base, now).Match {
@@ -110,18 +110,52 @@ func TestRuleActionQuirks(t *testing.T) {
 	}
 }
 
-func TestCleanupEndedVsContinuing(t *testing.T) {
-	cols := testCols()
-	ended, continuing := cols[1], cols[2]
+// Ended and running shows share one collection; only removing the empty
+// show afterwards differs, and the always-user's shows go as ended ones.
+func TestCleanupShowRemoval(t *testing.T) {
+	tv := testCols()[1]
 	now := time.Now()
 	f := itemFacts{Episodes: 8, ViewedEpisodes: 8, SonarrSeries: true, SonarrSeasonListed: true, SonarrStatus: "continuing",
 		Requesters: []string{"friend"}, RequestDate: now.Add(-40 * 24 * time.Hour), LastViewedAt: now.Add(-20 * 24 * time.Hour)}
-	if !evalCollection(ended, &f, now).Match || evalCollection(continuing, &f, now).Match {
-		t.Error("a continuing show the always-user requested is handled as ended")
+	if !evalCollection(tv, &f, now).Match || !tv.removesShow(&f) {
+		t.Error("a running show the always-user requested queues up and leaves Sonarr when empty")
 	}
 	f.Requesters = []string{"bob"}
-	if evalCollection(ended, &f, now).Match || !evalCollection(continuing, &f, now).Match {
-		t.Error("anyone else's continuing show stays continuing")
+	if !evalCollection(tv, &f, now).Match || tv.removesShow(&f) {
+		t.Error("anyone else's running show queues up and stays in Sonarr")
+	}
+	f.SonarrStatus = "ended"
+	if !evalCollection(tv, &f, now).Match || !tv.removesShow(&f) {
+		t.Error("an ended show queues up and leaves Sonarr when empty")
+	}
+	f.SonarrStatus = "upcoming"
+	if evalCollection(tv, &f, now).Match {
+		t.Error("an upcoming show doesn't queue up")
+	}
+}
+
+// Seasons queued under the old Ended / Continuing collections move to TV
+// shows with their dates.
+func TestCleanupMergeShowCollections(t *testing.T) {
+	d1 := time.Date(2026, 12, 1, 4, 0, 0, 0, time.UTC)
+	d2 := time.Date(2026, 12, 9, 4, 0, 0, 0, time.UTC)
+	cols := map[string]map[string]*cleanupEntry{
+		"movies":     {"1": {Added: d2}},
+		"ended":      {"10": {Added: d1, Title: "The Wire S1"}, "12": {Added: d2}},
+		"continuing": {"11": {Added: d2, Title: "Scrubs S2", Manual: true}, "12": {Added: d1}},
+	}
+	if n := cleanupMergeShowCollections(cols); n != 3 {
+		t.Errorf("moved %d, want 3", n)
+	}
+	tv := cols["tv"]
+	if len(cols) != 2 || cols["ended"] != nil || cols["continuing"] != nil || len(tv) != 3 {
+		t.Fatalf("collections: %v", cols)
+	}
+	if !tv["10"].Added.Equal(d1) || !tv["11"].Added.Equal(d2) || !tv["11"].Manual || !tv["12"].Added.Equal(d1) {
+		t.Errorf("dates or flags not kept: %+v %+v %+v", tv["10"], tv["11"], tv["12"])
+	}
+	if n := cleanupMergeShowCollections(cols); n != 0 {
+		t.Errorf("second pass moved %d", n)
 	}
 }
 

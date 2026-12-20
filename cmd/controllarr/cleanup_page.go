@@ -126,6 +126,7 @@ type cuTest struct {
 	Movies, Shows []cuOpt
 	Head          string
 	Items         []cuTestItem
+	WholeShow     bool // a show with a season not deleted yet: Delete show
 }
 
 type cuPage struct {
@@ -515,12 +516,9 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 			case "movies":
 				c.Kind = "Movies"
 				c.Blurb = fmt.Sprintf("Watched by whoever requested it, or on the server for %d days.", r.MovieAgeDays)
-			case "ended":
-				c.Kind = "Seasons"
-				c.Blurb = "Watched or forgotten seasons of shows that have ended."
 			default:
 				c.Kind = "Seasons"
-				c.Blurb = "Finished seasons of shows still running."
+				c.Blurb = "Watched or forgotten seasons. A show that has ended leaves Sonarr with its last season."
 			}
 			var keys []string
 			for _, row := range all { // soonest to leave first
@@ -673,7 +671,11 @@ func cleanupTest(run *cleanupRun, key, q string, now time.Time) *cuTest {
 		if t.Head == "" {
 			t.Head = withYear(it.Title, it.Year)
 		}
-		t.Items = append(t.Items, cleanupTestItem(run, it, now))
+		ti := cleanupTestItem(run, it, now)
+		if !ti.Gone {
+			t.WholeShow = true
+		}
+		t.Items = append(t.Items, ti)
 	}
 	return t
 }
@@ -712,8 +714,7 @@ func cleanupTestItem(run *cleanupRun, it *cleanupItem, now time.Time) cuTestItem
 			cols = append(cols, c)
 		}
 	}
-	// the collection it is in, else one it matches, else the one its show's
-	// status points at
+	// the collection it is in, else one it matches, else the first
 	var col *cleanupCollection
 	for _, c := range cols {
 		if cleanupState.Collections[c.ID][it.Key] != nil {
@@ -731,11 +732,6 @@ func cleanupTestItem(run *cleanupRun, it *cleanupItem, now time.Time) cuTestItem
 	}
 	if col == nil {
 		col = cols[0]
-		for _, c := range cols {
-			if (c.ID == "ended") == (it.Facts.SonarrStatus == "ended") {
-				col = c
-			}
-		}
 	}
 	ti := cuTestItem{Key: it.Key, Title: cuTitle(it, it.Label()), Facts: it.factLines(), ColID: col.ID, Name: it.Label()}
 	if it.Kind == "season" {
@@ -1033,6 +1029,10 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 .shade .kp.del { background: rgba(20, 22, 28, .78); box-shadow: inset 0 0 0 1px var(--err), 0 4px 12px rgba(0, 0, 0, .35); }
 .kp.del:hover, .kp.del:focus-visible, .shade .kp.del:hover, .shade .kp.del:focus-visible { background: var(--err); color: #2a0b0b; }
 .tdel { margin: 0 0 0 auto; flex: none; }
+/* Delete show sits after the season count in a show's heading */
+h2 .hr { display: flex; align-items: center; gap: .75rem; }
+h2 .hr form { margin: 0; }
+h2 .kp { text-transform: none; }
 .alert.note { background: var(--tint); border-color: color-mix(in srgb, var(--accent) 45%, transparent); color: var(--text); }
 .eps { font-size: .72rem; color: var(--text); font-weight: 600; }
 .tt { margin-top: .55rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1227,7 +1227,7 @@ a.btn { text-decoration: none; display: inline-block; }
 </div>
 <div class="tres" id="r">
 {{if $.Msg}}<div class="alert note">{{$.Msg}}</div>{{end}}
-{{if .Items}}{{if .Head}}<h2>{{.Head}}<span>{{len .Items}} {{if eq (len .Items) 1}}season{{else}}seasons{{end}}</span></h2>{{end}}
+{{if .Items}}{{if .Head}}<h2>{{.Head}}<span class="hr">{{len .Items}} {{if eq (len .Items) 1}}season{{else}}seasons{{end}}{{if .WholeShow}}<form method="post" action="/cleanup/delete-show" onsubmit="return confirm({{printf "Delete all of %s? The whole show is deleted from Sonarr with all its files (no new seasons either), marked deleted in Seerr and removed from Plex." .Head}})"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="back" value="{{$.Back}}"><button class="kp del" title="Delete the whole show everywhere, now">Delete show</button></form>{{end}}</span></h2>{{end}}
 <div class="tcards">
 {{range .Items}}<div class="tcard {{if .Hit}}hit{{end}}">
   <img src="/cleanup/poster?key={{.Key}}&amp;v=` + posterVersion + `" alt="" loading="lazy">
