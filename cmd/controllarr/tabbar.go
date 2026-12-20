@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"strings"
 )
 
@@ -192,7 +193,9 @@ func dialSVG(page, attrs string) string {
 // on every full page load. The page's own scripts run again after the swap;
 // what they hung on window and document, and their timers, are taken away
 // first so nothing runs twice. Anything that goes wrong loads the page as usual.
-const pageNav = `<script>(function () {
+var pageNav = strings.Replace(pageNavJS, "ICONS", pageIconsJSON(), 1)
+
+const pageNavJS = `<script>(function () {
 if (window.ctlGo) return;
 var P = EventTarget.prototype, add = P.addEventListener, rm = P.removeEventListener;
 var si = window.setInterval, st = window.setTimeout, ci = window.clearInterval, ct = window.clearTimeout;
@@ -203,6 +206,12 @@ var subs = [], ivs = [], tos = [];
 });
 window.setInterval = function () { var id = si.apply(window, arguments); ivs.push(id); return id; };
 window.setTimeout = function () { var id = st.apply(window, arguments); tos.push(id); return id; };
+var icons = ICONS;
+// the tab icon changes on the click, not after the next page has come in
+function setIcon(path) {
+  var l = icons[path] && document.querySelector('link[rel="icon"][type="image/svg+xml"]');
+  if (l && l.getAttribute("href") !== icons[path]) l.setAttribute("href", icons[path]);
+}
 var pages = /^\/(calendar|history|cleanup|logs|settings)$/, here = location.pathname, busy = 0;
 history.scrollRestoration = "manual";
 if (!history.state) history.replaceState({ ctl: 1, y: 0 }, "");
@@ -234,6 +243,7 @@ function swap(doc, url, push, y) {
 }
 async function go(url, push, y) {
   var u = new URL(url, location.href), n = ++busy;
+  setIcon(u.pathname);
   try {
     var res = await fetch(u.href, { headers: { "Accept": "text/html" } });
     var to = new URL(res.url);
@@ -266,6 +276,21 @@ add.call(window, "popstate", function (e) {
 // that take SVG icons pick it; pageNav swaps the <head> in place, so the tab
 // icon changes with the page without a reload.
 func faviconLink(page string) string {
-	return `<link rel="icon" type="image/svg+xml" sizes="any" href="data:image/svg+xml;base64,` +
-		base64.StdEncoding.EncodeToString([]byte(dialSVG(page, `viewBox="11 11 70 78"`))) + `">`
+	return `<link rel="icon" type="image/svg+xml" sizes="any" href="` + faviconURL(page) + `">`
+}
+
+func faviconURL(page string) string {
+	return "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(dialSVG(page, `viewBox="11 11 70 78"`)))
+}
+
+// pageIconsJSON is every page's tab icon for pageNav, keyed by path.
+func pageIconsJSON() string {
+	m := map[string]string{}
+	for p := range dialColors {
+		if p != "" {
+			m[p] = faviconURL(p)
+		}
+	}
+	b, _ := json.Marshal(m)
+	return string(b)
 }
