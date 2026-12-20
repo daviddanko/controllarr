@@ -26,10 +26,12 @@ Receives Radarr webhook events at `POST /radarr-webhook` and Sonarr webhook even
 Seerr emails a requester once, when the season they requested first turns up. A show still airing then adds an episode every week without a word, and whoever doesn't check Plex misses them. For the Seerr users in `seerr.episode_emails`, controllarr sends that email itself when Sonarr imports a new episode (not an upgrade) of a show they requested:
 
 - It is **Seerr's own "available" email**: the same template, sender and SMTP server, all read from Seerr's settings when it's sent (so no mail settings or passwords of its own), with the new episodes listed under *Requested By*. The subject reads *New Episode Now Available - Show (Year) [Seerr]*.
-- It goes only to users whose Seerr notification settings let *Request Available* emails through, as Seerr checks it, and only if Seerr's email agent is on.
+- It goes only to users whose Seerr notification settings let *Request Available* emails through, as Seerr checks it: a user who never saved notification settings in Seerr gets every email, one who did gets only the types ticked. Nothing is sent while Seerr's email agent is off.
 - It's sent 10 minutes after the last import, so a batch of episodes is one email and Plex has had time to scan them.
 - The first files of a season the user requested are left out, because Seerr sends its own email for those. Episodes of a season they didn't request (one that downloaded by itself, see `cleanup.new_seasons_for`) are emailed from the first.
 - Each episode is emailed to each user once. The queue and what was sent are kept in `/config/episode-emails.json`, so a restart doesn't lose them. A failure (Seerr, Sonarr or the mail server) is retried every 30 minutes, 4 tries at most.
+
+Every email, and every one not sent with the reason (Seerr's own email covers it, Request Available off, no address), is logged as a `Seerr email:` line, in Sonarr's colour on `/logs`.
 
 Needs `seerr.url` and `sonarr.url`, with Sonarr's webhook pointed at `/sonarr-webhook` with *On File Import* ticked (as above). Requests that are pending, declined or 4K don't count.
 
@@ -258,7 +260,7 @@ Everything below except `plex.history` can also be changed on [`/settings`](#set
 | `cleanup.shared_user` | `""` | Seerr user without a Plex account of their own: their requests count as watched once the owner has watched them |
 | `cleanup.new_seasons_for` | `[]` | Seerr users whose requested shows get new seasons by themselves; anyone else's wait for a request. Empty: off |
 | `cleanup.always_user` | `""` | Seerr/Plex user whose requests leave on schedule, watched or not (their running shows are handled as ended) |
-| `seerr.episode_emails` | `[]` | Seerr users (display name or username) who get [new-episode emails](#seerr--sonarr--new-episode-emails) for shows they requested. Empty: off. On `/settings` it sits in the Cleanup card |
+| `seerr.episode_emails` | `[]` | Seerr users who get [new-episode emails](#seerr--sonarr--new-episode-emails) for shows they requested (Plex username, else Seerr username or display name). Empty: off. On `/settings` it's a picker in the Cleanup card, shown once Seerr and Sonarr are set: it lists Seerr's users and says which of them Seerr wouldn't email |
 
 The names are optional; without them those rules are simply left out.
 

@@ -103,7 +103,7 @@ func setupEpisodeEmails() {
 	if raw, err := os.ReadFile(epPath); err == nil {
 		var st epEmailState
 		if err := json.Unmarshal(raw, &st); err != nil {
-			logError("Sonarr: ERROR reading %s — %v (starting it afresh)", epPath, err)
+			logError("Seerr email: ERROR reading %s — %v (starting it afresh)", epPath, err)
 		} else {
 			if st.Sent == nil {
 				st.Sent = map[string]time.Time{}
@@ -116,9 +116,9 @@ func setupEpisodeEmails() {
 	c := conf()
 	if len(c.SeerrEpisodeEmails) > 0 {
 		if episodeEmailsOn(c) {
-			logSonarr("Sonarr: new-episode emails for %s — sent with Seerr's email settings", strings.Join(c.SeerrEpisodeEmails, ", "))
+			logSonarr("Seerr email: new-episode emails for %s — sent with Seerr's email settings", strings.Join(c.SeerrEpisodeEmails, ", "))
 		} else {
-			logError("Sonarr: seerr.episode_emails is set but needs seerr.url and sonarr.url (and their API keys) — no new-episode emails")
+			logError("Seerr email: seerr.episode_emails is set but needs seerr.url and sonarr.url (and their API keys) — no new-episode emails")
 		}
 	}
 	epMu.Lock()
@@ -146,7 +146,7 @@ func epSave() {
 		err = os.Rename(tmp, epPath)
 	}
 	if err != nil {
-		logError("Sonarr: ERROR writing %s — %v", epPath, err)
+		logError("Seerr email: ERROR writing %s — %v", epPath, err)
 	}
 }
 
@@ -179,7 +179,7 @@ func queueEpisodeEmails(p SonarrWebhookPayload) {
 			epState.Pending = append(epState.Pending, imp)
 		}
 	}
-	logArrDebug("Sonarr: %s %s queued for new-episode emails, sent in %s", p.Series.Title, describeEpisodes(p), formatDuration(epEmailDelay))
+	logArrDebug("Seerr email: %s %s imported — checked for new-episode emails in %s", p.Series.Title, describeEpisodes(p), formatDuration(epEmailDelay))
 	epSave()
 	epSchedule(epEmailDelay)
 }
@@ -211,16 +211,16 @@ func flushEpisodeEmails() {
 			if e.Tries++; e.Tries < epEmailMaxTries {
 				retry = append(retry, e)
 			} else {
-				logError("Sonarr: gave up on the new-episode email for %s %s — %s", e.Series, e.code(), why)
+				logError("Seerr email: gave up on the new-episode email for %s %s — %s", e.Series, e.code(), why)
 			}
 		}
 	}
 	done := map[string]time.Time{}
 
 	if !episodeEmailsOn(conf()) {
-		logArrDebug("Sonarr: new-episode emails are off now — %s dropped", plural(len(batch), "queued episode"))
+		logArrDebug("Seerr email: new-episode emails are off now — %s dropped", plural(len(batch), "queued episode"))
 	} else if err := sendEpisodeEmails(batch, sent, done, again); err != nil {
-		logError("Sonarr: ERROR sending new-episode emails — %v (trying again in %s)", err, formatDuration(epEmailRetry))
+		logError("Seerr email: ERROR sending new-episode emails — %v (trying again in %s)", err, formatDuration(epEmailRetry))
 		again(batch, err.Error())
 	}
 
@@ -245,7 +245,7 @@ func sendEpisodeEmails(batch []epImport, sent map[string]bool, done map[string]t
 		return err
 	}
 	if mailer == nil {
-		logArrDebug("Sonarr: Seerr's email notifications are off — no new-episode emails")
+		logSonarr("Seerr email: not sent — the email agent is off in Seerr (%s dropped)", plural(len(batch), "episode"))
 		return nil
 	}
 	requests, err := seerrTVRequests()
@@ -274,14 +274,14 @@ func sendEpisodeEmails(batch []epImport, sent map[string]bool, done map[string]t
 		name := eps[0].Series
 		recips := epRecipients(requests, tvdb, eps[0].TmdbID, users)
 		if len(recips) == 0 {
-			logArrDebug("Sonarr: %s — nobody in seerr.episode_emails requested it, no email", name)
+			logArrDebug("Seerr email: %s %s — nobody in seerr.episode_emails requested it", name, epCodes(eps))
 			continue
 		}
 		// which episodes of each season Sonarr has, to tell the season's first
 		// files (Seerr's own email) from the ones after
 		haveFile, err := sonarrFilesBySeason(eps[0].SeriesID)
 		if err != nil {
-			logError("Sonarr: ERROR reading %s's episodes from Sonarr — %v (trying again in %s)", name, err, formatDuration(epEmailRetry))
+			logError("Seerr email: ERROR reading %s's episodes from Sonarr — %v (trying again in %s)", name, err, formatDuration(epEmailRetry))
 			again(eps, err.Error())
 			continue
 		}
@@ -312,36 +312,36 @@ func sendEpisodeEmails(batch []epImport, sent map[string]bool, done map[string]t
 				mine = append(mine, e)
 			}
 			if len(mine) == 0 {
-				logArrDebug("Sonarr: %s — nothing new for %s (Seerr's own email covers a season's first episodes)", name, u.Name)
+				logSonarr("Seerr email: not sent to %s — %s %s: the first episodes of a season they requested, Seerr sends its own email for those", u.Name, name, epCodes(eps))
 				continue
 			}
 			ok, seen := prefs[u.ID]
 			if !seen {
 				ok, err = seerrWantsAvailableEmails(u.ID)
 				if err != nil {
-					logError("Sonarr: ERROR reading %s's notification settings in Seerr — %v", u.Name, err)
+					logError("Seerr email: ERROR reading %s's notification settings in Seerr — %v", u.Name, err)
 					failed = append(failed, mine...)
 					continue
 				}
 				prefs[u.ID] = ok
 			}
 			if !ok {
-				logArrDebug("Sonarr: %s — %s has Request Available emails off in Seerr, no email", name, u.Name)
+				logSonarr("Seerr email: not sent to %s — %s %s: they have Request Available emails off in Seerr", u.Name, name, epCodes(mine))
 				continue
 			}
 			if _, err := mail.ParseAddress(u.Email); err != nil {
-				logError("Sonarr: %s has no valid email address in Seerr — no new-episode email for %s", u.Name, name)
+				logError("Seerr email: not sent to %s — %s %s: no valid email address in Seerr", u.Name, name, epCodes(mine))
 				continue
 			}
 			if show == nil {
 				if show, err = seerrTVShow(eps[0].TmdbID, requests, tvdb); err != nil {
-					logArrDebug("Sonarr: %s — no TMDB details from Seerr (%v), emailing without a poster", name, err)
+					logArrDebug("Seerr email: %s — no TMDB details from Seerr (%v), emailing without a poster", name, err)
 					show = &seerrShow{Name: name}
 				}
 			}
 			msg := buildEpisodeEmail(mailer, show, u, mine)
 			if err := epSendMail(mailer, u.Email, msg); err != nil {
-				logError("Sonarr: ERROR emailing %s about %s — %v", u.Name, name, err)
+				logError("Seerr email: ERROR sending to %s <%s> — %s %s: %v", u.Name, u.Email, name, epCodes(mine), err)
 				failed = append(failed, mine...)
 				continue
 			}
@@ -350,7 +350,7 @@ func sendEpisodeEmails(batch []epImport, sent map[string]bool, done map[string]t
 				done[epSentKey(u.ID, e)] = now
 				sent[epSentKey(u.ID, e)] = true
 			}
-			logSonarr("Sonarr: emailed %s — %s %s", u.Name, name, epCodes(mine))
+			logSonarr("Seerr email: sent to %s <%s> — %q", u.Name, u.Email, msg.Subject+" ("+epCodes(mine)+")")
 		}
 		if len(failed) > 0 {
 			again(uniqueEps(failed), "couldn't send it")
@@ -495,16 +495,23 @@ func epRecipients(requests []seerrTVReq, tvdb, tmdb int, names []string) []epRec
 	return res
 }
 
-// seerrWantsAvailableEmails is Seerr's own check: the user's email types
-// (none set: none) let MEDIA_AVAILABLE through.
+// seerrWantsAvailableEmails is Seerr's own check: a user who never saved
+// notification settings (no settings in Seerr) gets every email; one who did
+// gets the types ticked for email, and none ticked means none.
 func seerrWantsAvailableEmails(userID int) (bool, error) {
-	var s struct {
-		NotificationTypes map[string]int `json:"notificationTypes"`
+	var u struct {
+		Settings *struct {
+			ID                int            `json:"id"`
+			NotificationTypes map[string]int `json:"notificationTypes"`
+		} `json:"settings"`
 	}
-	if err := seerrGet(fmt.Sprintf("/user/%d/settings/notifications", userID), &s); err != nil {
+	if err := seerrGet(fmt.Sprintf("/user/%d", userID), &u); err != nil {
 		return false, err
 	}
-	return seerrHasType(s.NotificationTypes["email"], seerrNotifyMediaAvailable), nil
+	if u.Settings == nil || u.Settings.ID == 0 {
+		return true, nil
+	}
+	return seerrHasType(u.Settings.NotificationTypes["email"], seerrNotifyMediaAvailable), nil
 }
 
 // seerrHasType is Seerr's hasNotificationType.
@@ -833,4 +840,76 @@ func (a plainAuth) Next(_ []byte, more bool) ([]byte, error) {
 		return nil, errors.New("unexpected server challenge")
 	}
 	return nil, nil
+}
+
+// ── /settings/seerr-users: the picker's list ──────────────────────────────────
+
+type seerrUserChoice struct {
+	Value string `json:"value"` // what the setting keeps: the name the cleanup lists match too
+	Name  string `json:"name"`  // Seerr's display name
+	Sub   string `json:"sub"`   // the username, when it isn't the display name
+	Note  string `json:"note"`  // why they'd get no email, if so
+}
+
+// seerrUserChoices are Seerr's users, for the picker on /settings.
+func seerrUserChoices() ([]seerrUserChoice, error) {
+	var page struct {
+		Results []seerrUser `json:"results"`
+	}
+	if err := seerrGet("/user?take=500&sort=displayname", &page); err != nil {
+		return nil, err
+	}
+	agentOn := true
+	var agent struct {
+		Enabled bool `json:"enabled"`
+	}
+	if seerrGet("/settings/notifications/email", &agent) == nil {
+		agentOn = agent.Enabled
+	}
+	out := []seerrUserChoice{}
+	for _, u := range page.Results {
+		c := seerrUserChoice{Name: u.name()}
+		for _, n := range []string{u.PlexUsername, u.JellyfinUsername, u.Username, u.DisplayName} {
+			if n != "" {
+				c.Value = n
+				break
+			}
+		}
+		if c.Value == "" {
+			continue
+		}
+		if !strings.EqualFold(c.Value, c.Name) {
+			c.Sub = c.Value
+		}
+		switch {
+		case !agentOn:
+			c.Note = "Email is off in Seerr"
+		case u.Email == "":
+			c.Note = "No email address in Seerr"
+		default:
+			if ok, err := seerrWantsAvailableEmails(u.ID); err == nil && !ok {
+				c.Note = "Request Available emails are off in their Seerr settings"
+			}
+		}
+		out = append(out, c)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name) })
+	return out, nil
+}
+
+func handleSeerrUsers(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	if conf().SeerrURL == "" || conf().SeerrAPIKey == "" {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		json.NewEncoder(w).Encode(map[string]string{"error": "seerr.url isn't set"})
+		return
+	}
+	users, err := seerrUserChoices()
+	if err != nil {
+		w.WriteHeader(http.StatusBadGateway)
+		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+		return
+	}
+	json.NewEncoder(w).Encode(users)
 }

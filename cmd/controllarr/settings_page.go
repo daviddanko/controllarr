@@ -252,6 +252,33 @@ main { max-width: 820px; margin: 0 auto; }
 .sw span::after { content: ""; position: absolute; top: .2rem; left: .2rem; width: 1.1rem; height: 1.1rem; border-radius: 50%; background: var(--text-dim); transition: transform .15s, background .15s; }
 .sw input:checked + span { background: color-mix(in srgb, var(--c) 35%, transparent); }
 .sw input:checked + span::after { transform: translateX(1.1rem); background: var(--c); }
+/* a picker of Seerr users: the chosen ones as chips, a menu to tick them */
+.pbody:has(.pick) { overflow: visible; }
+.fx.pick { position: relative; flex-wrap: wrap; gap: .3rem; padding: .3rem .35rem .3rem .4rem; min-height: 2.3rem; cursor: pointer; }
+.fx.pick.open { border-color: var(--c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 18%, transparent); }
+.pick .chips { display: contents; }
+.pick .chip {
+  display: inline-flex; align-items: center; gap: .15rem; padding: .1rem .15rem .1rem .55rem; border-radius: 99px;
+  background: color-mix(in srgb, var(--c) 18%, transparent); color: var(--text); font-size: .82rem; font-weight: 550; cursor: default;
+}
+.pick .chip button { background: none; border: 0; padding: 0 .3rem; color: var(--text-dim); font-size: .95rem; line-height: 1; cursor: pointer; border-radius: 99px; }
+.pick .chip button:hover { color: var(--text); }
+.pick .padd { margin-left: auto; background: none; border: 0; padding: .15rem .35rem; color: var(--text-faint); font-size: .84rem; cursor: pointer; }
+.pick .padd:hover { color: var(--text); }
+.pick input[type=text]:not([hidden]) { flex-basis: 100%; padding: .3rem .2rem; }
+.pmenu {
+  position: absolute; z-index: 20; top: calc(100% + .35rem); left: -1px; right: -1px; max-height: 20rem; overflow: auto; cursor: default;
+  background: var(--surface); border: 1px solid var(--surface-2); border-radius: 10px; padding: .3rem; box-shadow: 0 12px 32px rgba(0, 0, 0, .45);
+}
+.pmenu[hidden] { display: none; }
+.popt { display: flex; align-items: center; gap: .65rem; width: 100%; text-align: left; background: none; border: 0; border-radius: 7px; padding: .45rem .55rem; color: var(--text); font-size: .88rem; cursor: pointer; }
+.popt:hover, .popt:focus-visible { background: var(--surface-2); outline: none; }
+.popt .ck { flex: none; width: 1rem; height: 1rem; border-radius: 4px; border: 1.5px solid var(--text-faint); display: grid; place-items: center; font-size: .68rem; font-weight: 800; color: transparent; }
+.popt.on .ck { background: var(--c); border-color: var(--c); color: #14161c; }
+.popt span { min-width: 0; }
+.popt small { display: block; font-size: .74rem; color: var(--text-faint); }
+.popt small.warn { color: #ffb86b; }
+.pmsg { display: block; padding: .5rem .55rem; font-size: .8rem; color: var(--text-faint); }
 .sw input:focus-visible + span { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 25%, transparent); }
 
 .save {
@@ -308,6 +335,7 @@ code { font-size: .74rem; color: var(--text-dim); }
   <label{{if not .Multi}} for="{{(index .Fields 0).Key}}"{{end}}>{{.Label}}{{if .Help}}<span class="help">{{.Help}}</span>{{end}}</label>
   <div class="box">
   {{range .Fields}}{{if .Lead}}<span class="lead">{{.Lead}}</span>{{end}}{{if eq .Kind "bool"}}<input type="hidden" name="{{.Key}}" value="false"><span class="sw"><input type="checkbox" id="{{.Key}}" name="{{.Key}}" value="true" {{if .On}}checked{{end}} data-default="{{.Default}}"><span></span></span>
+  {{else if eq .Kind "seerrusers"}}<span class="fx pick" data-pick><span class="chips"></span><button type="button" class="padd" aria-haspopup="listbox">Choose</button><input type="text" id="{{.Key}}" name="{{.Key}}" value="{{.Value}}" data-default="{{.Default}}" hidden autocomplete="off" spellcheck="false" placeholder="Names, comma-separated"><span class="pmenu" role="listbox" aria-multiselectable="true" hidden></span></span>
   {{else}}<span class="fx{{if eq .Kind "text"}} tag{{end}}"><input type="text" id="{{.Key}}" name="{{.Key}}" value="{{.Value}}" data-default="{{.Default}}" {{if eq .Kind "number"}}inputmode="decimal"{{else if eq .Kind "link"}}inputmode="url"{{end}} autocomplete="off" spellcheck="false"{{if $multi}} aria-label="{{.Label}}"{{end}}>{{if .Unit}}<label class="unit" for="{{.Key}}">{{.Unit}}</label>{{else if $multi}}<label class="unit" for="{{.Key}}">tag</label>{{end}}</span>{{end}}{{end}}
   </div>
   {{range .Fields}}{{if .Note}}<div class="msg def">{{.Note}}</div>{{end}}{{end}}
@@ -352,10 +380,66 @@ code { font-size: .74rem; color: var(--text-dim); }
     b.addEventListener("click", function () {
       var el = document.getElementById(b.dataset.reset);
       if (el.type === "checkbox") el.checked = el.dataset.default === "true"; else el.value = el.dataset.default;
-      update();
+      el.dispatchEvent(new Event("input", { bubbles: true }));
     });
   });
   update();
+
+  // Seerr-user pickers: the box keeps the names, comma-separated; chips show
+  // them by their Seerr display name and the menu ticks them on and off
+  f.querySelectorAll("[data-pick]").forEach(function (box) {
+    var input = box.querySelector("input"), chips = box.querySelector(".chips"), menu = box.querySelector(".pmenu"), add = box.querySelector(".padd");
+    var users = null, failed = "";
+    function names() { return input.value.split(",").map(function (s) { return s.trim(); }).filter(Boolean); }
+    function same(a, b) { return a.toLowerCase() === b.toLowerCase(); }
+    function userOf(n) {
+      return (users || []).find(function (u) { return [u.value, u.name, u.sub].some(function (x) { return x && same(x, n); }); });
+    }
+    function set(list) { input.value = list.join(", "); input.dispatchEvent(new Event("input", { bubbles: true })); }
+    function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+    function render() {
+      chips.textContent = "";
+      names().forEach(function (n) {
+        var u = userOf(n), c = el("span", "chip", u ? u.name : n), x = el("button", "", "×");
+        x.type = "button"; x.setAttribute("aria-label", "Remove " + (u ? u.name : n));
+        x.addEventListener("click", function (e) { e.stopPropagation(); set(names().filter(function (m) { return m !== n; })); });
+        c.appendChild(x); chips.appendChild(c);
+      });
+      add.textContent = names().length ? "Add" : "Choose";
+      if (!menu.hidden) fill();
+    }
+    function fill() {
+      menu.textContent = "";
+      if (failed) { menu.appendChild(el("span", "pmsg", "Couldn't load Seerr's users (" + failed + "). Type the names in the box instead.")); return; }
+      if (!users) { menu.appendChild(el("span", "pmsg", "Loading Seerr's users…")); return; }
+      if (!users.length) { menu.appendChild(el("span", "pmsg", "Seerr has no users.")); return; }
+      var chosen = names();
+      users.forEach(function (u) {
+        var on = chosen.some(function (n) { return userOf(n) === u; });
+        var b = el("button", "popt" + (on ? " on" : "")), t = el("span", "", u.name);
+        b.type = "button"; b.setAttribute("role", "option"); b.setAttribute("aria-selected", on);
+        b.appendChild(el("span", "ck", "✓"));
+        if (u.sub) t.appendChild(el("small", "", u.sub));
+        if (u.note) t.appendChild(el("small", "warn", u.note));
+        b.appendChild(t);
+        b.addEventListener("click", function (e) {
+          e.stopPropagation();
+          set(on ? chosen.filter(function (n) { return userOf(n) !== u; }) : chosen.concat([u.value]));
+        });
+        menu.appendChild(b);
+      });
+    }
+    function open(v) { menu.hidden = !v; box.classList.toggle("open", v); add.setAttribute("aria-expanded", v); if (v) fill(); }
+    box.addEventListener("click", function (e) { if (!menu.contains(e.target) && e.target !== input) open(menu.hidden); });
+    document.addEventListener("click", function (e) { if (!box.contains(e.target)) open(false); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") open(false); });
+    input.addEventListener("input", render);
+    render();
+    fetch("/settings/seerr-users", { headers: { "Accept": "application/json" } })
+      .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.error || r.status); return d; }); })
+      .then(function (d) { users = d; render(); })
+      .catch(function (err) { failed = err.message; input.hidden = false; render(); });
+  });
 })();
 </script>
 ` + tabbarHTML("/settings") + `</body>

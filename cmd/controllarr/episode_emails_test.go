@@ -70,8 +70,12 @@ func fakeEpArrs(t *testing.T, haveFiles []int, monikaMask int) (*httptest.Server
 		case r.URL.Path == "/api/v1/request":
 			fmt.Fprint(w, `{"pageInfo":{"pages":1,"page":1},"results":[
 				{"status":5,"media":{"tmdbId":900,"tvdbId":100},"requestedBy":{"id":2,"displayName":"Monika","email":"monika@x.test"},"seasons":[{"seasonNumber":1}]}]}`)
-		case r.URL.Path == "/api/v1/user/2/settings/notifications":
-			fmt.Fprintf(w, `{"notificationTypes":{"email":%d}}`, monikaMask)
+		case r.URL.Path == "/api/v1/user/2":
+			if monikaMask < 0 { // never saved her notification settings
+				fmt.Fprint(w, `{"id":2,"settings":{}}`)
+				return
+			}
+			fmt.Fprintf(w, `{"id":2,"settings":{"id":5,"notificationTypes":{"email":%d}}}`, monikaMask)
 		case r.URL.Path == "/api/v1/tv/900":
 			fmt.Fprint(w, `{"name":"The Show","firstAirDate":"2026-12-01","posterPath":"/p.jpg"}`)
 		default:
@@ -176,5 +180,12 @@ func TestEpisodeEmailSkipsSeerrsOwn(t *testing.T) {
 func TestEpisodeEmailRespectsSeerrSettings(t *testing.T) {
 	if got := runEpisodeFlow(t, []int{1, 2, 3}, 4196, 3); len(got) != 0 {
 		t.Errorf("got %d emails, want none (Request Available off)", len(got))
+	}
+}
+
+func TestEpisodeEmailNoSeerrSettings(t *testing.T) {
+	// like nikuci: no notification settings saved in Seerr, so Seerr sends everything
+	if got := runEpisodeFlow(t, []int{1, 2, 3}, -1, 3); len(got) != 1 {
+		t.Errorf("got %d emails, want 1", len(got))
 	}
 }

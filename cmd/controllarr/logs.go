@@ -42,7 +42,7 @@ func classifyLogLine(msg string) string {
 		return "plex"
 	case strings.Contains(msg, "qBit"):
 		return "qbit"
-	case strings.Contains(msg, "Radarr"), strings.Contains(msg, "Sonarr"):
+	case strings.Contains(msg, "Radarr"), strings.Contains(msg, "Sonarr"), strings.HasPrefix(msg, "Seerr email:"):
 		return "arr"
 	default:
 		return "info"
