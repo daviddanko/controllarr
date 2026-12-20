@@ -55,7 +55,8 @@ type Config struct {
 	CleanupOverlays bool      // "N DAYS LEFT" on the Plex posters of queued items
 	CleanupRules    cleanupRuleSettings
 
-	Debug bool
+	Debug     bool
+	LightMode bool // light pages instead of dark (theme.go)
 
 	// Links as settings.json has them. The fields above are what this run
 	// started with; a link changed on /settings lands here and in the file,

@@ -31,6 +31,7 @@ type settingsFile struct {
 	Qbit     qbitSettings     `json:"qbittorrent"`
 	Ntfy     link             `json:"ntfy"`
 	Debug    bool             `json:"debug"`
+	Light    bool             `json:"light_mode"`
 }
 
 type link struct {
@@ -234,6 +235,7 @@ func (f settingsFile) apply(c *Config) error {
 
 	c.NtfyURL = trimURL(f.Ntfy.URL)
 	c.Debug = f.Debug
+	c.LightMode = f.Light
 	c.Links = configLinks{
 		Sonarr: c.SonarrURL, SonarrPublic: trimURL(f.Sonarr.PublicURL),
 		Radarr: c.RadarrURL, RadarrPublic: trimURL(f.Radarr.PublicURL),
@@ -293,6 +295,7 @@ func settingsFromConfig(c *Config) settingsFile {
 	f.Qbit.Short.Tag, f.Qbit.Short.SeedHours, f.Qbit.Short.Ratio = c.QbitShortTag, c.QbitShortHours, c.QbitShortRatio
 	f.Ntfy = link{l.Ntfy}
 	f.Debug = c.Debug
+	f.Light = c.LightMode
 	return f
 }
 

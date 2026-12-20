@@ -33,8 +33,9 @@ func handleFavicon(w http.ResponseWriter, r *http.Request) {
 
 func handleManifest(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/manifest+json")
-	w.Header().Set("Cache-Control", "public, max-age=86400")
-	w.Write([]byte(`{"name":"Controllarr","short_name":"Controllarr","start_url":"/calendar","scope":"/","display":"standalone","background_color":"#14161c","theme_color":"#14161c","icons":[{"src":"/apple-touch-icon.png","sizes":"1024x1024","type":"image/png","purpose":"any"}]}`))
+	w.Header().Set("Cache-Control", "no-cache")
+	bg := themeBackground()
+	w.Write([]byte(`{"name":"Controllarr","short_name":"Controllarr","start_url":"/calendar","scope":"/","display":"standalone","background_color":"` + bg + `","theme_color":"` + bg + `","icons":[{"src":"/apple-touch-icon.png","sizes":"1024x1024","type":"image/png","purpose":"any"}]}`))
 }
 
 // ── Arr API helper ────────────────────────────────────────────────────────────
