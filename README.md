@@ -84,7 +84,7 @@ Once a day at `cleanup.time` (default 01:00; a run missed while controllarr was 
 
 **Deleting** is on by default (`cleanup.delete`, or *Delete when due* on `/settings`); with it off, Cleanup runs in shadow mode and items that are due only say so. When on, each run deletes what is due — at most 10, oldest first, the rest on the next run — the way Maintainerr handles the same collections: a movie is deleted from Radarr with its files; a season is unmonitored in Sonarr and its episode files deleted (for a show that has ended, the show goes too once nothing is left and Seerr has no other open request for it); then a movie, or a show with nothing left, is marked *Deleted* in Seerr (its trash bin badge; a single season gets it from Seerr's own availability sync), with its requests kept as Maintainerr left them — it can still be requested again — and Plex rescans the folder. Ten minutes after the last delete Plex is asked to clean bundles, so the deleted items' days-left posters go too (otherwise its weekly task does it). An item the rules no longer back that run waits (one added by hand goes anyway). If Radarr/Sonarr refuses, nothing else happens and the item stays queued. One ntfy message lists what each run deleted. **Delete** (bottom-right on a poster) deletes a queued item at once, after a confirm.
 
-**New seasons wait for a request** on shows only other people asked for: after each run, a show in Sonarr whose Seerr requests are all from someone other than `cleanup.owner` gets *Monitor new seasons: none*, and any later season Sonarr already picked up by itself (monitored, not requested, nothing downloaded) is unmonitored. They request each new season in Seerr, even before it airs. The owner's shows keep downloading new seasons on their own. A show with no request at all is left as Sonarr has it: set *Monitor New Seasons* to *None* there for one that isn't yours. Once the owner requests a season of someone else's show it counts as theirs and goes back to *all*. Declined requests don't count. Needs `cleanup.owner` and Seerr.
+**New seasons wait for a request** on shows only other people asked for: after each run, a show in Sonarr whose Seerr requests are all from people not in `cleanup.new_seasons_for` (*New seasons by themselves for* on `/settings`; empty means just `cleanup.owner`) gets *Monitor new seasons: none*, and any later season Sonarr already picked up by itself (monitored, not requested, nothing downloaded) is unmonitored. They request each new season in Seerr, even before it airs. Shows someone on that list requested keep downloading new seasons on their own. A show with no request at all is left as Sonarr has it: set *Monitor New Seasons* to *None* there for one that isn't yours. Once someone on the list requests a season of another person's show it counts as theirs and goes back to *all*. Declined requests don't count. Needs Seerr and the list (or `cleanup.owner`).
 
 **Days-left posters:** everything queued gets "N DAYS LEFT" (or "LEAVING TODAY") written at the bottom of its poster in Plex, updated after every run and after a change on the page. The original is saved to `/config/cleanup/overlays` first and put back once the item leaves its collection or is kept, or when `cleanup.days_left_posters: false` (*Days-left posters* on `/settings`). **Purge posters** (under *Days-left posters* on `/settings`) puts every original back at once and turns Days-left posters off until you turn them on again. controllarr's own pages always show the original.
 
@@ -191,6 +191,7 @@ Everything below except `plex.history` can also be changed on [`/settings`](#set
     "owner": "owner-plex-username",
     "shared_user": "shared-seerr-username",
     "always_user": "seerr-username",
+    "new_seasons_for": [],
     "maintainerr_url": ""
   },
   "qbittorrent": {
@@ -244,6 +245,7 @@ Everything below except `plex.history` can also be changed on [`/settings`](#set
 | `cleanup.season_delay_days` | `15` | Days a season stays queued before it is due |
 | `cleanup.owner` | `""` | Plex username the shared user watches on |
 | `cleanup.shared_user` | `""` | Seerr user without a Plex account of their own: their requests count as watched once the owner has watched them |
+| `cleanup.new_seasons_for` | `[]` | Seerr users whose requested shows get new seasons by themselves; anyone else's wait for a request. Empty: just `cleanup.owner` |
 | `cleanup.always_user` | `""` | Seerr/Plex user whose requests leave on schedule, watched or not (their running shows are handled as ended) |
 
 The names are optional; without them those rules are simply left out.

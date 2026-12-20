@@ -222,6 +222,11 @@ var settingsList = []setting{
 		func(c *Config) *string { return &c.CleanupRules.SharedUser }),
 	textSetting("cleanup", "cleanup.always_user", "Always cleaned up", "Their requests are cleaned up on schedule, watched or not. Empty: no such rule.",
 		func(c *Config) *string { return &c.CleanupRules.AlwaysUser }),
+	{Key: "cleanup.new_seasons_for", Label: "New seasons by themselves for",
+		Help: "Seerr users, comma-separated. Shows they requested download new seasons on their own; anyone else's wait until they request the next one. Empty: just the shared account.",
+		Part: "cleanup", Kind: "list",
+		get: func(c *Config) string { return strings.Join(c.CleanupNewSeasonsFor, ", ") },
+		set: func(c *Config, v string) error { c.CleanupNewSeasonsFor = splitList(v); return nil }},
 
 	// Plex
 	{Key: "plex.stop_times", Label: "Stop streams at", Help: "Comma-separated, e.g. 23:00, 01:30. Empty: never.",

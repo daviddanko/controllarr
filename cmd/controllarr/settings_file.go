@@ -58,17 +58,18 @@ type plexSettings struct {
 }
 
 type cleanupSettings struct {
-	Time            string `json:"time"`
-	Delete          bool   `json:"delete"`
-	DaysLeftPosters bool   `json:"days_left_posters"`
-	MovieAgeDays    int    `json:"movie_age_days"`
-	MovieDelayDays  int    `json:"movie_delay_days"`
-	SeasonAgeDays   int    `json:"season_age_days"`
-	SeasonDelayDays int    `json:"season_delay_days"`
-	Owner           string `json:"owner"`
-	SharedUser      string `json:"shared_user"`
-	AlwaysUser      string `json:"always_user"`
-	MaintainerrURL  string `json:"maintainerr_url"`
+	Time            string   `json:"time"`
+	Delete          bool     `json:"delete"`
+	DaysLeftPosters bool     `json:"days_left_posters"`
+	MovieAgeDays    int      `json:"movie_age_days"`
+	MovieDelayDays  int      `json:"movie_delay_days"`
+	SeasonAgeDays   int      `json:"season_age_days"`
+	SeasonDelayDays int      `json:"season_delay_days"`
+	Owner           string   `json:"owner"`
+	SharedUser      string   `json:"shared_user"`
+	AlwaysUser      string   `json:"always_user"`
+	NewSeasonsFor   []string `json:"new_seasons_for"`
+	MaintainerrURL  string   `json:"maintainerr_url"`
 }
 
 type qbitSettings struct {
@@ -216,6 +217,7 @@ func (f settingsFile) apply(c *Config) error {
 		SeasonAgeDays: f.Cleanup.SeasonAgeDays,
 		SeasonDelay:   f.Cleanup.SeasonDelayDays,
 	}
+	c.CleanupNewSeasonsFor = splitList(strings.Join(f.Cleanup.NewSeasonsFor, ","))
 	c.MaintainerrURL = trimURL(f.Cleanup.MaintainerrURL)
 
 	q := f.Qbit
@@ -286,7 +288,7 @@ func settingsFromConfig(c *Config) settingsFile {
 	f.Plex = plexSettings{l.Plex, times, append([]string{}, c.PlexStopUsers...), c.PlexStopMsg, c.PlexTranscodeNotify, c.PlexHistory}
 	r := c.CleanupRules
 	f.Cleanup = cleanupSettings{fmtTimes([]timeOfDay{c.CleanupTime}), c.CleanupDelete, c.CleanupOverlays,
-		r.MovieAgeDays, r.MovieDelay, r.SeasonAgeDays, r.SeasonDelay, r.Owner, r.SharedUser, r.AlwaysUser, l.Maintainerr}
+		r.MovieAgeDays, r.MovieDelay, r.SeasonAgeDays, r.SeasonDelay, r.Owner, r.SharedUser, r.AlwaysUser, append([]string{}, c.CleanupNewSeasonsFor...), l.Maintainerr}
 	f.Qbit.URL, f.Qbit.IntervalHours = l.Qbit, c.QbitInterval.Hours()
 	f.Qbit.Untagged.SeedDays, f.Qbit.Untagged.Ratio = c.QbitMaxSeedDays, c.QbitMaxRatio
 	f.Qbit.Long.Tag, f.Qbit.Long.SeedDays, f.Qbit.Long.Ratio = c.QbitLongTag, c.QbitLongDays, c.QbitLongRatio

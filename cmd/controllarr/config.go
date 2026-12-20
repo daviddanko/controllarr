@@ -47,13 +47,14 @@ type Config struct {
 	RadarrPublicURL string // browser-facing URL for calendar click-through (defaults to RadarrURL)
 
 	// Cleanup (Maintainerr-style collections)
-	SeerrURL        string
-	SeerrAPIKey     string
-	MaintainerrURL  string    // moving over: comparison, and Maintainerr's dates win
-	CleanupTime     timeOfDay // the rules run once a day at this time
-	CleanupDelete   bool      // off: shadow mode, nothing is deleted
-	CleanupOverlays bool      // "N DAYS LEFT" on the Plex posters of queued items
-	CleanupRules    cleanupRuleSettings
+	SeerrURL             string
+	SeerrAPIKey          string
+	MaintainerrURL       string    // moving over: comparison, and Maintainerr's dates win
+	CleanupTime          timeOfDay // the rules run once a day at this time
+	CleanupDelete        bool      // off: shadow mode, nothing is deleted
+	CleanupOverlays      bool      // "N DAYS LEFT" on the Plex posters of queued items
+	CleanupNewSeasonsFor []string  // Seerr users whose shows get new seasons by themselves; empty: the owner
+	CleanupRules         cleanupRuleSettings
 
 	Debug bool
 

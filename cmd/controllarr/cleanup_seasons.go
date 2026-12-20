@@ -8,10 +8,12 @@ import (
 
 // New seasons of a show that only other people requested in Seerr aren't
 // downloaded by themselves: they ask for each one (they may not keep
-// watching). The owner's shows keep Sonarr's monitorNewItems=all. A show
+// watching). Shows requested by someone in cleanup.new_seasons_for (by
+// default the owner) keep Sonarr's monitorNewItems=all. A show
 // with no request is left as Sonarr has it (set it to none there for one
 // that isn't the owner's). Once the owner requests a season of someone
 // else's show, it counts as theirs.
+// Needs Seerr and someone in cleanup.new_seasons_for (or the owner).
 
 const seerrDeclined = 3
 
@@ -28,7 +30,7 @@ type planSeason struct {
 	Files     int
 }
 
-func planNewSeasons(owner, newItems string, reqs []seerrRequest, seasons []planSeason) newSeasonsPlan {
+func planNewSeasons(keepers []string, newItems string, reqs []seerrRequest, seasons []planSeason) newSeasonsPlan {
 	var p newSeasonsPlan
 	requested := map[int]bool{}
 	maxReq := -1
@@ -39,8 +41,10 @@ func planNewSeasons(owner, newItems string, reqs []seerrRequest, seasons []planS
 			continue
 		}
 		u := r.user()
-		if strings.EqualFold(u, owner) {
-			mine = true
+		for _, k := range keepers {
+			if strings.EqualFold(u, k) {
+				mine = true
+			}
 		}
 		if !seen[u] {
 			seen[u] = true
@@ -79,12 +83,22 @@ func planNewSeasons(owner, newItems string, reqs []seerrRequest, seasons []planS
 	return p
 }
 
-// syncNewSeasons applies planNewSeasons to every Sonarr series. Needs Seerr
-// and the owner's name; without them nothing changes.
+// newSeasonsFor is cleanup.new_seasons_for, or else the owner.
+func newSeasonsFor(c *Config) []string {
+	if len(c.CleanupNewSeasonsFor) > 0 {
+		return c.CleanupNewSeasonsFor
+	}
+	if c.CleanupRules.Owner != "" {
+		return []string{c.CleanupRules.Owner}
+	}
+	return nil
+}
+
+// syncNewSeasons applies planNewSeasons to every Sonarr series.
 func syncNewSeasons() {
 	c := conf()
-	owner := c.CleanupRules.Owner
-	if owner == "" || c.SeerrURL == "" || c.SonarrURL == "" {
+	keepers := newSeasonsFor(c)
+	if len(keepers) == 0 || c.SeerrURL == "" || c.SonarrURL == "" {
 		return
 	}
 	requests, err := seerrRequests()
@@ -117,7 +131,7 @@ func syncNewSeasons() {
 			}
 			seasons = append(seasons, ps)
 		}
-		p := planNewSeasons(owner, newItems, requests[fmt.Sprintf("tv:%d", tmdb)], seasons)
+		p := planNewSeasons(keepers, newItems, requests[fmt.Sprintf("tv:%d", tmdb)], seasons)
 		if p.setNewItems == "" && len(p.unmonitor) == 0 {
 			continue
 		}
@@ -143,7 +157,7 @@ func syncNewSeasons() {
 		case "none":
 			did = append(did, "requested only by "+strings.Join(p.others, ", ")+", new seasons now wait for a request")
 		case "all":
-			did = append(did, "requested by "+owner+", new seasons download by themselves again")
+			did = append(did, "requested by "+strings.Join(keepers, " or ")+", new seasons download by themselves again")
 		}
 		if len(p.unmonitor) > 0 {
 			var ns []string

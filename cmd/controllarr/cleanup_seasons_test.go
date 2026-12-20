@@ -39,14 +39,40 @@ func TestPlanNewSeasons(t *testing.T) {
 		{"only declined: left alone", "none", []seerrRequest{tvReq("Partner", seerrDeclined, 2)}, newSeasonsPlan{}},
 	}
 	for _, c := range cases {
-		got := planNewSeasons("owner", c.newItems, c.reqs, seasons)
+		got := planNewSeasons([]string{"owner"}, c.newItems, c.reqs, seasons)
 		if !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s: got %+v, want %+v", c.name, got, c.want)
 		}
 	}
 	// a downloaded season past the request is never touched
-	got := planNewSeasons("owner", "none", []seerrRequest{tvReq("Partner", 5, 1)}, seasons)
+	got := planNewSeasons([]string{"owner"}, "none", []seerrRequest{tvReq("Partner", 5, 1)}, seasons)
 	if !reflect.DeepEqual(got.unmonitor, []int{3, 4}) {
 		t.Errorf("season with files unmonitored: %v", got.unmonitor)
+	}
+}
+
+func TestPlanNewSeasonsSeveralUsers(t *testing.T) {
+	seasons := []planSeason{{1, false, 0}, {2, true, 0}}
+	keep := []string{"owner", "Partner"}
+	if p := planNewSeasons(keep, "all", []seerrRequest{tvReq("partner", 5, 1)}, seasons); !reflect.DeepEqual(p, newSeasonsPlan{}) {
+		t.Errorf("listed user's show changed: %+v", p)
+	}
+	if p := planNewSeasons(keep, "all", []seerrRequest{tvReq("friend", 5, 1)}, seasons); p.setNewItems != "none" || !reflect.DeepEqual(p.unmonitor, []int{2}) {
+		t.Errorf("unlisted user's show: %+v", p)
+	}
+}
+
+func TestNewSeasonsFor(t *testing.T) {
+	c := &Config{}
+	if got := newSeasonsFor(c); got != nil {
+		t.Errorf("nobody set: %v", got)
+	}
+	c.CleanupRules.Owner = "owner"
+	if got := newSeasonsFor(c); !reflect.DeepEqual(got, []string{"owner"}) {
+		t.Errorf("owner fallback: %v", got)
+	}
+	c.CleanupNewSeasonsFor = []string{"a", "b"}
+	if got := newSeasonsFor(c); !reflect.DeepEqual(got, []string{"a", "b"}) {
+		t.Errorf("list: %v", got)
 	}
 }
