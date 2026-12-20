@@ -264,7 +264,6 @@ The names are optional; without them those rules are simply left out.
 | Setting | Default | Description |
 |---|---|---|
 | `debug` | `false` | Log every step, not just what changed: qBit runs and Plex stop times with nothing to do, each step of a cleanup delete, how many days-left posters changed, what was read and what's queued after each cleanup run, calendar fetches, webhooks that aren't upgrades, and every request that isn't a page view |
-| `light_mode` | `false` | Light pages instead of dark, on every page and the phone tab bar (General on `/settings`; counts at the next page load) |
 
 ### Radarr / Sonarr webhooks
 

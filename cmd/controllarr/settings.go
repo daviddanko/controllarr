@@ -318,10 +318,6 @@ var settingsList = []setting{
 		Part: "general", Kind: "bool",
 		get: func(c *Config) string { return strconv.FormatBool(c.Debug) },
 		set: func(c *Config, v string) error { c.Debug = v == "true"; return nil }},
-	{Key: "light_mode", Label: "Light mode", Help: "Light pages instead of dark, everywhere.",
-		Part: "general", Kind: "bool",
-		get: func(c *Config) string { return strconv.FormatBool(c.LightMode) },
-		set: func(c *Config, v string) error { c.LightMode = v == "true"; return nil }},
 }
 
 // settingShown says whether a setting means something here: its part is set
