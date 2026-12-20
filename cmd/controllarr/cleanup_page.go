@@ -1277,7 +1277,7 @@ a.btn { text-decoration: none; display: inline-block; }
 {{if not .Ran}}<div class="empty" style="margin-bottom:1.1rem">The first run starts a minute after Controllarr does.</div>{{end}}
 <div class="cols">
 {{range .Cards}}<a class="ccard" href="/cleanup?c={{.ID}}">
-  <div class="fan">{{range .Posters}}<span style="--o: {{.Off}}; z-index: {{.Z}}"><img src="/history/poster?key={{.Key}}&amp;v=` + posterVersion + `" alt="" loading="lazy"></span>{{else}}<span class="none">Nothing queued</span>{{end}}{{if .More}}<em class="more">+{{.More}}</em>{{end}}</div>
+  <div class="fan">{{range .Posters}}<span style="--o: {{.Off}}; z-index: {{.Z}}"><img src="/cleanup/poster?key={{.Key}}&amp;v=` + posterVersion + `" alt="" loading="lazy"></span>{{else}}<span class="none">Nothing queued</span>{{end}}{{if .More}}<em class="more">+{{.More}}</em>{{end}}</div>
   <div class="cbody">
     <h3>{{.Name}}<span class="n">{{.Count}}</span></h3>
     <p>{{.Blurb}}</p>
