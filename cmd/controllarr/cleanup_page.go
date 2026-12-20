@@ -1032,7 +1032,7 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 .kp.del, .shade .kp.del { background: transparent; color: var(--err); box-shadow: inset 0 0 0 1px var(--err); }
 .shade .kp.del { background: rgba(20, 22, 28, .78); box-shadow: inset 0 0 0 1px var(--err), 0 4px 12px rgba(0, 0, 0, .35); }
 .kp.del:hover, .kp.del:focus-visible, .shade .kp.del:hover, .shade .kp.del:focus-visible { background: var(--err); color: #2a0b0b; }
-.tdel { margin: 0 0 0 auto; align-self: center; }
+.tdel { margin: 0 0 0 auto; flex: none; }
 .alert.note { background: var(--tint); border-color: color-mix(in srgb, var(--accent) 45%, transparent); color: var(--text); }
 .eps { font-size: .72rem; color: var(--text); font-weight: 600; }
 .tt { margin-top: .55rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1144,7 +1144,9 @@ a.btn { text-decoration: none; display: inline-block; }
 .tcard.hit { border-color: var(--tint-line); }
 .tcard > img { width: 6rem; height: 9rem; flex: none; object-fit: cover; border-radius: 10px; background: var(--surface-2); }
 .tcard .tb { min-width: 0; flex: 1; }
-.thd { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .6rem; }
+/* title and year wrap on the left; Delete stays in the top-right corner */
+.thd { display: flex; align-items: flex-start; gap: .6rem; }
+.tnm { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .6rem; min-width: 0; flex: 1; }
 .tcard .tt { margin: 0; font-size: .95rem; font-weight: 600; }
 .tcard .ts { color: var(--text-faint); }
 .tstat { display: inline-block; margin: .45rem 0 .8rem; padding: .12rem .6rem; border-radius: 99px; font-size: .74rem; font-weight: 600;
@@ -1230,7 +1232,7 @@ a.btn { text-decoration: none; display: inline-block; }
 {{range .Items}}<div class="tcard {{if .Hit}}hit{{end}}">
   <img src="/cleanup/poster?key={{.Key}}&amp;v=` + posterVersion + `" alt="" loading="lazy">
   <div class="tb">
-    <div class="thd"><span class="tt">{{.Title}}</span><span class="ts">{{.Sub}}</span>{{if and $.Deleting (not .Gone)}}<form class="tdel" method="post" action="/cleanup/delete" onsubmit="return confirm({{printf "Delete %s now? Its files are removed from disk and it's marked deleted in Seerr." .Name}})"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="c" value="{{.ColID}}"><input type="hidden" name="any" value="1"><input type="hidden" name="back" value="{{$.Back}}"><button class="kp del" title="Delete now: its files are removed from disk">Delete</button></form>{{end}}</div>
+    <div class="thd"><div class="tnm"><span class="tt">{{.Title}}</span><span class="ts">{{.Sub}}</span></div>{{if and $.Deleting (not .Gone)}}<form class="tdel" method="post" action="/cleanup/delete" onsubmit="return confirm({{printf "Delete %s now? Its files are removed from disk and it's marked deleted in Seerr." .Name}})"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="c" value="{{.ColID}}"><input type="hidden" name="any" value="1"><input type="hidden" name="back" value="{{$.Back}}"><button class="kp del" title="Delete now: its files are removed from disk">Delete</button></form>{{end}}</div>
     <div class="tstat">{{.Status}}</div>
     {{if .Facts}}<dl class="tfacts">{{range .Facts}}<div><dt>{{.K}}</dt><dd>{{.V}}</dd></div>{{end}}</dl>{{end}}
     <ul class="checks">{{range .Checks}}<li class="{{if .OK}}y{{else if .Unknown}}u{{end}}"><span>{{if .Op}}<em class="{{.Op}}">{{.Op}}</em>{{end}}{{.Label}}</span></li>{{end}}</ul>

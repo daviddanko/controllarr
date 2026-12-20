@@ -72,6 +72,12 @@ aside.rail { view-transition-name: rail; }
 @media (max-width: 900px) {
   aside.rail.navonly { display: none; }
 }
+/* Phones: no cross-fade. It holds the old page while the new one loads and
+   then animates, which made switching tabs feel slow; the dark background
+   above still keeps it from flashing white. */
+@media (max-width: 900px) {
+  @view-transition { navigation: none; }
+}
 @media (max-width: 900px) {
   .topbar { padding-top: calc(.7rem + env(safe-area-inset-top)); padding-bottom: .7rem; }
   .topbar .bar { min-height: 2.6rem; flex-wrap: nowrap; }
@@ -91,7 +97,7 @@ aside.rail { view-transition-name: rail; }
     flex: 1; display: flex; flex-direction: column; align-items: center; gap: .15rem;
     padding: .3rem 0; text-decoration: none; color: #6b7280;
     font-size: .68rem; font-weight: 600; letter-spacing: .02em;
-    -webkit-tap-highlight-color: transparent;
+    -webkit-tap-highlight-color: transparent; touch-action: manipulation;
   }
   .tabbar a svg { width: 1.35rem; height: 1.35rem; }
   .tabbar a.on { color: var(--c); }
@@ -118,6 +124,17 @@ func tabbarHTML(active string) string {
 		b.WriteString(`<a href="` + p.path + `"` + cls + ` style="--c:` + p.color + `"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">` + p.icon + `</svg>` + p.label + `</a>`)
 	}
 	b.WriteString(`</nav>`)
+	// A tab goes the moment a finger touches it, not when it lifts, and lights
+	// up at once so the tap shows even before the next page arrives.
+	b.WriteString(`<script>(function () { var bar = document.querySelector('.tabbar'), went = false;` +
+		`bar.addEventListener('pointerdown', function (e) { var a = e.target.closest('a');` +
+		`if (!a || e.pointerType === 'mouse' || a.hasAttribute('aria-current')) return;` +
+		`bar.querySelectorAll('a.on').forEach(function (o) { o.classList.remove('on'); }); a.classList.add('on');` +
+		`went = true; location.href = a.href; });` +
+		`bar.addEventListener('click', function (e) { if (went) e.preventDefault(); });` +
+		// back to this page from the cache: light its own tab again
+		`addEventListener('pageshow', function () { went = false; bar.querySelectorAll('a').forEach(function (o) { o.classList.toggle('on', o.hasAttribute('aria-current')); }); });` +
+		`})();</script>`)
 	// Fetch the other pages in the background, and render one fully as soon as
 	// the pointer rests on its link, so a click shows it at once (Chrome, Edge;
 	// other browsers ignore it).

@@ -419,7 +419,7 @@ type calCell struct {
 }
 
 // calWeek is one grid row. Before marks the rolling view's past weeks: only the
-// phone list shows them (scrolled past on load); the desktop grid hides them.
+// phone list shows them (folded away until you scroll up); the desktop grid hides them.
 type calWeek struct {
 	Before bool
 	Days   []calCell
@@ -711,7 +711,10 @@ var calTmpl = template.Must(template.New("cal").Parse(`<!doctype html>
 <meta http-equiv="refresh" content="1800">
 <title>Calendar</title>
 <link rel="icon" type="image/png" sizes="256x256" href="/favicon.png">
-<script>try { var f = localStorage.getItem('calFilter'); if (f === 'tv' || f === 'movie') document.documentElement.dataset.f = f; } catch (e) {}</script>
+<script>try { var f = localStorage.getItem('calFilter'); if (f === 'tv' || f === 'movie') document.documentElement.dataset.f = f; } catch (e) {}
+// phone: past days stay folded away until you scroll up, so the list opens at
+// today from the first paint instead of jumping there after it
+if (!location.hash && matchMedia('(max-width: 760px)').matches) document.documentElement.classList.add('fold');</script>
 ` + fontPreload + `<style>` + fontCSS + `
 :root {
   color-scheme: dark;
@@ -943,6 +946,7 @@ a.item:hover .cap-t { color: #fff; }
   }
   .cell.past .poster { opacity: 1; }
   .week.before { display: block; }
+  html.fold .week.before, html.fold .cell.past { display: none; }
   .daynum {
     position: sticky; top: var(--bar-h, 4.2rem); z-index: 20;
     justify-content: flex-start; align-items: baseline; gap: .5rem;
@@ -1098,15 +1102,28 @@ a.item:hover .cap-t { color: #fff; }
   var next = { all: 'movie', movie: 'tv', tv: 'all' };
   var cyc = document.querySelector('.cycle');
   if (cyc) cyc.addEventListener('click', function () { setFilter(next[root.dataset.f || 'all']); });
-  if (!window.matchMedia('(max-width: 760px)').matches) return;
+  if (!root.classList.contains('fold')) return;
+  // Opens at today: the past days (the rolling view's past weeks, earlier days
+  // of this month) are folded away, and come back the first time you scroll up
+  // from the top, with today held where it was on screen.
   var grid = document.querySelector('.cal-grid');
-  if (!grid || location.hash) return;
-  // open at today; the rolling view's past weeks sit above it, a scroll up away
-  var c = grid.querySelector('.cell.today');
-  var kind = root.dataset.f ? '.has-' + root.dataset.f : '';
-  if (!c) c = grid.querySelector('.cell.has-items' + kind + ':not(.past)'); // today not in this view
-  var t = c && c.querySelector('.daynum');
-  if (t) t.scrollIntoView({ block: 'start' });
+  var c = grid && grid.querySelector('.cell.today, .cell.has-items:not(.past)');
+  if (!c) { root.classList.remove('fold'); return; } // nothing upcoming here: show it all
+  if (!grid.querySelector('.cell.past.has-items')) { root.classList.remove('fold'); return; }
+  var y0 = 0;
+  function unfold() {
+    var top = c.getBoundingClientRect().top;
+    root.classList.remove('fold');
+    window.scrollBy(0, c.getBoundingClientRect().top - top);
+    window.removeEventListener('touchstart', down); window.removeEventListener('touchmove', move);
+    window.removeEventListener('wheel', wheel);
+  }
+  function down(e) { y0 = e.touches[0].clientY; }
+  function move(e) { if (window.scrollY <= 0 && e.touches[0].clientY > y0 + 6) unfold(); }
+  function wheel(e) { if (window.scrollY <= 0 && e.deltaY < 0) unfold(); }
+  window.addEventListener('touchstart', down, { passive: true });
+  window.addEventListener('touchmove', move, { passive: true });
+  window.addEventListener('wheel', wheel, { passive: true });
 })();
 </script>
 ` + tabbarHTML("/calendar") + `</body>

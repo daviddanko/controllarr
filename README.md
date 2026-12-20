@@ -29,8 +29,8 @@ whole months (up to 2 back and 4 forward). Each item is its poster with the titl
 episodes, the code (`2x01`): green for a premiere, red for a finale, blue otherwise. Several episodes
 of a show on one day share one poster with the range (`2x01`–`2x10`). Something already downloaded
 gets a green tick after its title. Today is highlighted. *All / Movies / Shows* tabs filter it (the
-choice is remembered per browser); on phones the grid becomes a per-day list and one button cycles
-the filter. Clicking an item opens it in Sonarr/Radarr. Posters are proxied through
+choice is remembered per browser); on phones the grid becomes a per-day list that opens at today (past days
+appear when you scroll up from the top) and one button cycles the filter. Clicking an item opens it in Sonarr/Radarr. Posters are proxied through
 `/calendar/poster` (the arr API key never reaches the browser) and cached in memory. Data is pulled
 live from each app's `/api/v3` and cached for 5 minutes (`?nocache=1` to force). Each half is
 optional — configure only Sonarr, only Radarr, or both.
