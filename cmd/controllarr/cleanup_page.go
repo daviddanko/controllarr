@@ -37,6 +37,7 @@ type cuRow struct {
 	Facts              []cuFact
 	Note               string
 	Episodes           int
+	Show               string // a season's show: Ended | Running
 }
 
 // cuRuleGroup is a run of rules joined the same way, read in order: "Any of"
@@ -108,7 +109,7 @@ type cuFanPoster struct {
 }
 
 // cuFanMax is how many posters a card shows: the ones leaving soonest.
-const cuFanMax = 7
+const cuFanMax = 9
 
 // cuTestItem is one item on the test page: what the rules saw and which
 // checks hold, for the collection it belongs in (or would).
@@ -376,6 +377,7 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 				row.Size = humanSize(it.Size)
 				if it.Kind == "season" {
 					row.Episodes = it.Facts.Episodes
+					row.Show = showState(it)
 				}
 				total += it.Size
 				colSize[col.ID] += it.Size
@@ -606,6 +608,18 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	render(w, pg)
+}
+
+// showState is a season's show in a word, for its badge: Ended or Running
+// (Sonarr's status); empty when Sonarr says anything else.
+func showState(it *cleanupItem) string {
+	switch it.Facts.SonarrStatus {
+	case "ended":
+		return "Ended"
+	case "continuing":
+		return "Running"
+	}
+	return ""
 }
 
 // cleanupTest builds the test page: every movie and show to pick from, and for
@@ -1013,6 +1027,14 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 }
 .badge.left { right: .5rem; background: var(--accent); color: #241109; font-variant-numeric: tabular-nums; }
 .badge.left.due { background: var(--err); color: #2a0b0b; }
+/* a season's show: Ended (quiet grey) or Running (green), top-left */
+.badge.show { left: .5rem; background: rgba(20, 22, 28, .82); color: var(--text-dim); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.badge.show.run { color: var(--ok); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ok) 55%, transparent), 0 4px 12px rgba(0, 0, 0, .35); }
+.tag.show { color: var(--text-dim); }
+.tag.show.run { color: var(--ok); }
+/* the popover's title: the name, and the season beside it */
+.ptitle { margin: 0 0 .55rem; font-size: .9rem; font-weight: 650; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ptitle span { margin-left: .5rem; font-size: .78rem; font-weight: 550; color: var(--text-dim); }
 .shade {
   position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: stretch; gap: .35rem;
   padding: 2.2rem .5rem .5rem; background: linear-gradient(to bottom, rgba(10, 11, 15, 0), rgba(10, 11, 15, .85));
@@ -1062,7 +1084,10 @@ h2 .kp { text-transform: none; }
 
 /* ── overview: one big card per collection ── */
 .ov { max-width: 1200px; margin: 0 auto; }
-.cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.1rem; }
+/* the collections share the width (two, or three with Kept) and, on a
+   laptop or bigger, the height down to the bottom line */
+main.ov.home { max-width: none; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 1.1rem; }
 .ccard {
   position: relative; display: flex; flex-direction: column; overflow: hidden; text-decoration: none;
   background: linear-gradient(rgba(255, 138, 91, .035), rgba(255, 138, 91, .035)), var(--surface); /* a slight orange hue, even all over */
@@ -1105,6 +1130,15 @@ h2 .kp { text-transform: none; }
 body:has(main.home) { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
 @media (min-width: 901px) { body:has(main.home) { padding-bottom: 1.25rem; } }
 main.home { flex: 1; width: 100%; display: flex; flex-direction: column; }
+@media (min-width: 1001px) and (min-height: 700px) {
+  main.home .cols { flex: 1; }
+  main.home .fan { --pw: clamp(7rem, 26vh, 15rem); flex: 1; height: auto; min-height: 16rem; }
+  main.home .fan .more { font-size: .8rem; right: 1rem; bottom: .9rem; }
+  main.home .cbody { flex: none; padding: .4rem 1.6rem 1.4rem; }
+  main.home .ccard h3 { font-size: 1.6rem; }
+  main.home .ccard p { font-size: .95rem; min-height: 2.9em; } /* two lines either way, so the cards line up */
+  main.home .cfoot { font-size: .95rem; }
+}
 .strip { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.4rem; margin: auto .2rem 0; padding-top: 1.4rem; font-size: .8rem; color: var(--text-dim); }
 .strip .btn { padding: .28rem .65rem; font-size: .78rem; }
 .strip .st { display: flex; align-items: center; gap: .5rem; text-decoration: none; }
@@ -1294,6 +1328,7 @@ a.btn { text-decoration: none; display: inline-block; }
   <div class="art" tabindex="0">
     <img src="/cleanup/poster?key={{.Key}}&amp;v=` + posterVersion + `" alt="" loading="lazy">
     <span class="badge left {{if .Due}}due{{end}}">{{if .Due}}Due{{else if eq .DaysLeft 0}}Today{{else}}{{.DaysLeft}}d{{end}}</span>
+    {{if .Show}}<span class="badge show {{if eq .Show "Running"}}run{{end}}" title="{{if eq .Show "Running"}}Still running: the show stays in Sonarr for its next season{{else}}Ended: the show leaves Sonarr with its last season{{end}}">{{.Show}}</span>{{end}}
     <div class="shade">
       {{if .Episodes}}<span class="eps">{{.Episodes}} {{if eq .Episodes 1}}episode{{else}}episodes{{end}}</span>{{end}}
       <div class="sacts">
@@ -1304,6 +1339,7 @@ a.btn { text-decoration: none; display: inline-block; }
     </div>
   </div>
   {{if .Checks}}<div class="pop tpop" role="tooltip">
+    <div class="ptitle">{{.Title}}{{if .Season}}<span>{{.Season}}</span>{{end}}</div>
     {{if .Facts}}<dl class="facts">{{range .Facts}}<dt>{{.K}}</dt><dd>{{.V}}</dd>{{end}}</dl>{{end}}
     <ul class="checks">{{range .Checks}}<li class="{{if .OK}}y{{else if .Unknown}}u{{end}}"><span>{{if .Op}}<em class="{{.Op}}">{{.Op}}</em>{{end}}{{.Label}}</span></li>{{end}}
     {{if not .Match}}<li class="verdict">Doesn't qualify right now</li>{{end}}</ul>
@@ -1326,6 +1362,7 @@ a.btn { text-decoration: none; display: inline-block; }
     <div class="l2">
       {{if and (not $p.Kept) (not $p.Diff)}}<span class="d tm {{if .Due}}due{{end}}">{{if .Due}}Due{{else if eq .DaysLeft 0}}today{{else}}{{.DaysLeft}}d left{{end}}</span>{{end}}
       {{if .Note}}<span class="d">{{.Note}}</span>{{else if $p.Kept}}<span class="d">Kept since {{.Since}}</span>{{else}}{{if ne $p.Sel .ColID}}<span class="d">{{.ColName}}</span>{{end}}{{if .Size}}<span class="d">{{.Size}}</span>{{end}}{{end}}
+      {{if .Show}}<span class="tag show {{if eq .Show "Running"}}run{{end}}">{{.Show}}</span>{{end}}
       {{if .Manual}}<span class="tag">added by hand</span>{{end}}
     </div>
   </div>
