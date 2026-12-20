@@ -1051,8 +1051,9 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 .shade .kp.del { background: rgba(20, 22, 28, .78); box-shadow: inset 0 0 0 1px var(--err), 0 4px 12px rgba(0, 0, 0, .35); }
 .kp.del:hover, .kp.del:focus-visible, .shade .kp.del:hover, .shade .kp.del:focus-visible { background: var(--err); color: #2a0b0b; }
 .tdel { margin: 0 0 0 auto; flex: none; }
-/* Delete show sits after the season count in a show's heading */
-h2 .hr { display: flex; align-items: center; gap: .75rem; }
+/* Delete show sits after the season count in a show's heading, on one line
+   however long the title (a show has no per-season Delete here) */
+h2 .hr { display: flex; align-items: center; gap: .75rem; flex: none; white-space: nowrap; }
 h2 .hr form { margin: 0; }
 h2 .kp { text-transform: none; }
 .alert.note { background: var(--tint); border-color: color-mix(in srgb, var(--accent) 45%, transparent); color: var(--text); }
@@ -1259,7 +1260,7 @@ a.btn { text-decoration: none; display: inline-block; }
 {{range .Items}}<div class="tcard {{if .Hit}}hit{{end}}">
   <img src="/cleanup/poster?key={{.Key}}&amp;v=` + posterVersion + `" alt="" loading="lazy">
   <div class="tb">
-    <div class="thd"><div class="tnm"><span class="tt">{{.Title}}</span><span class="ts">{{.Sub}}</span></div>{{if and $.Deleting (not .Gone)}}<form class="tdel" method="post" action="/cleanup/delete" onsubmit="return confirm({{printf "Delete %s now? Its files are removed from disk and it's marked deleted in Seerr." .Name}})"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="c" value="{{.ColID}}"><input type="hidden" name="any" value="1"><input type="hidden" name="back" value="{{$.Back}}"><button class="kp del" title="Delete now: its files are removed from disk">Delete</button></form>{{end}}</div>
+    <div class="thd"><div class="tnm"><span class="tt">{{.Title}}</span><span class="ts">{{.Sub}}</span></div>{{if and $.Deleting (not .Gone) (not $.Head)}}<form class="tdel" method="post" action="/cleanup/delete" onsubmit="return confirm({{printf "Delete %s now? Its files are removed from disk and it's marked deleted in Seerr." .Name}})"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="c" value="{{.ColID}}"><input type="hidden" name="any" value="1"><input type="hidden" name="back" value="{{$.Back}}"><button class="kp del" title="Delete now: its files are removed from disk">Delete</button></form>{{end}}</div>
     <div class="tstat">{{.Status}}</div>
     {{if .Facts}}<dl class="tfacts">{{range .Facts}}<div><dt>{{.K}}</dt><dd>{{.V}}</dd></div>{{end}}</dl>{{end}}
     <ul class="checks">{{range .Checks}}<li class="{{if .OK}}y{{else if .Unknown}}u{{end}}"><span>{{if .Op}}<em class="{{.Op}}">{{.Op}}</em>{{end}}{{.Label}}</span></li>{{end}}</ul>
