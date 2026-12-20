@@ -474,9 +474,13 @@ func seerrMarkGone(it *cleanupItem, after sonarrAfter) (string, error) {
 	return "marked deleted", nil
 }
 
+// seerrMarkDeleted uses Seerr's "Remove from *arr" call: it asks Sonarr or
+// Radarr to drop the item (already gone, so Seerr logs "nothing to remove"),
+// then marks the media and every season Deleted and keeps its requests.
+// POST /media/{id}/deleted isn't a status Seerr knows: it answers 200 and
+// changes nothing.
 func seerrMarkDeleted(mediaID int) error {
-	// Seerr answers 415 to a POST without a JSON body
-	return arrCall("POST", conf().SeerrURL+"/api/v1", conf().SeerrAPIKey, fmt.Sprintf("/media/%d/deleted", mediaID), struct{}{}, nil)
+	return arrCall("DELETE", conf().SeerrURL+"/api/v1", conf().SeerrAPIKey, fmt.Sprintf("/media/%d/file", mediaID), nil, nil)
 }
 
 // seerrOtherSeasonsOpen says whether a request that isn't declined or done

@@ -66,7 +66,7 @@ func (f *fakeArrs) server(t *testing.T) *httptest.Server {
 		case r.Method == "GET" && p == "/plex/library/metadata/500":
 			io.WriteString(w, `{"MediaContainer":{"librarySectionID":5,"Metadata":[{"Location":[{"path":"/tv/The Wire"}]}]}}`)
 		case r.Method == "PUT", r.Method == "DELETE", strings.HasSuffix(p, "/refresh"),
-			r.Method == "POST" && strings.HasPrefix(p, "/seerr/api/v1/media/") && strings.HasSuffix(p, "/deleted"):
+			r.Method == "DELETE" && strings.HasPrefix(p, "/seerr/api/v1/media/") && strings.HasSuffix(p, "/file"):
 			w.WriteHeader(http.StatusOK)
 		default:
 			t.Errorf("unexpected call %s", call)
@@ -129,7 +129,7 @@ func TestDeleteMovieLikeMaintainerr(t *testing.T) {
 		"DELETE /radarr/api/v3/movie/77?deleteFiles=true&addImportExclusion=false",
 		// the record and its request stay, marked deleted: Seerr's trash bin,
 		// as with Maintainerr
-		"POST /seerr/api/v1/media/12/deleted",
+		"DELETE /seerr/api/v1/media/12/file",
 		"GET /plex/library/sections/3/refresh?path=%2Fmovies%2FDune+%282021%29",
 	}
 	got := f.writes() // the Plex rescan is a GET, checked below
@@ -163,7 +163,7 @@ func TestDeleteSeasonEndedShowGoesWhenEmpty(t *testing.T) {
 		"DELETE /sonarr/api/v3/episodefile/2",
 		"DELETE /sonarr/api/v3/episodefile/3",
 		"DELETE /sonarr/api/v3/series/9?deleteFiles=true&addImportListExclusion=false",
-		"POST /seerr/api/v1/media/30/deleted",
+		"DELETE /seerr/api/v1/media/30/file",
 		"GET /plex/library/sections/5/refresh?path=%2Ftv%2FThe+Wire",
 	}
 	if len(got) < 5 || strings.Join(got[:5], "\n") != strings.Join(want[:5], "\n") {
@@ -327,7 +327,7 @@ func TestDeleteNowFromTestMedia(t *testing.T) {
 	if msg := cleanupDeleteNow("42", "movies", true); !strings.HasPrefix(msg, "Deleted ") {
 		t.Fatalf("with any: %q", msg)
 	}
-	if f.countCalls("DELETE /radarr/api/v3/movie/77") != 1 || f.countCalls("POST /seerr/api/v1/media/12/deleted") != 1 {
+	if f.countCalls("DELETE /radarr/api/v3/movie/77") != 1 || f.countCalls("DELETE /seerr/api/v1/media/12/file") != 1 {
 		t.Errorf("calls: %v", f.calls)
 	}
 	if msg := cleanupDeleteNow("42", "movies", true); !strings.Contains(msg, "gone already") {
