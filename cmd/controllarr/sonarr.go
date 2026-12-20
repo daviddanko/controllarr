@@ -12,11 +12,15 @@ type SonarrWebhookPayload struct {
 	EventType string `json:"eventType"`
 	IsUpgrade bool   `json:"isUpgrade"`
 	Series    struct {
-		Title string `json:"title"`
+		ID     int    `json:"id"`
+		Title  string `json:"title"`
+		TvdbID int    `json:"tvdbId"`
+		TmdbID int    `json:"tmdbId"`
 	} `json:"series"`
 	Episodes []struct {
-		SeasonNumber  int `json:"seasonNumber"`
-		EpisodeNumber int `json:"episodeNumber"`
+		SeasonNumber  int    `json:"seasonNumber"`
+		EpisodeNumber int    `json:"episodeNumber"`
+		Title         string `json:"title"`
 	} `json:"episodes"`
 	EpisodeFile struct {
 		Quality   string           `json:"quality"`
@@ -52,6 +56,9 @@ func handleSonarrWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !payload.IsUpgrade {
+		if payload.EventType == "Download" {
+			queueEpisodeEmails(payload)
+		}
 		logArrDebug("Sonarr: webhook %s for %s — not an upgrade, nothing to send", payload.EventType, payload.Series.Title)
 		w.WriteHeader(http.StatusNoContent)
 		return

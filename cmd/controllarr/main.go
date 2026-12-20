@@ -43,6 +43,7 @@ func main() {
 	logSettingsProblems()
 	setupHistory()
 	setupCleanup()
+	setupEpisodeEmails()
 
 	// Startup checks run in the background with a few silent retries (see
 	// startupProbe) so a host reboot, where neighbours come up after us, does

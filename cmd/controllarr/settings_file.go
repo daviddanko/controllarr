@@ -25,7 +25,7 @@ type settingsFile struct {
 	Sonarr   linkPublic       `json:"sonarr"`
 	Radarr   linkPublic       `json:"radarr"`
 	Prowlarr prowlarrSettings `json:"prowlarr"`
-	Seerr    link             `json:"seerr"`
+	Seerr    seerrSettings    `json:"seerr"`
 	Plex     plexSettings     `json:"plex"`
 	Cleanup  cleanupSettings  `json:"cleanup"`
 	Qbit     qbitSettings     `json:"qbittorrent"`
@@ -35,6 +35,11 @@ type settingsFile struct {
 
 type link struct {
 	URL string `json:"url"`
+}
+
+type seerrSettings struct {
+	URL           string   `json:"url"`
+	EpisodeEmails []string `json:"episode_emails"` // Seerr users told about each new episode of what they requested
 }
 
 type linkPublic struct {
@@ -94,6 +99,7 @@ type qbitSettings struct {
 func defaultSettingsFile() settingsFile {
 	f := settingsFile{}
 	f.Prowlarr = prowlarrSettings{IndexersAlwaysOn: []string{}, AllOnMinutes: 5}
+	f.Seerr.EpisodeEmails = []string{}
 	f.Plex = plexSettings{
 		StopTimes:       []string{"00:00", "01:00"},
 		StopUsers:       []string{},
@@ -179,6 +185,7 @@ func (f settingsFile) apply(c *Config) error {
 	c.EnableDuration = time.Duration(f.Prowlarr.AllOnMinutes * float64(time.Minute))
 
 	c.SeerrURL = trimURL(f.Seerr.URL)
+	c.SeerrEpisodeEmails = cleanList(f.Seerr.EpisodeEmails)
 
 	c.PlexURL = trimURL(f.Plex.URL)
 	c.PlexStopTimes = nil
@@ -280,7 +287,7 @@ func settingsFromConfig(c *Config) settingsFile {
 	f.Sonarr = linkPublic{l.Sonarr, l.SonarrPublic}
 	f.Radarr = linkPublic{l.Radarr, l.RadarrPublic}
 	f.Prowlarr = prowlarrSettings{l.Prowlarr, append([]string{}, c.DefaultIndexerNames...), c.EnableDuration.Minutes()}
-	f.Seerr = link{l.Seerr}
+	f.Seerr = seerrSettings{l.Seerr, append([]string{}, c.SeerrEpisodeEmails...)}
 	times := []string{}
 	for _, t := range c.PlexStopTimes {
 		times = append(times, fmt.Sprintf("%02d:%02d", t.hour, t.min))

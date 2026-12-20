@@ -227,6 +227,11 @@ var settingsList = []setting{
 		Part: "cleanup", Kind: "list",
 		get: func(c *Config) string { return strings.Join(c.CleanupNewSeasonsFor, ", ") },
 		set: func(c *Config, v string) error { c.CleanupNewSeasonsFor = splitList(v); return nil }},
+	{Key: "seerr.episode_emails", Label: "New-episode emails for",
+		Help: "Seerr users, comma-separated. When Sonarr adds an episode of a show they requested, they get Seerr's \"available\" email for it, sent with Seerr's email settings (Seerr's own email still covers a requested season's first episodes). Empty: off.",
+		Part: "cleanup", Kind: "list",
+		get: func(c *Config) string { return strings.Join(c.SeerrEpisodeEmails, ", ") },
+		set: func(c *Config, v string) error { c.SeerrEpisodeEmails = splitList(v); return nil }},
 
 	// Plex
 	{Key: "plex.stop_times", Label: "Stop streams at", Help: "Comma-separated, e.g. 23:00, 01:30. Empty: never.",

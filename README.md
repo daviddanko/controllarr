@@ -20,7 +20,18 @@
 Listens on port **5678**. A GET to `/enable-prowlarr` enables all Prowlarr indexers for a configurable window (default 5 min), then restores only the default indexers. Hitting the endpoint while the window is active resets the timer.
 
 ### Radarr / Sonarr — upgrade notifications via ntfy
-Receives Radarr webhook events at `POST /radarr-webhook` and Sonarr webhook events at `POST /sonarr-webhook`. Both apps require "On File Import" and "On File Upgrade" to be checked, so filtering is done server-side: only upgrades (`isUpgrade: true`) trigger an ntfy push. Fresh downloads are silently ignored.
+Receives Radarr webhook events at `POST /radarr-webhook` and Sonarr webhook events at `POST /sonarr-webhook`. Both apps require "On File Import" and "On File Upgrade" to be checked, so filtering is done server-side: only upgrades (`isUpgrade: true`) trigger an ntfy push. Fresh downloads get no push (from Sonarr they feed the [new-episode emails](#seerr--sonarr--new-episode-emails)).
+
+### Seerr / Sonarr — new-episode emails
+Seerr emails a requester once, when the season they requested first turns up. A show still airing then adds an episode every week without a word, and whoever doesn't check Plex misses them. For the Seerr users in `seerr.episode_emails`, controllarr sends that email itself when Sonarr imports a new episode (not an upgrade) of a show they requested:
+
+- It is **Seerr's own "available" email**: the same template, sender and SMTP server, all read from Seerr's settings when it's sent (so no mail settings or passwords of its own), with the new episodes listed under *Requested By*. The subject reads *New Episode Now Available - Show (Year) [Seerr]*.
+- It goes only to users whose Seerr notification settings let *Request Available* emails through, as Seerr checks it, and only if Seerr's email agent is on.
+- It's sent 10 minutes after the last import, so a batch of episodes is one email and Plex has had time to scan them.
+- The first files of a season the user requested are left out, because Seerr sends its own email for those. Episodes of a season they didn't request (one that downloaded by itself, see `cleanup.new_seasons_for`) are emailed from the first.
+- Each episode is emailed to each user once. The queue and what was sent are kept in `/config/episode-emails.json`, so a restart doesn't lose them. A failure (Seerr, Sonarr or the mail server) is retried every 30 minutes, 4 tries at most.
+
+Needs `seerr.url` and `sonarr.url`, with Sonarr's webhook pointed at `/sonarr-webhook` with *On File Import* ticked (as above). Requests that are pending, declined or 4K don't count.
 
 ### Sonarr / Radarr — upcoming calendar
 Serves **`/calendar`** (also at `/`): a wall-calendar grid (Mon–Sun) of upcoming monitored Sonarr
@@ -171,7 +182,7 @@ Everything below except `plex.history` can also be changed on [`/settings`](#set
   "sonarr":   { "url": "http://sonarr:8989", "public_url": "https://sonarr.example.com" },
   "radarr":   { "url": "http://radarr:7878", "public_url": "https://radarr.example.com" },
   "prowlarr": { "url": "http://prowlarr:9696", "indexers_always_on": ["indexer1"], "all_on_minutes": 5 },
-  "seerr":    { "url": "http://seerr:5055" },
+  "seerr":    { "url": "http://seerr:5055", "episode_emails": [] },
   "plex": {
     "url": "http://plex:32400",
     "stop_times": ["00:00", "01:00"],
@@ -247,6 +258,7 @@ Everything below except `plex.history` can also be changed on [`/settings`](#set
 | `cleanup.shared_user` | `""` | Seerr user without a Plex account of their own: their requests count as watched once the owner has watched them |
 | `cleanup.new_seasons_for` | `[]` | Seerr users whose requested shows get new seasons by themselves; anyone else's wait for a request. Empty: off |
 | `cleanup.always_user` | `""` | Seerr/Plex user whose requests leave on schedule, watched or not (their running shows are handled as ended) |
+| `seerr.episode_emails` | `[]` | Seerr users (display name or username) who get [new-episode emails](#seerr--sonarr--new-episode-emails) for shows they requested. Empty: off. On `/settings` it sits in the Cleanup card |
 
 The names are optional; without them those rules are simply left out.
 

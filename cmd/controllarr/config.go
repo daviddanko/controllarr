@@ -56,6 +56,8 @@ type Config struct {
 	CleanupNewSeasonsFor []string  // Seerr users whose shows get new seasons by themselves; empty: off
 	CleanupRules         cleanupRuleSettings
 
+	SeerrEpisodeEmails []string // Seerr users emailed when a new episode of a show they requested arrives; empty: off
+
 	Debug bool
 
 	// Links as settings.json has them. The fields above are what this run
