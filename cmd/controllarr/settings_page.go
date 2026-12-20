@@ -47,6 +47,7 @@ type stPage struct {
 	Changed  int
 	Overlays int    // Plex posters with days left on them: Purge posters shows
 	Purged   string // what Purge posters did
+	Version  string // the build running
 }
 
 var settingsParts = []struct{ ID, Name, Blurb string }{
@@ -64,7 +65,7 @@ var settingsParts = []struct{ ID, Name, Blurb string }{
 func handleSettings(w http.ResponseWriter, r *http.Request) {
 	var errs map[string]string
 	values := map[string]string{}
-	pg := stPage{Path: settingsPath, Saved: r.URL.Query().Get("saved") != "", Purged: r.URL.Query().Get("purged")}
+	pg := stPage{Version: version, Path: settingsPath, Saved: r.URL.Query().Get("saved") != "", Purged: r.URL.Query().Get("purged")}
 	if cleanupOn {
 		pg.Overlays = overlayCount()
 	}
@@ -355,7 +356,7 @@ code { font-size: .74rem; color: var(--text-dim); }
 </div>
 </form>
 {{if .Overlays}}<form method="post" action="/cleanup/purge-posters" id="purge" onsubmit="return confirm({{printf "Put the original poster back on %d items in Plex, and turn Days-left posters off?" .Overlays}})"></form>{{end}}
-<p class="note">Saved in <code>{{if .Path}}{{.Path}}{{else}}settings.json{{end}}</code>{{if not .Path}} (not kept: nothing mounted at /config){{end}}. A changed link counts after a restart; API keys and the Plex token stay in the env.</p>
+<p class="note">Saved in <code>{{if .Path}}{{.Path}}{{else}}settings.json{{end}}</code>{{if not .Path}} (not kept: nothing mounted at /config){{end}}. A changed link counts after a restart; API keys and the Plex token stay in the env.<br>Controllarr {{.Version}}</p>
 </main>
 <script>
 (function () {

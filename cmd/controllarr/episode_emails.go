@@ -38,9 +38,9 @@ import (
 //   - Sonarr's webhook ("On File Import") queues the episode; 10 minutes
 //     after the last import the queue is sent, so a season pack is one email
 //     and Plex has had time to scan it;
-//   - the email is Seerr's own "available" email (same template, sender and
-//     SMTP server, all read from Seerr when it's sent, so no settings or
-//     secrets of its own), saying which episodes are new;
+//   - it's sent as Seerr (same sender and SMTP server, read from Seerr when
+//     it's sent, so no settings or secrets of its own): a short email with the
+//     show's poster and the new episodes;
 //   - it goes only to users whose Seerr notification settings let "Request
 //     Available" emails through, as Seerr would check;
 //   - the first files of a season the user requested are left out: that's
@@ -582,13 +582,6 @@ func fetchEmailPoster(u string) []byte {
 	return b
 }
 
-func (s *seerrShow) title() string {
-	if s.Year != "" {
-		return fmt.Sprintf("%s (%s)", s.Name, s.Year)
-	}
-	return s.Name
-}
-
 // ── Sonarr ────────────────────────────────────────────────────────────────────
 
 // sonarrFilesBySeason: season → the episodes that have a file.
@@ -631,7 +624,6 @@ type seerrEmailOptions struct {
 	AllowSelfSigned bool   `json:"allowSelfSigned"`
 	AuthUser        string `json:"authUser"`
 	AuthPass        string `json:"authPass"`
-	UsePublicLogo   bool   `json:"usePublicLogo"`
 }
 
 type seerrMail struct {
@@ -672,34 +664,41 @@ func seerrMailer() (*seerrMail, error) {
 		appTitle: main.ApplicationTitle, appURL: strings.TrimRight(main.ApplicationURL, "/")}, nil
 }
 
-const seerrPublicLogo = "https://raw.githubusercontent.com/seerr-team/seerr/develop/public/logo_full.png"
+// The email: one short line, then a card with the poster, the show and the
+// new episodes, and a faint line saying why it came. Tables and inline styles
+// only, so Gmail, Apple Mail and Outlook draw it alike; controllarr's dark
+// colours with Seerr's indigo.
+var episodeEmailTmpl = template.Must(template.New("email").Parse(`<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="x-apple-disable-message-reformatting"><meta name="format-detection" content="telephone=no, date=no, address=no, email=no"><meta name="color-scheme" content="dark"><meta name="supported-color-schemes" content="dark"><title>{{.Subject}}</title></head>
+<body style="margin: 0; padding: 0; background-color: #14161c;">
+<div style="display: none; max-height: 0; overflow: hidden; opacity: 0;">{{.Preheader}}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#14161c" style="background-color: #14161c;"><tr><td align="center" style="padding: 32px 16px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 460px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, Helvetica, Arial, sans-serif; color: #e8eaef;">
+<tr><td style="padding: 0 4px 18px; font-size: 16px; line-height: 1.5; color: #e8eaef;">{{if .Greeting}}Hi {{.Greeting}},<br>{{end}}{{.Intro}}</td></tr>
+<tr><td bgcolor="#1c1f27" style="background-color: #1c1f27; border-radius: 16px; padding: 16px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+{{if .ImageURL}}<td width="108" valign="top" style="width: 108px; padding-right: 16px;"><img src="{{.ImageURL}}" width="108" alt="" style="display: block; width: 108px; height: auto; border: 0; border-radius: 10px;"></td>{{end}}
+<td valign="top">
+<div style="font-size: 11px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: #818cf8;">{{.Label}}</div>
+<div style="margin-top: 6px; font-size: 22px; font-weight: 700; line-height: 1.2; color: #ffffff;">{{.Show}}</div>
+{{if .Year}}<div style="margin-top: 2px; font-size: 13px; color: #6b7280;">{{.Year}}</div>{{end}}
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top: 14px;">
+{{range .Episodes}}<tr><td valign="top" style="padding: 3px 10px 3px 0; white-space: nowrap; font-size: 13px; line-height: 20px; font-weight: 700; color: #818cf8;">{{.Code}}</td><td valign="top" style="padding: 3px 0; font-size: 15px; line-height: 20px; color: #e8eaef;">{{.Title}}</td></tr>
+{{end}}</table>
+</td></tr></table>
+</td></tr>
+{{if .ActionURL}}<tr><td align="center" style="padding-top: 20px;"><a href="{{.ActionURL}}" style="display: inline-block; padding: 10px 22px; border-radius: 10px; background-color: #818cf8; color: #14161c; font-size: 14px; font-weight: 700; text-decoration: none;">Open in {{.AppTitle}}</a></td></tr>{{end}}
+<tr><td align="center" style="padding: 22px 8px 0; font-size: 12px; line-height: 1.5; color: #6b7280;">{{.Footer}}</td></tr>
+</table>
+</td></tr></table>
+</body></html>`))
 
-// Seerr's templates/email/media-request/html.pug, as it renders, trimmed:
-// no "Requested By" (it's the reader) and no timestamp, and the poster is
-// attached to the email rather than linked, so it shows where remote images
-// are blocked.
-var episodeEmailTmpl = template.Must(template.New("email").Parse(`<!DOCTYPE html><head><meta charset="utf-8"><meta name="x-apple-disable-message-reformatting"><meta http-equiv="x-ua-compatible" content="ie=edge"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="format-detection" content="telephone=no, date=no, address=no, email=no"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light only"><style>.title:hover * {
-text-decoration: underline;
-}
-@media only screen and (max-width:600px) {
-table {
-font-size: 20px !important;
-width: 100% !important;
-}
-}</style></head><div bgcolor="#111827" style="display: block; background-color: #111827; padding: 2.5rem 0;"><table bgcolor="#111827" style="margin: 0 auto; font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, Oxygen, Ubuntu, Cantarell, &quot;Helvetica Neue&quot;, Arial, sans-serif; color: #fff; font-size: 16px; width: 26rem;"><tr><td style="text-align: center;">{{if .LogoURL}}{{if .AppURL}}<a href="{{.AppURL}}" style="margin: 0 1rem;"><img src="{{.LogoURL}}" style="width: 26rem; image-rendering: crisp-edges; image-rendering: -webkit-optimize-contrast;"></a>{{else}}<img src="{{.LogoURL}}" style="margin: 0 1rem; width: 26rem; image-rendering: crisp-edges; image-rendering: -webkit-optimize-contrast;">{{end}}{{else}}<div style="margin: 0 1rem 2.5rem; font-size: 3em; font-weight: 700;">{{.AppTitle}}</div>{{end}}</td></tr>{{if .Greeting}}<tr><td style="text-align: center;"><div style="margin: 1rem 0 0; font-size: 1.25em;">Hi, {{.Greeting}}!</div></td></tr>{{end}}<tr><td style="text-align: center;"><div style="margin: 1rem 0 0; font-size: 1.25em;">{{.Body}}</div></td></tr><tr><td><div bgcolor="#111827" style="box-sizing: border-box; margin: 1.5rem 0 0; width: 100%; color: #fff; border-radius: .75rem; padding: 1rem; border: 1px solid rgb(100,100,100); background-color: #111827;"><table bgcolor="#111827" style="color: #fff; width: 100%; background-color: #111827;"><tr><td style="vertical-align: top;">{{if .ActionURL}}<a href="{{.ActionURL}}" style="display: block; max-width: 20rem; color: #fff; font-weight: 700; text-decoration: none; margin: 0 1rem 0.25rem 0; font-size: 1.3em; line-height: 1.25em; margin-bottom: 5px;" class="title">{{.MediaName}}</a>{{else}}<div style="max-width: 20rem; color: #fff; font-weight: 700; margin: 0 1rem 0.25rem 0; font-size: 1.3em; line-height: 1.25em; margin-bottom: 5px;">{{.MediaName}}</div>{{end}}<div style="color: #d1d5db; font-size: .975em; line-height: 1.45em; padding-top: .25rem; padding-bottom: .25rem; margin-right: 1rem;">{{range .Extra}}<span style="display: block;"><b style="color: #9ca3af; font-weight: 700;">{{.Name}}&nbsp;</b>{{.Value}}</span>{{end}}</div></td>{{if .ImageURL}}<td style="width: 7rem; vertical-align: top;"><div style="display: block; width: 7rem; overflow: hidden; border-radius: .375rem;"><img alt="" src="{{.ImageURL}}" width="112" style="box-sizing: border-box; padding: 0px; border: none; margin: auto; display: block; width: 7rem; max-width: 100%; height: auto; border-radius: .375rem;"></div></td>{{end}}</tr></table></div></td></tr>{{if .ActionURL}}<tr><td><a href="{{.ActionURL}}" style="display: block; margin: 1.5rem 3rem 0; text-decoration: none; font-size: 1.0em; line-height: 2.25em;"><span style="padding: 0.2rem; font-weight: 500; text-align: center; border-radius: 10px; background-color: rgb(99,102,241); color: #fff; display: block; border: 1px solid rgba(255,255,255,0.2);">View Media in {{.AppTitle}}</span></a></td></tr>{{end}}</table></div>`))
-
-type epEmailExtra struct{ Name, Value string }
+type epEmailEpisode struct{ Code, Title string }
 
 type epEmailView struct {
-	AppTitle, AppURL, LogoURL, Greeting, Body, MediaName, ActionURL string
-	ImageURL                                                        template.URL // cid: isn't a scheme html/template lets through by itself
-	Extra                                                           []epEmailExtra
-}
-
-// unlink is Seerr's .replace(/\.|@/g, x => x + '\ufeff'): no auto-links in
-// names that look like addresses.
-func unlink(s string) string {
-	return strings.NewReplacer(".", ".\ufeff", "@", "@\ufeff").Replace(s)
+	Subject, Preheader, Greeting, Intro, Label, Show, Year, AppTitle, Footer, ActionURL string
+	ImageURL                                                                            template.URL // cid: isn't a scheme html/template lets through by itself
+	Episodes                                                                            []epEmailEpisode
 }
 
 type epEmail struct {
@@ -709,20 +708,28 @@ type epEmail struct {
 
 const epPosterCID = "poster@controllarr"
 
+func epTitle(e epImport) string {
+	if t := strings.TrimSpace(e.Title); t != "" && !strings.EqualFold(t, "TBA") {
+		return t
+	}
+	return fmt.Sprintf("Episode %d", e.Episode)
+}
+
 func buildEpisodeEmail(m *seerrMail, show *seerrShow, u epRecipient, eps []epImport) epEmail {
-	event, body := "New Episode Now Available", "A new episode of the following series you requested is now available:"
-	if len(eps) > 1 {
-		event, body = "New Episodes Now Available", "New episodes of the following series you requested are now available:"
+	v := epEmailView{Show: show.Name, Year: show.Year, AppTitle: m.appTitle,
+		Footer: fmt.Sprintf("You get this because you requested %s on %s.", show.Name, m.appTitle)}
+	if len(eps) == 1 {
+		v.Label = "New episode"
+		v.Intro = fmt.Sprintf("A new episode of %s is ready to watch.", show.Name)
+		v.Subject = fmt.Sprintf("New episode of %s: %s %s", show.Name, eps[0].code(), epTitle(eps[0]))
+	} else {
+		v.Label = fmt.Sprintf("%d new episodes", len(eps))
+		v.Intro = fmt.Sprintf("%d new episodes of %s are ready to watch.", len(eps), show.Name)
+		v.Subject = fmt.Sprintf("%d new episodes of %s", len(eps), show.Name)
 	}
-	v := epEmailView{AppTitle: m.appTitle, AppURL: m.appURL, Body: body, MediaName: show.title()}
-	switch {
-	case m.opt.UsePublicLogo:
-		v.LogoURL = seerrPublicLogo
-	case m.appURL != "":
-		v.LogoURL = m.appURL + "/logo_full.svg"
-	}
-	if u.Name != u.Email {
-		v.Greeting = unlink(u.Name)
+	v.Preheader = v.Intro
+	if u.Name != "" && u.Name != u.Email {
+		v.Greeting = u.Name
 	}
 	var inline []byte
 	switch {
@@ -737,30 +744,27 @@ func buildEpisodeEmail(m *seerrMail, show *seerrShow, u epRecipient, eps []epImp
 	}
 	for i, e := range eps {
 		if i == epEmailMaxShown && len(eps) > epEmailMaxShown+1 {
-			v.Extra = append(v.Extra, epEmailExtra{"…", fmt.Sprintf("and %d more", len(eps)-i)})
+			v.Episodes = append(v.Episodes, epEmailEpisode{"", fmt.Sprintf("and %d more", len(eps)-i)})
 			break
 		}
-		t := strings.TrimSpace(e.Title)
-		if t == "" || strings.EqualFold(t, "TBA") {
-			t = fmt.Sprintf("Episode %d", e.Episode)
-		}
-		v.Extra = append(v.Extra, epEmailExtra{e.code(), t})
+		v.Episodes = append(v.Episodes, epEmailEpisode{e.code(), epTitle(e)})
 	}
 	var html bytes.Buffer
 	episodeEmailTmpl.Execute(&html, v)
 
 	var text strings.Builder
 	if v.Greeting != "" {
-		fmt.Fprintf(&text, "Hi, %s!\n\n", u.Name)
+		fmt.Fprintf(&text, "Hi %s,\n", v.Greeting)
 	}
-	fmt.Fprintf(&text, "%s\n\n%s\n", body, v.MediaName)
-	for _, x := range v.Extra {
-		fmt.Fprintf(&text, "%s %s\n", x.Name, x.Value)
+	fmt.Fprintf(&text, "%s\n\n", v.Intro)
+	for _, x := range v.Episodes {
+		fmt.Fprintf(&text, "%s %s\n", x.Code, x.Title)
 	}
 	if v.ActionURL != "" {
-		fmt.Fprintf(&text, "\nView Media in %s: %s\n", m.appTitle, v.ActionURL)
+		fmt.Fprintf(&text, "\nOpen in %s: %s\n", m.appTitle, v.ActionURL)
 	}
-	return epEmail{Subject: fmt.Sprintf("%s - %s [%s]", event, v.MediaName, m.appTitle), HTML: html.String(), Text: text.String(), Poster: inline}
+	fmt.Fprintf(&text, "\n%s\n", v.Footer)
+	return epEmail{Subject: v.Subject, HTML: html.String(), Text: text.String(), Poster: inline}
 }
 
 // send builds the MIME message (text and HTML, like Seerr's) and sends it.

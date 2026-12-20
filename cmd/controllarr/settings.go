@@ -228,7 +228,7 @@ var settingsList = []setting{
 		get: func(c *Config) string { return strings.Join(c.CleanupNewSeasonsFor, ", ") },
 		set: func(c *Config, v string) error { c.CleanupNewSeasonsFor = splitList(v); return nil }},
 	{Key: "seerr.episode_emails", Label: "New-episode emails for",
-		Help: "When Sonarr adds an episode of a show they requested, they get Seerr's \"available\" email for it, sent with Seerr's email settings (Seerr's own email still covers a requested season's first episodes). Nobody: off.",
+		Help: "When Sonarr adds an episode of a show they requested, they get an email with the show's poster and the new episodes, sent with Seerr's email settings (Seerr's own email still covers a requested season's first episodes). Nobody: off.",
 		Part: "seerr", Kind: "seerrusers",
 		get: func(c *Config) string { return strings.Join(c.SeerrEpisodeEmails, ", ") },
 		set: func(c *Config, v string) error { c.SeerrEpisodeEmails = splitList(v); return nil }},

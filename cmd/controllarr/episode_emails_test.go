@@ -160,7 +160,7 @@ func TestEpisodeEmailWeekTwo(t *testing.T) {
 		t.Fatalf("got %d emails, want 1", len(got))
 	}
 	e := got[0]
-	if e.Subject != "New Episode Now Available - The Show (2026) [Seerr]" {
+	if e.Subject != "New episode of The Show: S01E03 Part 3" {
 		t.Errorf("subject %q", e.Subject)
 	}
 	for _, bad := range []string{"Requested By", "GMT"} {
@@ -168,7 +168,7 @@ func TestEpisodeEmailWeekTwo(t *testing.T) {
 			t.Errorf("HTML still has %q", bad)
 		}
 	}
-	for _, want := range []string{"Hi, Monika!", "S01E03", "Part 3", "The Show (2026)", "w600_and_h900_bestv2/p.jpg"} {
+	for _, want := range []string{"Hi Monika,", "S01E03", "Part 3", "The Show", "2026", "w600_and_h900_bestv2/p.jpg", "requested The Show on Seerr"} {
 		if !strings.Contains(e.HTML, want) {
 			t.Errorf("HTML lacks %q", want)
 		}

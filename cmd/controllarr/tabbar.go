@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/base64"
 	"encoding/json"
+	"html"
 	"strings"
 )
 
@@ -71,6 +72,11 @@ aside.rail { view-transition-name: rail; }
   .rail .rnav a:hover { background: rgba(255, 255, 255, .05); color: #e8eaef; }
   .rail .rnav a.on { background: var(--c); color: #14161c; }
   .rail .rnav a.on svg { color: #14161c; stroke-width: 2.2; }
+  /* the build, faint, at the foot of the sidebar */
+  .rail .rver {
+    position: fixed; left: 0; bottom: 0; width: var(--rail); box-sizing: border-box; padding: .9rem 1.25rem;
+    font-size: .68rem; letter-spacing: .02em; color: #4b5160; font-variant-numeric: tabular-nums; pointer-events: none;
+  }
   /* The page's own sections start under a line. */
   .rail .rhead:not(:last-child) { margin: 0 -1rem 1.1rem; padding: 0 1rem 1rem; border-bottom: 1px solid #262a35; }
 }
@@ -160,7 +166,7 @@ func railHead(active string) string {
 		}
 		b.WriteString(`<a href="` + p.path + `"` + cls + ` style="--c:` + p.color + `"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">` + p.icon + `</svg>` + p.label + `</a>`)
 	}
-	b.WriteString(`</nav></div>`)
+	b.WriteString(`</nav><div class="rver" title="The build running">` + html.EscapeString(version) + `</div></div>`)
 	return b.String()
 }
 
