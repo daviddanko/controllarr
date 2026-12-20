@@ -130,7 +130,6 @@ func main() {
 	http.HandleFunc("/plex/stop", handlePlexStop)
 	http.HandleFunc("/icon.png", handleIcon)
 	http.HandleFunc("/favicon.png", handleFavicon)
-	http.HandleFunc("/favicon.svg", handleFaviconSVG)
 	http.HandleFunc("/fonts/inter-latin.woff2", handleFont(interLatin))
 	http.HandleFunc("/fonts/inter-latin-ext.woff2", handleFont(interLatinExt))
 	http.HandleFunc("/apple-touch-icon.png", handleIcon)

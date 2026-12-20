@@ -1,8 +1,6 @@
 package main
 
 import (
-	"encoding/base64"
-	"net/http"
 	"strings"
 )
 
@@ -185,26 +183,4 @@ func dialSVG(page, attrs string) string {
 	}
 	return `<svg xmlns="http://www.w3.org/2000/svg" ` + attrs + `><defs><linearGradient id="dialg" x1="0" y1="12" x2="0" y2="88" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="` + c[0] + `"/><stop offset="1" stop-color="` + c[1] + `"/></linearGradient></defs>` +
 		`<g fill="url(#dialg)" stroke="url(#dialg)" stroke-linecap="round"><path d="M74.5 29.4A32 32 0 1 0 74.5 70.6" fill="none" stroke-width="12"/><path d="M50 50L64 36" stroke-width="4"/><circle cx="50" cy="50" r="10" stroke="none"/></g></svg>`
-}
-
-// faviconLink is a page's tab icon, its dial written into the page as a data
-// URL. With a URL of its own per page (/favicon.svg?p=, cached or not) Zen
-// showed the address in the tab and blinked on every page change.
-func faviconLink(page string) string {
-	return `<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,` +
-		base64.StdEncoding.EncodeToString([]byte(dialSVG(page, `viewBox="11 11 70 78"`))) + `">`
-}
-
-// handleFaviconSVG serves a page's dial as its tab icon: /favicon.svg?p=cleanup.
-func handleFaviconSVG(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "image/svg+xml")
-	// cached: with no-cache Zen/Firefox fetched it again on every page change
-	// and the tab flickered while it did. The link carries ?p= (and a v= to
-	// bump when the colours change).
-	w.Header().Set("Cache-Control", "public, max-age=604800")
-	page := ""
-	if p := r.URL.Query().Get("p"); p != "" {
-		page = "/" + p
-	}
-	w.Write([]byte(dialSVG(page, `viewBox="11 11 70 78"`)))
 }

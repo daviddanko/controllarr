@@ -1117,7 +1117,6 @@ var historyTmpl = template.Must(template.New("history").Funcs(template.FuncMap{"
 <meta name="apple-mobile-web-app-title" content="History">
 <link rel="manifest" href="/manifest.webmanifest">
 <title>History</title>
-` + faviconLink("/history") + `
 <link rel="icon" type="image/png" sizes="256x256" href="/favicon.png?v=2">
 ` + fontPreload + `<style>` + fontCSS + `
 :root {

@@ -831,7 +831,6 @@ var cleanupTmpl = template.Must(template.New("cleanup").Funcs(template.FuncMap{
 <meta name="apple-mobile-web-app-title" content="Cleanup">
 <link rel="manifest" href="/manifest.webmanifest">
 <title>Cleanup</title>
-` + faviconLink("/cleanup") + `
 <link rel="icon" type="image/png" sizes="256x256" href="/favicon.png?v=2">
 ` + fontPreload + `<style>` + fontCSS + `
 :root {

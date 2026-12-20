@@ -142,7 +142,6 @@ var logsTmpl = template.Must(template.New("logs").Parse(`<!doctype html>
 <meta name="apple-mobile-web-app-title" content="Logs">
 <link rel="manifest" href="/manifest.webmanifest">
 <title>Logs</title>
-` + faviconLink("/logs") + `
 <link rel="icon" type="image/png" sizes="256x256" href="/favicon.png?v=2">
 ` + fontPreload + `<style>` + fontCSS + `
 :root {
