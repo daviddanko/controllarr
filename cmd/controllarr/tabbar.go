@@ -1,6 +1,9 @@
 package main
 
-import "strings"
+import (
+	"net/http"
+	"strings"
+)
 
 // ── Sidebar, phone tab bar, and the header height all pages share ─────────────
 //
@@ -148,7 +151,7 @@ func tabbarHTML(active string) string {
 // lit in its own colour. Hidden on phones, where the tab bar does this.
 func railHead(active string) string {
 	var b strings.Builder
-	b.WriteString(`<div class="rhead"><a class="brand" href="/calendar"><svg class="mark" viewBox="11 11 70 78" aria-hidden="true"><defs><linearGradient id="brandg" x1="0" y1="12" x2="0" y2="88" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffd166"/><stop offset="1" stop-color="#ff8a5b"/></linearGradient></defs><g fill="url(#brandg)" stroke="url(#brandg)" stroke-linecap="round"><path d="M74.5 29.4A32 32 0 1 0 74.5 70.6" fill="none" stroke-width="12"/><path d="M50 50L64 36" stroke-width="4"/><circle cx="50" cy="50" r="10" stroke="none"/></g></svg>Controllarr</a><nav class="rnav">`)
+	b.WriteString(`<div class="rhead"><a class="brand" href="/calendar">` + dialSVG(active, `class="mark" viewBox="11 11 70 78" aria-hidden="true"`) + `Controllarr</a><nav class="rnav">`)
 	for _, p := range tabbarPages {
 		cls := ""
 		if p.path == active {
@@ -158,4 +161,42 @@ func railHead(active string) string {
 	}
 	b.WriteString(`</nav></div>`)
 	return b.String()
+}
+
+// The dial (the Controllarr C with its needle), flat, in two colours: the C
+// in the page's own colour and the needle and dot in Ember, so each page has
+// its own icon that is still recognisably the same one. Pages already in an
+// Ember colour (Cleanup, Settings) take the other Ember end for the dot.
+const (
+	emberArc = "#ffaa5e" // Ember flat: between its amber and coral
+	emberDot = "#ff8a5b"
+)
+
+var dialColors = map[string][2]string{
+	"":          {emberArc, emberDot},
+	"/calendar": {"#1ea7e0", emberDot},
+	"/history":  {"#ffd166", emberDot},
+	"/cleanup":  {"#ff8a5b", "#ffd166"},
+	"/logs":     {"#6ed8a3", emberDot},
+	"/settings": {"#ff6b6b", "#ffd166"},
+}
+
+// dialSVG is the dial for a page ("" for plain Ember), attrs going on <svg>.
+func dialSVG(page, attrs string) string {
+	c, ok := dialColors[page]
+	if !ok {
+		c = dialColors[""]
+	}
+	return `<svg xmlns="http://www.w3.org/2000/svg" ` + attrs + `><path d="M74.5 29.4A32 32 0 1 0 74.5 70.6" fill="none" stroke="` + c[0] + `" stroke-width="12" stroke-linecap="round"/><path d="M50 50L64 36" stroke="` + c[1] + `" stroke-width="4" stroke-linecap="round"/><circle cx="50" cy="50" r="10" fill="` + c[1] + `"/></svg>`
+}
+
+// handleFaviconSVG serves a page's dial as its tab icon: /favicon.svg?p=cleanup.
+func handleFaviconSVG(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "image/svg+xml")
+	w.Header().Set("Cache-Control", "no-cache")
+	page := ""
+	if p := r.URL.Query().Get("p"); p != "" {
+		page = "/" + p
+	}
+	w.Write([]byte(dialSVG(page, `viewBox="11 11 70 78"`)))
 }
