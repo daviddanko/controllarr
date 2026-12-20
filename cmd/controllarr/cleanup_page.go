@@ -189,6 +189,22 @@ func cuDay(t time.Time) string {
 	return t.Format("2 Jan")
 }
 
+// cuDueDay is cuDay for a day ahead: "Tomorrow" when it is tomorrow.
+// cuLeaveDay is a row's leave day: "Tomorrow", else the weekday and date.
+func cuLeaveDay(due, now time.Time) string {
+	if cuDaysLeft(due, now) == 1 {
+		return "Tomorrow"
+	}
+	return due.Local().Format("Mon 2 Jan")
+}
+
+func cuDueDay(t time.Time) string {
+	if !t.IsZero() && cuDaysLeft(t, time.Now()) == 1 {
+		return "Tomorrow"
+	}
+	return cuDay(t)
+}
+
 func cuClock(t time.Time) string {
 	t = t.Local()
 	now := time.Now()
@@ -370,7 +386,7 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 			it := byKey[k]
 			due := dueAt(e, col)
 			row := cuRow{Key: k, Title: cuTitle(it, e.Title), Season: seasonTag(it), ColID: col.ID, ColName: col.Name,
-				Since: cuDay(e.Added), LeaveDay: due.Local().Format("Mon 2 Jan"), Manual: e.Manual}
+				Since: cuDay(e.Added), LeaveDay: cuLeaveDay(due, now), Manual: e.Manual}
 			row.DaysLeft = cuDaysLeft(due, now)
 			row.Due = !now.Before(due)
 			if it != nil {
@@ -405,7 +421,7 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 	}
 	pg.NextOut = "—"
 	if !nextOut.IsZero() {
-		pg.NextOut = cuDay(nextOut)
+		pg.NextOut = cuDueDay(nextOut)
 	}
 
 	// differences from Maintainerr
@@ -511,7 +527,7 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 				c.Size = "0 GB"
 			}
 			if t := colNext[col.ID]; !t.IsZero() {
-				c.NextOut = cuDay(t)
+				c.NextOut = cuDueDay(t)
 			}
 			r := conf().CleanupRules
 			switch col.ID {
@@ -1092,12 +1108,13 @@ h2 .kp { text-transform: none; }
 main.ov.home { max-width: none; }
 .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 1.1rem; }
 .ccard {
-  position: relative; display: flex; flex-direction: column; overflow: hidden; text-decoration: none;
+  position: relative; display: flex; flex-direction: column; overflow: hidden; text-decoration: none; cursor: pointer;
   background: linear-gradient(rgba(255, 138, 91, .035), rgba(255, 138, 91, .035)), var(--surface); /* a slight orange hue, even all over */
   border: 1px solid var(--line-soft); border-radius: 10px;
   transition: border-color .15s;
 }
-.ccard:hover, .ccard:focus-visible { border-color: var(--tint-line); outline: none; }
+.ccard:hover, .ccard:focus-within { border-color: var(--tint-line); }
+.ccard h3 a { color: inherit; text-decoration: none; outline: none; }
 /* the posters leaving soonest, fanned (the first one in front, whole), the
    rest as "+N"; on hover each moves out from the middle, however many there
    are. */
@@ -1109,7 +1126,7 @@ main.ov.home { max-width: none; }
   flex: 0 1 calc(var(--pw) - 2rem); min-width: 0; transition: transform .22s ease; }
 .fan span:first-of-type { flex: none; width: var(--pw); }
 .fan img { flex: none; }
-.ccard:hover .fan span, .ccard:focus-visible .fan span { transform: translateX(calc(var(--o) * .4rem)); }
+.ccard:hover .fan span, .ccard:focus-within .fan span { transform: translateX(calc(var(--o) * .4rem)); }
 .fan .more { position: absolute; z-index: 20; right: .7rem; bottom: .6rem; font-style: normal; font-size: .72rem; font-weight: 600; color: var(--accent);
   background: rgba(20, 22, 28, .8); border: 1px solid var(--tint-line); border-radius: 99px; padding: .1rem .45rem; font-variant-numeric: tabular-nums; }
 .fan img {
@@ -1279,14 +1296,14 @@ a.btn { text-decoration: none; display: inline-block; }
 {{if .MaintErr}}<div class="alert">Couldn't read Maintainerr for the comparison: {{.MaintErr}}</div>{{end}}
 {{if not .Ran}}<div class="empty" style="margin-bottom:1.1rem">The first run starts a minute after Controllarr does.</div>{{end}}
 <div class="cols">
-{{range .Cards}}<a class="ccard" href="/cleanup?c={{.ID}}">
+{{range .Cards}}<div class="ccard" data-href="/cleanup?c={{.ID}}">
   <div class="fan">{{range .Posters}}<span style="--o: {{.Off}}; z-index: {{.Z}}"><img src="/cleanup/poster?key={{.Key}}&amp;v=` + posterVersion + `" alt="" loading="lazy"></span>{{else}}<span class="none">Nothing queued</span>{{end}}{{if .More}}<em class="more">+{{.More}}</em>{{end}}</div>
   <div class="cbody">
-    <h3>{{.Name}}<span class="n">{{.Count}}</span></h3>
+    <h3><a href="/cleanup?c={{.ID}}">{{.Name}}</a><span class="n">{{.Count}}</span></h3>
     <p>{{.Blurb}}</p>
     <div class="cfoot"><span>{{if .Kept}}Last kept{{else}}Next out{{end}} <b>{{.NextOut}}</b></span><span>{{.Size}}</span></div>
   </div>
-</a>{{end}}
+</div>{{end}}
 </div>
 <div class="strip">
 {{if and .HasMaint .Ran (not .MaintErr) .Differences}}<a class="st" href="/cleanup?c=diff"><i class="dot bad"></i>{{.Differences}} not like Maintainerr</a>{{end}}
@@ -1382,6 +1399,17 @@ a.btn { text-decoration: none; display: inline-block; }
 </div>
 {{end}}
 <script>
+// a collection card opens on a click anywhere, but not when the click ends a
+// text selection: its words can be selected and copied
+document.querySelectorAll(".ccard[data-href]").forEach(function (c) {
+  c.addEventListener("click", function (e) {
+    if (e.target.closest("a")) return;
+    if (String(window.getSelection())) return;
+    if (e.metaKey || e.ctrlKey) window.open(c.dataset.href);
+    else location.href = c.dataset.href;
+  });
+});
+
 // a popover opens upwards when it would run off the bottom of the screen
 // (and has more room above); a tile's also opens to the left near the right edge
 document.querySelectorAll(".why").forEach(function (w) {
