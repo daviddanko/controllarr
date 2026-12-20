@@ -23,6 +23,7 @@ const (
 	colorCyan   = "\033[38;5;51m"  // Radarr / Sonarr
 	colorViolet = "\033[38;5;141m" // calendar
 	colorNtfy   = "\033[38;5;42m"  // ntfy
+	colorIndigo = "\033[38;5;105m" // Seerr emails
 )
 
 func logInfo(format string, args ...interface{}) {
@@ -67,6 +68,7 @@ func logQbitDebug(format string, args ...interface{})     { logDebug(colorTeal, 
 func logPlexDebug(format string, args ...interface{})     { logDebug(colorGold, format, args...) }
 func logCleanupDebug(format string, args ...interface{})  { logDebug(colorCoral, format, args...) }
 func logArrDebug(format string, args ...interface{})      { logDebug(colorCyan, format, args...) }
+func logSeerrDebug(format string, args ...interface{})    { logDebug(colorIndigo, format, args...) }
 func logCalendarDebug(format string, args ...interface{}) { logDebug(colorViolet, format, args...) }
 
 func logError(format string, args ...interface{}) {
@@ -81,6 +83,10 @@ func logRadarr(format string, args ...interface{}) {
 
 func logSonarr(format string, args ...interface{}) {
 	log.Printf(colorCyan+format+colorReset, args...)
+}
+
+func logSeerr(format string, args ...interface{}) {
+	log.Printf(colorIndigo+format+colorReset, args...)
 }
 
 func logNtfy(format string, args ...interface{}) {

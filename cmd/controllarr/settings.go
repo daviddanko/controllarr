@@ -19,7 +19,7 @@ import (
 
 type setting struct {
 	Key, Label, Help string
-	Part             string                          // cleanup | plex | qbit | prowlarr | general
+	Part             string                          // cleanup | seerr | plex | qbit | prowlarr | general
 	Kind             string                          // number | text | list | times | bool
 	Unit             string                          // shown after the box
 	Row, Lead        string                          // fields sharing a Row sit on one line; Lead goes before the box ("or")
@@ -229,7 +229,7 @@ var settingsList = []setting{
 		set: func(c *Config, v string) error { c.CleanupNewSeasonsFor = splitList(v); return nil }},
 	{Key: "seerr.episode_emails", Label: "New-episode emails for",
 		Help: "When Sonarr adds an episode of a show they requested, they get Seerr's \"available\" email for it, sent with Seerr's email settings (Seerr's own email still covers a requested season's first episodes). Nobody: off.",
-		Part: "cleanup", Kind: "seerrusers",
+		Part: "seerr", Kind: "seerrusers",
 		get: func(c *Config) string { return strings.Join(c.SeerrEpisodeEmails, ", ") },
 		set: func(c *Config, v string) error { c.SeerrEpisodeEmails = splitList(v); return nil }},
 
@@ -336,12 +336,11 @@ func settingShown(c *Config, s setting) bool {
 	if s.Key == "plex.transcode_alerts" && c.NtfyURL == "" {
 		return false
 	}
-	if s.Key == "seerr.episode_emails" { // needs Seerr and Sonarr, not the rest of Cleanup
-		return c.SeerrURL != "" && c.SonarrURL != ""
-	}
 	switch s.Part {
 	case "cleanup":
 		return cleanupOn
+	case "seerr": // new-episode emails: Seerr and Sonarr
+		return c.SeerrURL != "" && c.SonarrURL != ""
 	case "plex":
 		return c.PlexURL != "" && c.PlexToken != ""
 	case "qbit":

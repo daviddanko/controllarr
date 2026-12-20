@@ -9,7 +9,7 @@ import (
 // ── /settings page ────────────────────────────────────────────────────────────
 //
 // One form, a card per part, each in the colour that part has on the Logs
-// page (Cleanup coral, Plex yellow, qBittorrent teal, Prowlarr rose). No
+// page (Cleanup coral, Seerr indigo, Plex yellow, qBittorrent teal, Prowlarr rose). No
 // accent of its own. A value off its default says so, with a button that puts
 // the default back in the box.
 
@@ -54,6 +54,7 @@ var settingsParts = []struct{ ID, Name, Blurb string }{
 	// page of their own, and General (Logs) last
 	{"plex", "Plex", "Bedtime stream stops and transcode alerts."},
 	{"cleanup", "Cleanup", "The rules that fill the collections, and how often they run."},
+	{"seerr", "Seerr", "Emails to the people who request shows, sent with Seerr's own email settings."},
 	{"qbit", "qBittorrent", "When finished torrents are removed. A tag gives a torrent other limits."},
 	{"prowlarr", "Prowlarr", "Which indexers stay on between searches."},
 	{"links", "Connections", "Links to the other apps. A changed link counts after a restart; API keys stay in the env."},
@@ -166,6 +167,7 @@ var settingsTmpl = template.Must(template.New("settings").Parse(`<!doctype html>
 }
 /* each part in its Logs colour */
 .p-cleanup  { --c: #ff8a5b; }
+.p-seerr    { --c: #818cf8; }
 .p-plex     { --c: #ffd166; }
 .p-qbit     { --c: #2ab7a9; }
 .p-prowlarr { --c: #ff7eb6; }
@@ -271,6 +273,8 @@ main { max-width: 820px; margin: 0 auto; }
   background: var(--surface); border: 1px solid var(--surface-2); border-radius: 10px; padding: .3rem; box-shadow: 0 12px 32px rgba(0, 0, 0, .45);
 }
 .pmenu[hidden] { display: none; }
+/* not enough room below (the bottom of the page, the tab bar): it opens upwards */
+.pmenu.up { top: auto; bottom: calc(100% + .35rem); box-shadow: 0 -12px 32px rgba(0, 0, 0, .45); }
 .popt { display: flex; align-items: center; gap: .65rem; width: 100%; text-align: left; background: none; border: 0; border-radius: 7px; padding: .45rem .55rem; color: var(--text); font-size: .88rem; cursor: pointer; }
 .popt:hover, .popt:focus-visible { background: var(--surface-2); outline: none; }
 .popt .ck { flex: none; width: 1rem; height: 1rem; border-radius: 4px; border: 1.5px solid var(--text-faint); display: grid; place-items: center; font-size: .68rem; font-weight: 800; color: transparent; }
@@ -406,7 +410,7 @@ code { font-size: .74rem; color: var(--text-dim); }
         c.appendChild(x); chips.appendChild(c);
       });
       add.textContent = names().length ? "Add" : "Choose";
-      if (!menu.hidden) fill();
+      if (!menu.hidden) { fill(); place(); }
     }
     function fill() {
       menu.textContent = "";
@@ -429,7 +433,23 @@ code { font-size: .74rem; color: var(--text-dim); }
         menu.appendChild(b);
       });
     }
-    function open(v) { menu.hidden = !v; box.classList.toggle("open", v); add.setAttribute("aria-expanded", v); if (v) fill(); }
+    // opens where there's more room: below, or above when the space below
+    // (down to the tab bar, if one shows) is too short for it
+    function place() {
+      if (menu.hidden) return;
+      var r = box.getBoundingClientRect(), bottom = window.innerHeight, gap = 12;
+      var tb = document.querySelector(".tabbar");
+      if (tb && getComputedStyle(tb).display !== "none") bottom = Math.min(bottom, tb.getBoundingClientRect().top);
+      var below = bottom - r.bottom - gap, above = r.top - gap;
+      menu.style.maxHeight = "";
+      var want = Math.min(menu.scrollHeight, 320);
+      var up = below < want && above > below;
+      menu.classList.toggle("up", up);
+      menu.style.maxHeight = Math.max(120, Math.min(320, up ? above : below)) + "px";
+    }
+    function open(v) { menu.hidden = !v; box.classList.toggle("open", v); add.setAttribute("aria-expanded", v); if (v) { fill(); place(); } }
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, { passive: true });
     box.addEventListener("click", function (e) { if (!menu.contains(e.target) && e.target !== input) open(menu.hidden); });
     document.addEventListener("click", function (e) { if (!box.contains(e.target)) open(false); });
     document.addEventListener("keydown", function (e) { if (e.key === "Escape") open(false); });

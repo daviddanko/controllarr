@@ -116,7 +116,7 @@ func setupEpisodeEmails() {
 	c := conf()
 	if len(c.SeerrEpisodeEmails) > 0 {
 		if episodeEmailsOn(c) {
-			logSonarr("Seerr email: new-episode emails for %s — sent with Seerr's email settings", strings.Join(c.SeerrEpisodeEmails, ", "))
+			logSeerr("Seerr email: new-episode emails for %s — sent with Seerr's email settings", strings.Join(c.SeerrEpisodeEmails, ", "))
 		} else {
 			logError("Seerr email: seerr.episode_emails is set but needs seerr.url and sonarr.url (and their API keys) — no new-episode emails")
 		}
@@ -179,7 +179,7 @@ func queueEpisodeEmails(p SonarrWebhookPayload) {
 			epState.Pending = append(epState.Pending, imp)
 		}
 	}
-	logArrDebug("Seerr email: %s %s imported — checked for new-episode emails in %s", p.Series.Title, describeEpisodes(p), formatDuration(epEmailDelay))
+	logSeerrDebug("Seerr email: %s %s imported — checked for new-episode emails in %s", p.Series.Title, describeEpisodes(p), formatDuration(epEmailDelay))
 	epSave()
 	epSchedule(epEmailDelay)
 }
@@ -218,7 +218,7 @@ func flushEpisodeEmails() {
 	done := map[string]time.Time{}
 
 	if !episodeEmailsOn(conf()) {
-		logArrDebug("Seerr email: new-episode emails are off now — %s dropped", plural(len(batch), "queued episode"))
+		logSeerrDebug("Seerr email: new-episode emails are off now — %s dropped", plural(len(batch), "queued episode"))
 	} else if err := sendEpisodeEmails(batch, sent, done, again); err != nil {
 		logError("Seerr email: ERROR sending new-episode emails — %v (trying again in %s)", err, formatDuration(epEmailRetry))
 		again(batch, err.Error())
@@ -245,7 +245,7 @@ func sendEpisodeEmails(batch []epImport, sent map[string]bool, done map[string]t
 		return err
 	}
 	if mailer == nil {
-		logSonarr("Seerr email: not sent — the email agent is off in Seerr (%s dropped)", plural(len(batch), "episode"))
+		logSeerr("Seerr email: not sent — the email agent is off in Seerr (%s dropped)", plural(len(batch), "episode"))
 		return nil
 	}
 	requests, err := seerrTVRequests()
@@ -274,7 +274,7 @@ func sendEpisodeEmails(batch []epImport, sent map[string]bool, done map[string]t
 		name := eps[0].Series
 		recips := epRecipients(requests, tvdb, eps[0].TmdbID, users)
 		if len(recips) == 0 {
-			logArrDebug("Seerr email: %s %s — nobody in seerr.episode_emails requested it", name, epCodes(eps))
+			logSeerrDebug("Seerr email: %s %s — nobody in seerr.episode_emails requested it", name, epCodes(eps))
 			continue
 		}
 		// which episodes of each season Sonarr has, to tell the season's first
@@ -312,7 +312,7 @@ func sendEpisodeEmails(batch []epImport, sent map[string]bool, done map[string]t
 				mine = append(mine, e)
 			}
 			if len(mine) == 0 {
-				logSonarr("Seerr email: not sent to %s — %s %s: the first episodes of a season they requested, Seerr sends its own email for those", u.Name, name, epCodes(eps))
+				logSeerr("Seerr email: not sent to %s — %s %s: the first episodes of a season they requested, Seerr sends its own email for those", u.Name, name, epCodes(eps))
 				continue
 			}
 			ok, seen := prefs[u.ID]
@@ -326,7 +326,7 @@ func sendEpisodeEmails(batch []epImport, sent map[string]bool, done map[string]t
 				prefs[u.ID] = ok
 			}
 			if !ok {
-				logSonarr("Seerr email: not sent to %s — %s %s: they have Request Available emails off in Seerr", u.Name, name, epCodes(mine))
+				logSeerr("Seerr email: not sent to %s — %s %s: they have Request Available emails off in Seerr", u.Name, name, epCodes(mine))
 				continue
 			}
 			if _, err := mail.ParseAddress(u.Email); err != nil {
@@ -335,7 +335,7 @@ func sendEpisodeEmails(batch []epImport, sent map[string]bool, done map[string]t
 			}
 			if show == nil {
 				if show, err = seerrTVShow(eps[0].TmdbID, requests, tvdb); err != nil {
-					logArrDebug("Seerr email: %s — no TMDB details from Seerr (%v), emailing without a poster", name, err)
+					logSeerrDebug("Seerr email: %s — no TMDB details from Seerr (%v), emailing without a poster", name, err)
 					show = &seerrShow{Name: name}
 				}
 			}
@@ -350,7 +350,7 @@ func sendEpisodeEmails(batch []epImport, sent map[string]bool, done map[string]t
 				done[epSentKey(u.ID, e)] = now
 				sent[epSentKey(u.ID, e)] = true
 			}
-			logSonarr("Seerr email: sent to %s <%s> — %q", u.Name, u.Email, msg.Subject+" ("+epCodes(mine)+")")
+			logSeerr("Seerr email: sent to %s <%s> — %q", u.Name, u.Email, msg.Subject+" ("+epCodes(mine)+")")
 		}
 		if len(failed) > 0 {
 			again(uniqueEps(failed), "couldn't send it")
