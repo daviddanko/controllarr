@@ -203,13 +203,11 @@ func setupCleanup() {
 	cleanupLoadLast()
 	cleanupOn = true
 	setupOverlays()
-	s := conf().CleanupRules
-	mode := "shadow mode, nothing is deleted"
+	mode := "shadow mode"
 	if conf().CleanupDelete {
-		mode = "deletes what's due"
+		mode = "on"
 	}
-	logCleanup("Cleanup: %s | movies %dd + %dd, seasons %dd + %dd | daily at %s",
-		mode, s.MovieAgeDays, s.MovieDelay, s.SeasonAgeDays, s.SeasonDelay, fmtTimes([]timeOfDay{conf().CleanupTime}))
+	logCleanup("Cleanup: %s | daily at %s", mode, fmtTimes([]timeOfDay{conf().CleanupTime}))
 	go cleanupLoop()
 }
 

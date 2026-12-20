@@ -118,7 +118,17 @@ func setupEpisodeEmails() {
 	c := conf()
 	if len(c.SeerrEpisodeEmails) > 0 {
 		if episodeEmailsOn(c) {
-			logSeerr("Seerr email: new-episode emails for %s — sent with Seerr's email settings", strings.Join(c.SeerrEpisodeEmails, ", "))
+			go func() {
+				m, err := seerrMailer()
+				switch {
+				case err != nil:
+					logError("Seerr email: ERROR %v", err)
+				case m == nil:
+					logError("Seerr email: email is off in Seerr — no new-episode emails")
+				default:
+					logSeerr("Seerr email: ready")
+				}
+			}()
 		} else {
 			logError("Seerr email: seerr.episode_emails is set but needs seerr.url and sonarr.url (and their API keys) — no new-episode emails")
 		}

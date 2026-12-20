@@ -23,7 +23,7 @@ const (
 	colorCyan   = "\033[38;5;51m"  // Radarr / Sonarr
 	colorViolet = "\033[38;5;141m" // calendar
 	colorNtfy   = "\033[38;5;42m"  // ntfy
-	colorIndigo = "\033[38;5;105m" // Seerr emails
+	colorIndigo = "\033[38;5;99m"  // Seerr (its logo purple)
 )
 
 func logInfo(format string, args ...interface{}) {
