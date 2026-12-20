@@ -505,7 +505,7 @@ func handleCleanupAction(w http.ResponseWriter, r *http.Request) {
 	case "purge-posters":
 		back = "/settings?purged=" + url.QueryEscape(overlayPurge()) + "#cleanup"
 	case "delete":
-		msg := cleanupDeleteNow(key, colID)
+		msg := cleanupDeleteNow(key, colID, r.FormValue("any") == "1")
 		sep := "?"
 		if strings.Contains(back, "?") {
 			sep = "&"
@@ -520,8 +520,10 @@ func handleCleanupAction(w http.ResponseWriter, r *http.Request) {
 }
 
 // cleanupDeleteNow deletes one queued item at once, due or not (Delete now on
-// its poster). It waits for a run in progress. Returns a line for the page.
-func cleanupDeleteNow(key, colID string) string {
+// its poster), or with any any movie or season the last run saw (Delete in
+// Test media), the way colID's collection deletes. It waits for a run in
+// progress. Returns a line for the page.
+func cleanupDeleteNow(key, colID string, any bool) string {
 	if !conf().CleanupDelete {
 		return "Deleting is off (Delete when due, on Settings)."
 	}
@@ -530,15 +532,26 @@ func cleanupDeleteNow(key, colID string) string {
 	cleanupMu.Lock()
 	col := cleanupCol(colID)
 	var it *cleanupItem
-	if e := cleanupState.Collections[colID][key]; e != nil && col != nil {
+	why := "Delete now on the page"
+	switch {
+	case col == nil:
+	case cleanupState.Collections[colID][key] != nil:
 		it = cleanupFind(key)
+	case any && cleanupState.Handled[key] == nil:
+		if it = cleanupFind(key); it != nil && col.Seasons != (it.Kind == "season") {
+			it = nil
+		}
+		why = "Delete in Test media"
 	}
 	cleanupMu.Unlock()
 	if it == nil {
+		if any {
+			return "That's gone already, or not in Plex as of the last run."
+		}
 		return "That isn't in the collection any more."
 	}
 	logCleanupDebug("Cleanup: delete %s now — asked on the page", it.Label())
-	if err := cleanupDeleteOne(col, it, "Delete now on the page"); err != nil {
+	if err := cleanupDeleteOne(col, it, why); err != nil {
 		logError("Cleanup: ERROR deleting %s from %s — %v", it.Label(), col.Name, err)
 		return fmt.Sprintf("Couldn't delete %s: %v", it.Label(), err)
 	}

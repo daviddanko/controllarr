@@ -114,7 +114,9 @@ const cuFanMax = 7
 // checks hold, for the collection it belongs in (or would).
 type cuTestItem struct {
 	Key, Title, Sub, Status string
-	Hit                     bool // in a collection, or joins one on the next run
+	Hit                     bool   // in a collection, or joins one on the next run
+	ColID, Name             string // for Delete: the collection whose way it goes, and its full name
+	Gone                    bool   // deleted already; Plex lists it until its next scan
 	Checks                  []cuCheck
 	Facts                   []cuFact
 }
@@ -735,7 +737,7 @@ func cleanupTestItem(run *cleanupRun, it *cleanupItem, now time.Time) cuTestItem
 			}
 		}
 	}
-	ti := cuTestItem{Key: it.Key, Title: cuTitle(it, it.Label()), Facts: it.factLines()}
+	ti := cuTestItem{Key: it.Key, Title: cuTitle(it, it.Label()), Facts: it.factLines(), ColID: col.ID, Name: it.Label()}
 	if it.Kind == "season" {
 		ti.Title = seasonTag(it)
 	}
@@ -750,6 +752,9 @@ func cleanupTestItem(run *cleanupRun, it *cleanupItem, now time.Time) cuTestItem
 	}
 	e := cleanupState.Collections[col.ID][it.Key]
 	switch {
+	case cleanupState.Handled[it.Key] != nil:
+		ti.Gone = true
+		ti.Status = "Deleted " + cleanupState.Handled[it.Key].At.Local().Format("Mon 2 Jan, 15:04")
 	case cleanupState.Excluded[it.Key] != nil:
 		ti.Status = "Kept · never cleaned up"
 	case e != nil:
@@ -1023,7 +1028,8 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 .shade .ibtn:hover { background: var(--accent); color: #241109; }
 /* keep (or take out) bottom-left, delete bottom-right */
 .shade .sacts { display: flex; gap: .35rem; align-items: center; justify-content: space-between; }
-.shade .kp.del:hover, .shade .kp.del:focus-visible { background: var(--err); color: #2a0b0b; }
+.kp.del:hover, .kp.del:focus-visible, .shade .kp.del:hover, .shade .kp.del:focus-visible { background: var(--err); color: #2a0b0b; }
+.tdel { margin: 0 0 0 auto; align-self: center; }
 .alert.note { background: var(--tint); border-color: color-mix(in srgb, var(--accent) 45%, transparent); color: var(--text); }
 .eps { font-size: .72rem; color: var(--text); font-weight: 600; }
 .tt { margin-top: .55rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1215,12 +1221,13 @@ a.btn { text-decoration: none; display: inline-block; }
 </div>
 </div>
 <div class="tres" id="r">
+{{if $.Msg}}<div class="alert note">{{$.Msg}}</div>{{end}}
 {{if .Items}}{{if .Head}}<h2>{{.Head}}<span>{{len .Items}} {{if eq (len .Items) 1}}season{{else}}seasons{{end}}</span></h2>{{end}}
 <div class="tcards">
 {{range .Items}}<div class="tcard {{if .Hit}}hit{{end}}">
   <img src="/cleanup/poster?key={{.Key}}&amp;v=` + posterVersion + `" alt="" loading="lazy">
   <div class="tb">
-    <div class="thd"><span class="tt">{{.Title}}</span><span class="ts">{{.Sub}}</span></div>
+    <div class="thd"><span class="tt">{{.Title}}</span><span class="ts">{{.Sub}}</span>{{if and $.Deleting (not .Gone)}}<form class="tdel" method="post" action="/cleanup/delete" onsubmit="return confirm({{printf "Delete %s now? Its files are removed from disk and it's marked deleted in Seerr." .Name}})"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="c" value="{{.ColID}}"><input type="hidden" name="any" value="1"><input type="hidden" name="back" value="{{$.Back}}"><button class="kp del" title="Delete now: its files are removed from disk">Delete</button></form>{{end}}</div>
     <div class="tstat">{{.Status}}</div>
     {{if .Facts}}<dl class="tfacts">{{range .Facts}}<div><dt>{{.K}}</dt><dd>{{.V}}</dd></div>{{end}}</dl>{{end}}
     <ul class="checks">{{range .Checks}}<li class="{{if .OK}}y{{else if .Unknown}}u{{end}}"><span>{{if .Op}}<em class="{{.Op}}">{{.Op}}</em>{{end}}{{.Label}}</span></li>{{end}}</ul>

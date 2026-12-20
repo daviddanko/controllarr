@@ -22,7 +22,10 @@ import (
 //   - a season is unmonitored in Sonarr and its episode files deleted; in
 //     Ended shows the show goes too once it has no files left and Seerr holds
 //     no other open request for it;
-//   - then its requests are cleared in Seerr, so it can be requested again;
+//   - then a movie, or a show that's gone whole, is marked Deleted in Seerr:
+//     its trash bin badge. Its requests stay, as they did with Maintainerr,
+//     and don't stop it being requested again. A single season gets the
+//     badge from Seerr's own availability sync;
 //   - and Plex is asked to rescan the folder, so it drops the item now rather
 //     than at its next scan.
 //
@@ -123,17 +126,18 @@ func cleanupDeleteOne(col *cleanupCollection, it *cleanupItem, why string) error
 	logCleanupDebug("Cleanup: deleting %s from %s (%s)", name, col.Name, humanSize(it.Size))
 	sec, folder := plexScanTarget(it)
 	var err error
+	gone := sonarrAfter{showGone: true}
 	if it.Kind == "movie" {
 		err = deleteMovie(it)
 	} else {
-		err = deleteSeason(col, it)
+		gone, err = deleteSeason(col, it)
 	}
 	if err != nil {
 		return err
 	}
 	if conf().SeerrURL != "" {
-		if what, err := seerrClear(it); err != nil {
-			logError("Cleanup: ERROR clearing %s in Seerr — %v (it may still show as available there)", name, err)
+		if what, err := seerrMarkGone(it, gone); err != nil {
+			logError("Cleanup: ERROR marking %s deleted in Seerr — %v (Seerr's availability sync marks it later)", name, err)
 		} else {
 			logCleanupDebug("Cleanup: %s — Seerr: %s", name, what)
 		}
@@ -302,17 +306,23 @@ func sonarrFindSeries(it *cleanupItem) (int, error) {
 	return 0, fmt.Errorf("not in Sonarr (TVDB %d, TMDB %d)", it.TVDB, it.TMDB)
 }
 
+// sonarrAfter says whether the show went too when a season was deleted.
+type sonarrAfter struct {
+	showGone bool
+}
+
 // deleteSeason unmonitors the season and deletes its episode files; in a
 // "delete show if empty" collection the show goes too once nothing is left.
-func deleteSeason(col *cleanupCollection, it *cleanupItem) error {
+func deleteSeason(col *cleanupCollection, it *cleanupItem) (sonarrAfter, error) {
+	var after sonarrAfter
 	id, err := sonarrFindSeries(it)
 	if err != nil {
-		return err
+		return after, err
 	}
 	// The series is sent back whole, so every field Sonarr has stays as it is.
 	var series map[string]interface{}
 	if err := sonarrCall("GET", fmt.Sprintf("/api/v3/series/%d", id), nil, &series); err != nil {
-		return fmt.Errorf("Sonarr: %w", err)
+		return after, fmt.Errorf("Sonarr: %w", err)
 	}
 	seasons, _ := series["seasons"].([]interface{})
 	found := false
@@ -325,10 +335,10 @@ func deleteSeason(col *cleanupCollection, it *cleanupItem) error {
 		}
 	}
 	if !found {
-		return fmt.Errorf("Sonarr has no season %d of this show", it.Season)
+		return after, fmt.Errorf("Sonarr has no season %d of this show", it.Season)
 	}
 	if err := sonarrCall("PUT", fmt.Sprintf("/api/v3/series/%d", id), series, nil); err != nil {
-		return fmt.Errorf("Sonarr unmonitor: %w", err)
+		return after, fmt.Errorf("Sonarr unmonitor: %w", err)
 	}
 	logCleanupDebug("Cleanup: %s — unmonitored in Sonarr", it.Label())
 
@@ -337,7 +347,7 @@ func deleteSeason(col *cleanupCollection, it *cleanupItem) error {
 		SeasonNumber int `json:"seasonNumber"`
 	}
 	if err := sonarrCall("GET", fmt.Sprintf("/api/v3/episodefile?seriesId=%d", id), nil, &files); err != nil {
-		return fmt.Errorf("Sonarr: %w", err)
+		return after, fmt.Errorf("Sonarr: %w", err)
 	}
 	deleted := 0
 	for _, f := range files {
@@ -345,22 +355,22 @@ func deleteSeason(col *cleanupCollection, it *cleanupItem) error {
 			continue
 		}
 		if err := sonarrCall("DELETE", fmt.Sprintf("/api/v3/episodefile/%d", f.ID), nil, nil); err != nil {
-			return fmt.Errorf("Sonarr delete file (after %s): %w", plural(deleted, "file"), err)
+			return after, fmt.Errorf("Sonarr delete file (after %s): %w", plural(deleted, "file"), err)
 		}
 		deleted++
 	}
 	logCleanupDebug("Cleanup: %s — %s deleted in Sonarr", it.Label(), plural(deleted, "episode file"))
 
 	if col.Action == "delete-show-if-empty" {
-		deleteShowIfEmpty(id, it)
+		after.showGone = deleteShowIfEmpty(id, it)
 	}
-	return nil
+	return after, nil
 }
 
 // deleteShowIfEmpty deletes the show once it holds no episode files, unless
 // Seerr still has an open request for another of its seasons (or can't say).
 // Without Seerr or a TMDB id, only an ended show goes.
-func deleteShowIfEmpty(id int, it *cleanupItem) {
+func deleteShowIfEmpty(id int, it *cleanupItem) bool {
 	var s struct {
 		Title      string `json:"title"`
 		Status     string `json:"status"`
@@ -370,39 +380,39 @@ func deleteShowIfEmpty(id int, it *cleanupItem) {
 	}
 	if err := sonarrCall("GET", fmt.Sprintf("/api/v3/series/%d", id), nil, &s); err != nil {
 		logError("Cleanup: ERROR checking whether %s is empty now — %v (the show stays in Sonarr)", it.Title, err)
-		return
+		return false
 	}
 	if s.Statistics == nil || s.Statistics.EpisodeFileCount > 0 {
 		if s.Statistics != nil {
 			logCleanupDebug("Cleanup: %s still has %s — the show stays in Sonarr", it.Title, plural(s.Statistics.EpisodeFileCount, "episode file"))
 		}
-		return
+		return false
 	}
 	if conf().SeerrURL != "" && it.TMDB != 0 {
 		open, err := seerrOtherSeasonsOpen(it.TMDB, it.Season)
 		if err != nil {
 			logError("Cleanup: ERROR asking Seerr whether more of %s is requested — %v (the empty show stays in Sonarr)", it.Title, err)
-			return
+			return false
 		}
 		if open {
 			logCleanupDebug("Cleanup: %s is empty but another season is still requested in Seerr — the show stays in Sonarr", it.Title)
-			return
+			return false
 		}
 	} else if s.Status != "ended" {
 		logCleanupDebug("Cleanup: %s is empty but still running — the show stays in Sonarr", it.Title)
-		return
+		return false
 	}
 	if err := sonarrCall("DELETE", fmt.Sprintf("/api/v3/series/%d?deleteFiles=true&addImportListExclusion=false", id), nil, nil); err != nil {
 		logError("Cleanup: ERROR deleting the empty show %s from Sonarr — %v", it.Title, err)
-		return
+		return false
 	}
 	logCleanup("Cleanup: %s had nothing left — deleted from Sonarr", it.Title)
+	return true
 }
 
 // ── Seerr ─────────────────────────────────────────────────────────────────────
 
 const (
-	seerrMediaDeleted     = 7 // media/season status
 	seerrRequestDeclined  = 3
 	seerrRequestCompleted = 5
 )
@@ -435,85 +445,38 @@ func seerrMedia(typ string, tmdb int) (*seerrMediaInfo, error) {
 	return out.MediaInfo, nil
 }
 
-func seerrDelete(p string) error {
-	return arrCall("DELETE", conf().SeerrURL+"/api/v1", conf().SeerrAPIKey, p, nil, nil)
-}
-
-// seerrClear clears the item's requests so it can be requested again: the
-// whole media record for a movie; for a season, the requests that cover only
-// seasons now gone (a request that still covers a season on the server is
-// kept), or the record itself when nothing is requested at all.
-func seerrClear(it *cleanupItem) (string, error) {
+// seerrMarkGone does in Seerr what Maintainerr's deletions led to: a movie,
+// or a show with nothing left, is marked Deleted (the trash bin badge) right
+// away rather than at Seerr's next availability sync. Its requests stay; a
+// done request doesn't stop it being requested again. A season of a show
+// that stays gets its badge from that sync, as with Maintainerr.
+func seerrMarkGone(it *cleanupItem, after sonarrAfter) (string, error) {
+	if !after.showGone {
+		return "the season is marked deleted at Seerr's next availability sync", nil
+	}
 	if it.TMDB == 0 {
 		return "", fmt.Errorf("no TMDB id")
 	}
+	typ := "tv"
 	if it.Kind == "movie" {
-		mi, err := seerrMedia("movie", it.TMDB)
-		if err != nil {
-			return "", err
-		}
-		if mi == nil || mi.ID == 0 {
-			return "nothing to clear", nil
-		}
-		if err := seerrDelete(fmt.Sprintf("/media/%d", mi.ID)); err != nil {
-			return "", err
-		}
-		return "cleared, it can be requested again", nil
+		typ = "movie"
 	}
-	mi, err := seerrMedia("tv", it.TMDB)
+	mi, err := seerrMedia(typ, it.TMDB)
 	if err != nil {
 		return "", err
 	}
-	if mi == nil {
-		return "nothing to clear", nil
+	if mi == nil || mi.ID == 0 {
+		return "not in Seerr, nothing to mark", nil
 	}
-	status := map[int][2]int{}
-	for _, s := range mi.Seasons {
-		status[s.SeasonNumber] = [2]int{s.Status, s.Status4k}
+	if err := seerrMarkDeleted(mi.ID); err != nil {
+		return "", err
 	}
-	covering, removed, kept := 0, 0, 0
-	for _, r := range mi.Requests {
-		has, shared := false, false
-		for _, s := range r.Seasons {
-			if s.SeasonNumber == it.Season {
-				has = true
-				continue
-			}
-			st := status[s.SeasonNumber][0]
-			if r.Is4k {
-				st = status[s.SeasonNumber][1]
-			}
-			if st != seerrMediaDeleted {
-				shared = true
-			}
-		}
-		if !has {
-			continue
-		}
-		covering++
-		if shared {
-			kept++
-			continue
-		}
-		if err := seerrDelete(fmt.Sprintf("/request/%d", r.ID)); err != nil {
-			return "", err
-		}
-		removed++
-	}
-	switch {
-	case covering == 0 && len(mi.Requests) == 0 && mi.ID != 0:
-		if err := seerrDelete(fmt.Sprintf("/media/%d", mi.ID)); err != nil {
-			return "", err
-		}
-		return "cleared, it can be requested again", nil
-	case kept > 0 && removed == 0:
-		return "request kept, it also covers a season still there", nil
-	case kept > 0:
-		return fmt.Sprintf("%s removed, %s kept (it also covers a season still there)", plural(removed, "request"), plural(kept, "request")), nil
-	case removed > 0:
-		return fmt.Sprintf("%s removed, it can be requested again", plural(removed, "request")), nil
-	}
-	return "nothing to clear (other seasons are requested)", nil
+	return "marked deleted", nil
+}
+
+func seerrMarkDeleted(mediaID int) error {
+	// Seerr answers 415 to a POST without a JSON body
+	return arrCall("POST", conf().SeerrURL+"/api/v1", conf().SeerrAPIKey, fmt.Sprintf("/media/%d/deleted", mediaID), struct{}{}, nil)
 }
 
 // seerrOtherSeasonsOpen says whether a request that isn't declined or done

@@ -65,7 +65,8 @@ func (f *fakeArrs) server(t *testing.T) *httptest.Server {
 			io.WriteString(w, `{"MediaContainer":{"librarySectionID":3,"Metadata":[{"Media":[{"Part":[{"file":"/movies/Dune (2021)/Dune.mkv"}]}]}]}}`)
 		case r.Method == "GET" && p == "/plex/library/metadata/500":
 			io.WriteString(w, `{"MediaContainer":{"librarySectionID":5,"Metadata":[{"Location":[{"path":"/tv/The Wire"}]}]}}`)
-		case r.Method == "PUT", r.Method == "DELETE", strings.HasSuffix(p, "/refresh"):
+		case r.Method == "PUT", r.Method == "DELETE", strings.HasSuffix(p, "/refresh"),
+			r.Method == "POST" && strings.HasPrefix(p, "/seerr/api/v1/media/") && strings.HasSuffix(p, "/deleted"):
 			w.WriteHeader(http.StatusOK)
 		default:
 			t.Errorf("unexpected call %s", call)
@@ -116,7 +117,7 @@ func setupDeleteTest(t *testing.T, f *fakeArrs) {
 }
 
 func TestDeleteMovieLikeMaintainerr(t *testing.T) {
-	f := &fakeArrs{movieMedia: `{"mediaInfo":{"id":12}}`}
+	f := &fakeArrs{movieMedia: `{"mediaInfo":{"id":12,"requests":[{"id":5,"status":5}]}}`}
 	setupDeleteTest(t, f)
 	col := &cleanupCollection{ID: "movies", Name: "Movies", Action: "delete"}
 	cleanupState.Collections["movies"] = map[string]*cleanupEntry{"42": {Title: "Dune (2021)"}}
@@ -126,7 +127,9 @@ func TestDeleteMovieLikeMaintainerr(t *testing.T) {
 	}
 	want := []string{
 		"DELETE /radarr/api/v3/movie/77?deleteFiles=true&addImportExclusion=false",
-		"DELETE /seerr/api/v1/media/12",
+		// the record and its request stay, marked deleted: Seerr's trash bin,
+		// as with Maintainerr
+		"POST /seerr/api/v1/media/12/deleted",
 		"GET /plex/library/sections/3/refresh?path=%2Fmovies%2FDune+%282021%29",
 	}
 	got := f.writes() // the Plex rescan is a GET, checked below
@@ -160,10 +163,10 @@ func TestDeleteSeasonEndedShowGoesWhenEmpty(t *testing.T) {
 		"DELETE /sonarr/api/v3/episodefile/2",
 		"DELETE /sonarr/api/v3/episodefile/3",
 		"DELETE /sonarr/api/v3/series/9?deleteFiles=true&addImportListExclusion=false",
-		"DELETE /seerr/api/v1/request/801",
+		"POST /seerr/api/v1/media/30/deleted",
 		"GET /plex/library/sections/5/refresh?path=%2Ftv%2FThe+Wire",
 	}
-	if strings.Join(got[:5], "\n") != strings.Join(want[:5], "\n") {
+	if len(got) < 5 || strings.Join(got[:5], "\n") != strings.Join(want[:5], "\n") {
 		t.Errorf("writes:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 	// only season 2 unmonitored, everything else sent back as it was
@@ -280,5 +283,54 @@ func TestDeleteCleansPlexBundles(t *testing.T) {
 	}
 	if f.countCalls("PUT /plex/library/clean/bundles?async=1") != 1 {
 		t.Errorf("calls: %v", f.calls)
+	}
+}
+
+// A continuing show keeps the series, and Seerr is left alone: its
+// availability sync marks the season deleted, as with Maintainerr.
+func TestDeleteSeasonOfKeptShowLeavesSeerr(t *testing.T) {
+	f := &fakeArrs{
+		files:   []map[string]int{{"id": 2, "seasonNumber": 2}, {"id": 3, "seasonNumber": 3}},
+		tvMedia: `{"mediaInfo":{"id":30,"requests":[{"id":801,"status":5,"seasons":[{"seasonNumber":2,"status":5}]}]}}`,
+	}
+	setupDeleteTest(t, f)
+	col := &cleanupCollection{ID: "continuing", Name: "Continuing shows", Seasons: true, Action: "delete"}
+	it := &cleanupItem{Key: "502", Kind: "season", Title: "The Wire", Season: 2, ShowKey: "500", TVDB: 79126, TMDB: 1438}
+	if err := cleanupDeleteOne(col, it, "test"); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range f.writes() {
+		if strings.Contains(c, "/seerr/") || strings.HasPrefix(c, "DELETE /sonarr/api/v3/series/") {
+			t.Errorf("should not have: %s", c)
+		}
+	}
+}
+
+// Delete in Test media works on a title no collection holds, the way the
+// named collection deletes, and only once.
+func TestDeleteNowFromTestMedia(t *testing.T) {
+	f := &fakeArrs{movieMedia: `{"mediaInfo":{"id":12}}`}
+	setupDeleteTest(t, f)
+	c := *conf()
+	c.CleanupDelete = true
+	setConf(c)
+	oldCols, oldLast := cleanupCols, cleanupLast
+	t.Cleanup(func() { cleanupCols, cleanupLast = oldCols, oldLast })
+	cleanupCols = []*cleanupCollection{{ID: "movies", Name: "Movies", Action: "delete"}}
+	cleanupState.Collections["movies"] = map[string]*cleanupEntry{}
+	it := &cleanupItem{Key: "42", Kind: "movie", Title: "Dune", Year: 2021, TMDB: 438631}
+	cleanupLast = &cleanupRun{Snap: &cleanupSnapshot{Movies: []*cleanupItem{it}}}
+
+	if msg := cleanupDeleteNow("42", "movies", false); !strings.Contains(msg, "isn't in the collection") {
+		t.Errorf("without any: %q", msg)
+	}
+	if msg := cleanupDeleteNow("42", "movies", true); !strings.HasPrefix(msg, "Deleted ") {
+		t.Fatalf("with any: %q", msg)
+	}
+	if f.countCalls("DELETE /radarr/api/v3/movie/77") != 1 || f.countCalls("POST /seerr/api/v1/media/12/deleted") != 1 {
+		t.Errorf("calls: %v", f.calls)
+	}
+	if msg := cleanupDeleteNow("42", "movies", true); !strings.Contains(msg, "gone already") {
+		t.Errorf("second time: %q", msg)
 	}
 }
