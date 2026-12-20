@@ -1079,6 +1079,9 @@ h2 .kp { text-transform: none; }
 }
 .art:focus-within ~ .tpop { opacity: 1; visibility: visible; transform: none; }
 @media (hover: hover) { .art:hover ~ .tpop { opacity: 1; visibility: visible; transform: none; } }
+/* a clear line under the title, under the facts and above the verdict */
+.tpop .ptitle { padding-bottom: .55rem; border-bottom: 1px solid #3a404d; }
+.tpop .facts, .tpop .checks .verdict { border-color: #3a404d; }
 .why.up .pop { top: auto; bottom: calc(100% + .5rem); }
 @media (hover: none) { .shade { opacity: 1; background: linear-gradient(to bottom, rgba(10, 11, 15, 0), rgba(10, 11, 15, .7)); } }
 
