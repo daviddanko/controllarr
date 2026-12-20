@@ -1129,7 +1129,6 @@ main.ov.home { max-width: none; }
 body:has(main.home) { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
 @media (min-width: 901px) { body:has(main.home) { padding-bottom: 1.25rem; } }
 main.home { flex: 1; width: 100%; display: flex; flex-direction: column; }
-}
 .strip { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.4rem; margin: auto .2rem 0; padding-top: 1.4rem; font-size: .8rem; color: var(--text-dim); }
 .strip .btn { padding: .28rem .65rem; font-size: .78rem; }
 .strip .st { display: flex; align-items: center; gap: .5rem; text-decoration: none; }

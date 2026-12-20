@@ -234,6 +234,9 @@ func TestCleanupPagesRender(t *testing.T) {
 				t.Fatal("show heading has no Delete show")
 			}
 		case "":
+			if err := cssBalanced(body); err != "" {
+				t.Fatal(err)
+			}
 			if strings.Contains(body, "Shadow mode") || strings.Contains(body, "Kept: 0") || strings.Contains(body, "<span>Open</span>") {
 				t.Fatal("overview still shows shadow mode / Kept: 0 / Open")
 			}
@@ -272,4 +275,41 @@ func TestLinkSavedForTheRestart(t *testing.T) {
 	if !strings.Contains(body, "restart controllarr to use it") || !strings.Contains(body, "SONARR_API_KEY is missing") || !strings.Contains(body, `id="plex.url"`) {
 		t.Fatal("Connections card without its notes")
 	}
+}
+
+// cssBalanced finds a stray or missing brace in a page's <style>: the browser
+// would quietly drop the rules after it.
+func cssBalanced(page string) string {
+	a := strings.Index(page, "<style>")
+	b := strings.Index(page, "</style>")
+	if a < 0 || b < a {
+		return ""
+	}
+	css := page[a:b]
+	for {
+		i := strings.Index(css, "/*")
+		if i < 0 {
+			break
+		}
+		j := strings.Index(css[i:], "*/")
+		if j < 0 {
+			return "unclosed comment in <style>"
+		}
+		css = css[:i] + css[i+j+2:]
+	}
+	depth := 0
+	for i, c := range css {
+		switch c {
+		case '{':
+			depth++
+		case '}':
+			if depth--; depth < 0 {
+				return "stray } in <style> before: " + strings.SplitN(css[i+1:], "\n", 3)[1]
+			}
+		}
+	}
+	if depth != 0 {
+		return "unclosed { in <style>"
+	}
+	return ""
 }
