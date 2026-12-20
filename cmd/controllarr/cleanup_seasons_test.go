@@ -61,18 +61,3 @@ func TestPlanNewSeasonsSeveralUsers(t *testing.T) {
 		t.Errorf("unlisted user's show: %+v", p)
 	}
 }
-
-func TestNewSeasonsFor(t *testing.T) {
-	c := &Config{}
-	if got := newSeasonsFor(c); got != nil {
-		t.Errorf("nobody set: %v", got)
-	}
-	c.CleanupRules.Owner = "owner"
-	if got := newSeasonsFor(c); !reflect.DeepEqual(got, []string{"owner"}) {
-		t.Errorf("owner fallback: %v", got)
-	}
-	c.CleanupNewSeasonsFor = []string{"a", "b"}
-	if got := newSeasonsFor(c); !reflect.DeepEqual(got, []string{"a", "b"}) {
-		t.Errorf("list: %v", got)
-	}
-}

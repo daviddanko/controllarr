@@ -8,18 +8,16 @@ import (
 
 // New seasons of a show that only other people requested in Seerr aren't
 // downloaded by themselves: they ask for each one (they may not keep
-// watching). Shows requested by someone in cleanup.new_seasons_for (by
-// default the owner) keep Sonarr's monitorNewItems=all. A show
-// with no request is left as Sonarr has it (set it to none there for one
-// that isn't the owner's). Once the owner requests a season of someone
-// else's show, it counts as theirs.
-// Needs Seerr and someone in cleanup.new_seasons_for (or the owner).
+// watching). Shows requested by someone in cleanup.new_seasons_for keep
+// Sonarr's monitorNewItems=all. A show with no request is left as Sonarr
+// has it. Once someone on the list requests a season of another person's
+// show, it counts as theirs. With the list empty nothing is changed.
 
 const seerrDeclined = 3
 
 // newSeasonsPlan says what to change on one Sonarr series.
 type newSeasonsPlan struct {
-	others      []string // requesters, when none of them is the owner
+	others      []string // requesters, when none of them is on the list
 	setNewItems string   // "" leaves monitorNewItems alone
 	unmonitor   []int    // seasons Sonarr added by itself
 }
@@ -83,21 +81,10 @@ func planNewSeasons(keepers []string, newItems string, reqs []seerrRequest, seas
 	return p
 }
 
-// newSeasonsFor is cleanup.new_seasons_for, or else the owner.
-func newSeasonsFor(c *Config) []string {
-	if len(c.CleanupNewSeasonsFor) > 0 {
-		return c.CleanupNewSeasonsFor
-	}
-	if c.CleanupRules.Owner != "" {
-		return []string{c.CleanupRules.Owner}
-	}
-	return nil
-}
-
 // syncNewSeasons applies planNewSeasons to every Sonarr series.
 func syncNewSeasons() {
 	c := conf()
-	keepers := newSeasonsFor(c)
+	keepers := c.CleanupNewSeasonsFor
 	if len(keepers) == 0 || c.SeerrURL == "" || c.SonarrURL == "" {
 		return
 	}

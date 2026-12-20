@@ -53,7 +53,7 @@ type Config struct {
 	CleanupTime          timeOfDay // the rules run once a day at this time
 	CleanupDelete        bool      // off: shadow mode, nothing is deleted
 	CleanupOverlays      bool      // "N DAYS LEFT" on the Plex posters of queued items
-	CleanupNewSeasonsFor []string  // Seerr users whose shows get new seasons by themselves; empty: the owner
+	CleanupNewSeasonsFor []string  // Seerr users whose shows get new seasons by themselves; empty: off
 	CleanupRules         cleanupRuleSettings
 
 	Debug bool
