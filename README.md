@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="cmd/controllarr/assets/favicon.png" width="140" alt="Controllarr Logo" />
+  <img src="cmd/controllarr/assets/mark.png" width="140" alt="Controllarr Logo" />
 </p>
 
 <h1 align="center">Controllarr<br><br></h1>

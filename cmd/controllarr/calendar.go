@@ -34,7 +34,7 @@ func handleFavicon(w http.ResponseWriter, r *http.Request) {
 func handleManifest(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/manifest+json")
 	w.Header().Set("Cache-Control", "public, max-age=86400")
-	w.Write([]byte(`{"name":"Controllarr","short_name":"Controllarr","start_url":"/calendar","scope":"/","display":"standalone","background_color":"#14161c","theme_color":"#14161c","icons":[{"src":"/apple-touch-icon.png","sizes":"1024x1024","type":"image/png","purpose":"any"}]}`))
+	w.Write([]byte(`{"name":"Controllarr","short_name":"Controllarr","start_url":"/calendar","scope":"/","display":"standalone","background_color":"#14161c","theme_color":"#14161c","icons":[{"src":"/apple-touch-icon.png?v=2","sizes":"1024x1024","type":"image/png","purpose":"any"}]}`))
 }
 
 // ── Arr API helper ────────────────────────────────────────────────────────────
@@ -710,7 +710,8 @@ var calTmpl = template.Must(template.New("cal").Parse(`<!doctype html>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta http-equiv="refresh" content="1800">
 <title>Calendar</title>
-<link rel="icon" type="image/png" sizes="256x256" href="/favicon.png">
+<link rel="icon" type="image/png" sizes="256x256" href="/favicon.png?v=2">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
 <script>try { var f = localStorage.getItem('calFilter'); if (f === 'tv' || f === 'movie') document.documentElement.dataset.f = f; } catch (e) {}
 // phone: past days stay folded away until you scroll up, so the list opens at
 // today from the first paint instead of jumping there after it

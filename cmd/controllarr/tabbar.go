@@ -50,11 +50,12 @@ aside.rail { view-transition-name: rail; }
   aside.rail::-webkit-scrollbar { display: none; }
   .rail .rhead { display: block; }
   .rail .brand {
-    display: flex; align-items: center; gap: .6rem; box-sizing: border-box; height: calc(4.85rem + 1px);
+    display: flex; align-items: center; gap: .7rem; box-sizing: border-box; height: calc(4.85rem + 1px);
     margin: 0 -1rem .9rem; padding: 0 1.25rem; border-bottom: 1px solid #262a35;
     color: #e8eaef; text-decoration: none; font-size: 1.05rem; font-weight: 650; letter-spacing: -.01em;
   }
-  .rail .brand img { width: 1.6rem; height: 1.6rem; border-radius: 10px; }
+  /* the bare dial, no tile: bigger than the favicon it replaces */
+  .rail .brand .mark { flex: none; width: 2.3rem; height: 2.56rem; }
   /* Like dankoot: big rows, the current page a solid button in its colour. */
   .rail .rnav { display: flex; flex-direction: column; gap: .35rem; }
   .rail .rnav a {
@@ -147,7 +148,7 @@ func tabbarHTML(active string) string {
 // lit in its own colour. Hidden on phones, where the tab bar does this.
 func railHead(active string) string {
 	var b strings.Builder
-	b.WriteString(`<div class="rhead"><a class="brand" href="/calendar"><img src="/favicon.png" alt="">Controllarr</a><nav class="rnav">`)
+	b.WriteString(`<div class="rhead"><a class="brand" href="/calendar"><svg class="mark" viewBox="11 11 70 78" aria-hidden="true"><defs><linearGradient id="brandg" x1="0" y1="12" x2="0" y2="88" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffd166"/><stop offset="1" stop-color="#ff8a5b"/></linearGradient></defs><g fill="url(#brandg)" stroke="url(#brandg)" stroke-linecap="round"><path d="M74.5 29.4A32 32 0 1 0 74.5 70.6" fill="none" stroke-width="12"/><path d="M50 50L64 36" stroke-width="4"/><circle cx="50" cy="50" r="10" stroke="none"/></g></svg>Controllarr</a><nav class="rnav">`)
 	for _, p := range tabbarPages {
 		cls := ""
 		if p.path == active {

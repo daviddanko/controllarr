@@ -831,7 +831,8 @@ var cleanupTmpl = template.Must(template.New("cleanup").Funcs(template.FuncMap{
 <meta name="apple-mobile-web-app-title" content="Cleanup">
 <link rel="manifest" href="/manifest.webmanifest">
 <title>Cleanup</title>
-<link rel="icon" type="image/png" sizes="256x256" href="/favicon.png">
+<link rel="icon" type="image/png" sizes="256x256" href="/favicon.png?v=2">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
 ` + fontPreload + `<style>` + fontCSS + `
 :root {
   color-scheme: dark;
