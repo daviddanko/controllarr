@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"strings"
 )
 
@@ -259,3 +260,12 @@ add.call(window, "popstate", function (e) {
 });
 })();</script>
 `
+
+// faviconLink is a page's tab icon: its dial in the page's own colourway,
+// written in as a data URL. It goes after the shared favicon.png so browsers
+// that take SVG icons pick it; pageNav swaps the <head> in place, so the tab
+// icon changes with the page without a reload.
+func faviconLink(page string) string {
+	return `<link rel="icon" type="image/svg+xml" sizes="any" href="data:image/svg+xml;base64,` +
+		base64.StdEncoding.EncodeToString([]byte(dialSVG(page, `viewBox="11 11 70 78"`))) + `">`
+}

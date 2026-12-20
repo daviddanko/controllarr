@@ -1118,6 +1118,7 @@ var historyTmpl = template.Must(template.New("history").Funcs(template.FuncMap{"
 <link rel="manifest" href="/manifest.webmanifest">
 <title>History</title>
 <link rel="icon" type="image/png" sizes="256x256" href="/favicon.png?v=2">
+` + faviconLink("/history") + `
 ` + pageNav + fontPreload + `<style>` + fontCSS + `
 :root {
   color-scheme: dark;
