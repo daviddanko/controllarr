@@ -34,9 +34,9 @@ type stPart struct {
 
 // What a row of several settings is called on the page.
 var settingsRows = map[string]struct{ Label, Help string }{
-	"Untagged": {"Untagged torrents", "Removed after this long or at this ratio, whichever comes first."},
-	"Long":     {"Long seeding", "Torrents with this tag. -1 means no limit."},
-	"Short":    {"Short seeding", "Torrents with this tag. -1 means no limit."},
+	"Untagged": {"Untagged torrents", "Removed at whichever comes first."},
+	"Long":     {"Long seeding", "-1: no limit."},
+	"Short":    {"Short seeding", "-1: no limit."},
 }
 
 type stPage struct {
@@ -54,11 +54,11 @@ var settingsParts = []struct{ ID, Name, Blurb string }{
 	// in the sidebar's order: Plex (History), Cleanup, then the parts without a
 	// page of their own, and General (Logs) last
 	{"plex", "Plex", "Bedtime stream stops and transcode alerts."},
-	{"cleanup", "Cleanup", "The rules that fill the collections, and how often they run."},
-	{"seerr", "Seerr", "Emails to the people who request shows, sent with Seerr's own email settings."},
-	{"qbit", "qBittorrent", "When finished torrents are removed. A tag gives a torrent other limits."},
+	{"cleanup", "Cleanup", "What gets deleted, and when."},
+	{"seerr", "Seerr", "Emails to requesters, sent via Seerr."},
+	{"qbit", "qBittorrent", "When finished torrents are removed."},
 	{"prowlarr", "Prowlarr", "Which indexers stay on between searches."},
-	{"links", "Connections", "Links to the other apps. A changed link counts after a restart; API keys stay in the env."},
+	{"links", "Connections", "Links to the other apps."},
 	{"general", "General", ""},
 }
 
@@ -356,7 +356,7 @@ code { font-size: .74rem; color: var(--text-dim); }
 </div>
 </form>
 {{if .Overlays}}<form method="post" action="/cleanup/purge-posters" id="purge" onsubmit="return confirm({{printf "Put the original poster back on %d items in Plex, and turn Days-left posters off?" .Overlays}})"></form>{{end}}
-<p class="note">Saved in <code>{{if .Path}}{{.Path}}{{else}}settings.json{{end}}</code>{{if not .Path}} (not kept: nothing mounted at /config){{end}}. A changed link counts after a restart; API keys and the Plex token stay in the env.<br>Controllarr {{.Version}}</p>
+<p class="note">Saved in <code>{{if .Path}}{{.Path}}{{else}}settings.json{{end}}</code>{{if not .Path}} (not kept: nothing mounted at /config){{end}}. Links need a restart; API keys and the Plex token stay in the env.<br>Controllarr {{.Version}}</p>
 </main>
 <script>
 (function () {

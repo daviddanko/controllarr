@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"html"
+	"regexp"
 	"strings"
 )
 
@@ -166,7 +167,7 @@ func railHead(active string) string {
 		}
 		b.WriteString(`<a href="` + p.path + `"` + cls + ` style="--c:` + p.color + `"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">` + p.icon + `</svg>` + p.label + `</a>`)
 	}
-	b.WriteString(`</nav><div class="rver" title="The build running">` + html.EscapeString(version) + `</div></div>`)
+	b.WriteString(`</nav><div class="rver" title="` + html.EscapeString(version) + `">` + html.EscapeString(releaseVersion(version)) + `</div></div>`)
 	return b.String()
 }
 
@@ -300,3 +301,13 @@ func pageIconsJSON() string {
 	b, _ := json.Marshal(m)
 	return string(b)
 }
+
+// releaseVersion drops git describe's build suffix: v2.1.1-7-gc59f9dc → v2.1.1.
+func releaseVersion(v string) string {
+	if m := buildSuffix.FindStringIndex(v); m != nil {
+		return v[:m[0]]
+	}
+	return v
+}
+
+var buildSuffix = regexp.MustCompile(`-\d+-g[0-9a-f]+(-dirty)?$|-dirty$`)

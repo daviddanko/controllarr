@@ -272,7 +272,7 @@ func TestLinkSavedForTheRestart(t *testing.T) {
 	rec := httptest.NewRecorder()
 	handleSettings(rec, httptest.NewRequest("GET", "/settings", nil))
 	body := rec.Body.String()
-	if !strings.Contains(body, "restart controllarr to use it") || !strings.Contains(body, "SONARR_API_KEY is missing") || !strings.Contains(body, `id="plex.url"`) {
+	if !strings.Contains(body, "Restart to use it") || !strings.Contains(body, "SONARR_API_KEY missing") || !strings.Contains(body, `id="plex.url"`) {
 		t.Fatal("Connections card without its notes")
 	}
 }

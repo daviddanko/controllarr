@@ -151,13 +151,13 @@ func linkSetting(key, label, help, env string, field func(l *configLinks) *strin
 			v := *field(&c.Links)
 			var n []string
 			if v != *field(&startLinks) {
-				n = append(n, "Saved — restart controllarr to use it.")
+				n = append(n, "Restart to use it.")
 			}
 			if env != "" && v != "" {
 				if os.Getenv(env) != "" {
 					n = append(n, env+" ✓")
 				} else {
-					n = append(n, env+" is missing in the env, so this part stays off.")
+					n = append(n, env+" missing, so this part is off.")
 				}
 			}
 			return strings.Join(n, " ")
@@ -181,7 +181,7 @@ func numSetting(part, key, label, help, unit string, unlimited bool, field func(
 
 var settingsList = []setting{
 	// Cleanup
-	{Key: "cleanup.time", Label: "Check the rules daily at", Help: "Then the days-left posters follow. Run now on the Cleanup page checks at once.",
+	{Key: "cleanup.time", Label: "Check the rules daily at", Help: "Days-left posters update right after.",
 		Part: "cleanup", Kind: "times",
 		get: func(c *Config) string { return fmtTimes([]timeOfDay{c.CleanupTime}) },
 		set: func(c *Config, v string) error {
@@ -194,7 +194,7 @@ var settingsList = []setting{
 			}
 			return err
 		}},
-	{Key: "cleanup.delete", Label: "Delete when due", Help: "Off: shadow mode, nothing is deleted. At most 10 a run, oldest first.",
+	{Key: "cleanup.delete", Label: "Delete when due", Help: "Off: shadow mode, nothing is deleted. At most 10 a run.",
 		Part: "cleanup", Kind: "bool",
 		get: func(c *Config) string { return strconv.FormatBool(c.CleanupDelete) },
 		set: func(c *Config, v string) error {
@@ -204,31 +204,31 @@ var settingsList = []setting{
 			c.CleanupDelete = v == "true"
 			return nil
 		}},
-	{Key: "cleanup.days_left_posters", Label: "Days-left posters", Help: "Writes N DAYS LEFT on the Plex poster of everything queued. Off, or once it leaves: the original poster is back.",
+	{Key: "cleanup.days_left_posters", Label: "Days-left posters", Help: "N DAYS LEFT on the Plex poster of everything queued.",
 		Part: "cleanup", Kind: "bool",
 		get: func(c *Config) string { return strconv.FormatBool(c.CleanupOverlays) },
 		set: func(c *Config, v string) error { c.CleanupOverlays = v == "true"; return nil }},
 	daysSetting("cleanup.movie_age_days", "Movies qualify after", "On the server this long, watched or not.",
 		func(c *Config) *int { return &c.CleanupRules.MovieAgeDays }),
-	daysSetting("cleanup.movie_delay_days", "Wait before deleting movies", "Counted from the day they qualify.",
+	daysSetting("cleanup.movie_delay_days", "Wait before deleting movies", "After they qualify.",
 		func(c *Config) *int { return &c.CleanupRules.MovieDelay }),
-	daysSetting("cleanup.season_age_days", "Seasons qualify after", "Counted from the last watch, or from the last episode if nobody watched.",
+	daysSetting("cleanup.season_age_days", "Seasons qualify after", "From the last watch, or the last episode if unwatched.",
 		func(c *Config) *int { return &c.CleanupRules.SeasonAgeDays }),
-	daysSetting("cleanup.season_delay_days", "Wait before deleting seasons", "Counted from the day they qualify.",
+	daysSetting("cleanup.season_delay_days", "Wait before deleting seasons", "After they qualify.",
 		func(c *Config) *int { return &c.CleanupRules.SeasonDelay }),
 	textSetting("cleanup", "cleanup.owner", "Shared account (Plex)", "The Plex account the shared user watches on.",
 		func(c *Config) *string { return &c.CleanupRules.Owner }),
-	textSetting("cleanup", "cleanup.shared_user", "Shared user", "Requests in Seerr, watches on the owner's account. Empty: no such rule.",
+	textSetting("cleanup", "cleanup.shared_user", "Shared user", "Requests in Seerr, watches on the shared account.",
 		func(c *Config) *string { return &c.CleanupRules.SharedUser }),
-	textSetting("cleanup", "cleanup.always_user", "Always cleaned up", "Their requests are cleaned up on schedule, watched or not. Empty: no such rule.",
+	textSetting("cleanup", "cleanup.always_user", "Always cleaned up", "Their requests go on schedule, watched or not.",
 		func(c *Config) *string { return &c.CleanupRules.AlwaysUser }),
 	{Key: "cleanup.new_seasons_for", Label: "New seasons by themselves for",
-		Help: "Seerr users, comma-separated. Shows they requested download new seasons on their own; anyone else's wait until they request the next one. Empty: off, Sonarr is left as it is.",
+		Help: "Seerr users whose shows get new seasons automatically. Others wait for a request. Empty: off.",
 		Part: "cleanup", Kind: "list",
 		get: func(c *Config) string { return strings.Join(c.CleanupNewSeasonsFor, ", ") },
 		set: func(c *Config, v string) error { c.CleanupNewSeasonsFor = splitList(v); return nil }},
 	{Key: "seerr.episode_emails", Label: "New-episode emails for",
-		Help: "When Sonarr adds an episode of a show they requested, they get an email with the show's poster and the new episodes, sent with Seerr's email settings (Seerr's own email still covers a requested season's first episodes). Nobody: off.",
+		Help: "An email when a show they requested gets new episodes. Nobody: off.",
 		Part: "seerr", Kind: "seerrusers",
 		get: func(c *Config) string { return strings.Join(c.SeerrEpisodeEmails, ", ") },
 		set: func(c *Config, v string) error { c.SeerrEpisodeEmails = splitList(v); return nil }},
@@ -252,7 +252,7 @@ var settingsList = []setting{
 		Part: "plex", Kind: "list",
 		get: func(c *Config) string { return strings.Join(c.PlexStopUsers, ", ") },
 		set: func(c *Config, v string) error { c.PlexStopUsers = splitList(v); return nil }},
-	{Key: "plex.stop_message", Label: "Stop message", Help: "What the player shows when a stream is stopped.",
+	{Key: "plex.stop_message", Label: "Stop message", Help: "Shown on the player.",
 		Part: "plex", Kind: "text",
 		get: func(c *Config) string { return c.PlexStopMsg },
 		set: func(c *Config, v string) error {
@@ -290,7 +290,7 @@ var settingsList = []setting{
 		func(c *Config) *float64 { return &c.QbitShortRatio }), "Short", "or"),
 
 	// Prowlarr
-	{Key: "prowlarr.indexers_always_on", Label: "Indexers always on", Help: "Comma-separated. The others are switched on only while a search runs.",
+	{Key: "prowlarr.indexers_always_on", Label: "Indexers always on", Help: "Comma-separated. The rest turn on only during a search.",
 		Part: "prowlarr", Kind: "list",
 		get: func(c *Config) string { return strings.Join(c.DefaultIndexerNames, ", ") },
 		set: func(c *Config, v string) error {
@@ -313,15 +313,15 @@ var settingsList = []setting{
 
 	// Connections
 	linkSetting("sonarr.url", "Sonarr", "e.g. http://sonarr:8989", "SONARR_API_KEY", func(l *configLinks) *string { return &l.Sonarr }),
-	linkSetting("sonarr.public_url", "Sonarr in the browser", "For the calendar's links, if not the one above.", "", func(l *configLinks) *string { return &l.SonarrPublic }),
+	linkSetting("sonarr.public_url", "Sonarr in the browser", "For calendar links, if different.", "", func(l *configLinks) *string { return &l.SonarrPublic }),
 	linkSetting("radarr.url", "Radarr", "e.g. http://radarr:7878", "RADARR_API_KEY", func(l *configLinks) *string { return &l.Radarr }),
-	linkSetting("radarr.public_url", "Radarr in the browser", "For the calendar's links, if not the one above.", "", func(l *configLinks) *string { return &l.RadarrPublic }),
+	linkSetting("radarr.public_url", "Radarr in the browser", "For calendar links, if different.", "", func(l *configLinks) *string { return &l.RadarrPublic }),
 	linkSetting("prowlarr.url", "Prowlarr", "e.g. http://prowlarr:9696", "PROWLARR_API_KEY", func(l *configLinks) *string { return &l.Prowlarr }),
 	linkSetting("seerr.url", "Seerr", "Turns on Cleanup (with Plex and Sonarr).", "SEERR_API_KEY", func(l *configLinks) *string { return &l.Seerr }),
 	linkSetting("plex.url", "Plex", "e.g. http://plex:32400", "PLEX_TOKEN", func(l *configLinks) *string { return &l.Plex }),
 	linkSetting("qbittorrent.url", "qBittorrent", "e.g. http://qbittorrent:8080", "", func(l *configLinks) *string { return &l.Qbit }),
 	linkSetting("ntfy.url", "ntfy", "The full topic link, e.g. https://ntfy.example.com/media", "", func(l *configLinks) *string { return &l.Ntfy }),
-	linkSetting("cleanup.maintainerr_url", "Maintainerr", "Only while moving over: compare with its collections and take its dates.", "", func(l *configLinks) *string { return &l.Maintainerr }),
+	linkSetting("cleanup.maintainerr_url", "Maintainerr", "Only while migrating: compares collections, takes its dates.", "", func(l *configLinks) *string { return &l.Maintainerr }),
 
 	// General
 	{Key: "debug", Label: "Debug logging", Help: "Log every step, not just what happened.",
