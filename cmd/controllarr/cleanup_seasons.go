@@ -8,9 +8,10 @@ import (
 
 // New seasons of a show that only other people requested in Seerr aren't
 // downloaded by themselves: they ask for each one (they may not keep
-// watching). The owner's shows, and shows with no request at all, keep
-// Sonarr's monitorNewItems=all. Once the owner requests a season of
-// someone else's show, it counts as theirs.
+// watching). The owner's shows keep Sonarr's monitorNewItems=all. A show
+// with no request is left as Sonarr has it (set it to none there for one
+// that isn't the owner's). Once the owner requests a season of someone
+// else's show, it counts as theirs.
 
 const seerrDeclined = 3
 
@@ -32,7 +33,7 @@ func planNewSeasons(owner, newItems string, reqs []seerrRequest, seasons []planS
 	requested := map[int]bool{}
 	maxReq := -1
 	seen := map[string]bool{}
-	mine := len(reqs) == 0
+	mine := false
 	for _, r := range reqs {
 		if r.Status == seerrDeclined {
 			continue
@@ -52,8 +53,10 @@ func planNewSeasons(owner, newItems string, reqs []seerrRequest, seasons []planS
 			}
 		}
 	}
-	if len(p.others) == 0 { // only declined requests
-		mine = true
+	if len(p.others) == 0 {
+		// No request (or only declined ones): Sonarr's own setting says
+		// whose it is, so it's left as it is.
+		return newSeasonsPlan{}
 	}
 	if mine {
 		p.others = nil

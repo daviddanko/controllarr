@@ -24,7 +24,8 @@ func TestPlanNewSeasons(t *testing.T) {
 		reqs     []seerrRequest
 		want     newSeasonsPlan
 	}{
-		{"no request is the owner's", "all", nil, newSeasonsPlan{}},
+		{"no request: left as Sonarr has it", "all", nil, newSeasonsPlan{}},
+		{"no request, set to none by hand: stays", "none", nil, newSeasonsPlan{}},
 		{"owner requested", "all", []seerrRequest{tvReq("Owner", 5, 2)}, newSeasonsPlan{}},
 		{"owner and someone else", "all", []seerrRequest{tvReq("Partner", 5, 1), tvReq("owner", 2, 2)}, newSeasonsPlan{}},
 		{"owner took it over: back to all", "none", []seerrRequest{tvReq("Partner", 5, 2), tvReq("owner", 2, 3)},
@@ -35,7 +36,7 @@ func TestPlanNewSeasons(t *testing.T) {
 			newSeasonsPlan{others: []string{"Partner", "friend"}, unmonitor: []int{4}}},
 		{"declined request doesn't count", "all", []seerrRequest{tvReq("Partner", 5, 2), tvReq("Partner", seerrDeclined, 3)},
 			newSeasonsPlan{others: []string{"Partner"}, setNewItems: "none", unmonitor: []int{3, 4}}},
-		{"only declined: left alone", "all", []seerrRequest{tvReq("Partner", seerrDeclined, 2)}, newSeasonsPlan{}},
+		{"only declined: left alone", "none", []seerrRequest{tvReq("Partner", seerrDeclined, 2)}, newSeasonsPlan{}},
 	}
 	for _, c := range cases {
 		got := planNewSeasons("owner", c.newItems, c.reqs, seasons)
