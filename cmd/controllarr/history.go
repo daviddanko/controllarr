@@ -1253,15 +1253,14 @@ h2.now span { color: var(--text-faint); }
 .nrow .nprog { grid-column: 2 / -1; grid-row: 4; margin-top: .3rem; }
 .nprog { margin-top: .45rem; position: relative; outline: none; }
 .nprog .track { --notch: #1e1e1f; margin: 0; height: 8px; border-radius: 4px; }
-/* Stop: a red outlined icon, filled red when pointed at; a click asks first.
+/* Stop: a quiet icon, filled red when pointed at; a click asks first.
    It grows when its text becomes "Stopping…" or "Failed". */
 .stop.nstop {
   display: inline-flex; align-items: center; justify-content: center; margin: 0;
   min-width: 1.6rem; height: 1.6rem; padding: 0 .3rem; border-radius: 99px; border: 0;
-  background: transparent; color: var(--err); box-shadow: inset 0 0 0 1px var(--err); font-size: .72rem;
+  background: rgba(255, 255, 255, .07); color: var(--text-dim); font-size: .72rem;
 }
 .nstop svg { width: 1rem; height: 1rem; }
-/* like Cleanup's Delete: red outline and square, filled red when pointed at */
 .stop.nstop:hover, .stop.nstop:focus-visible { background: var(--err); color: #2a0b0b; outline: none; }
 /* under the bar like a player: where it is on the left, the runtime on the right */
 .nprog .dur { display: flex; justify-content: space-between; margin-top: .35rem; font-size: .74rem; line-height: 1.3; color: var(--text-faint); text-align: left; white-space: nowrap; font-variant-numeric: tabular-nums; }
