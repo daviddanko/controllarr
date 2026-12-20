@@ -1028,6 +1028,9 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 .shade .ibtn:hover { background: var(--accent); color: #241109; }
 /* keep (or take out) bottom-left, delete bottom-right */
 .shade .sacts { display: flex; gap: .35rem; align-items: center; justify-content: space-between; }
+/* delete: red outline and text, filled red on hover */
+.kp.del, .shade .kp.del { background: transparent; color: var(--err); box-shadow: inset 0 0 0 1px var(--err); }
+.shade .kp.del { background: rgba(20, 22, 28, .78); box-shadow: inset 0 0 0 1px var(--err), 0 4px 12px rgba(0, 0, 0, .35); }
 .kp.del:hover, .kp.del:focus-visible, .shade .kp.del:hover, .shade .kp.del:focus-visible { background: var(--err); color: #2a0b0b; }
 .tdel { margin: 0 0 0 auto; align-self: center; }
 .alert.note { background: var(--tint); border-color: color-mix(in srgb, var(--accent) 45%, transparent); color: var(--text); }
