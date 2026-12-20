@@ -27,7 +27,8 @@ var faviconPNG []byte
 
 func handleFavicon(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "image/png")
-	w.Header().Set("Cache-Control", "no-cache")
+	// cached: pages swapped in place put the same icon link back each time
+	w.Header().Set("Cache-Control", "public, max-age=86400")
 	w.Write(faviconPNG)
 }
 
@@ -715,7 +716,7 @@ var calTmpl = template.Must(template.New("cal").Parse(`<!doctype html>
 // phone: past days stay folded away until you scroll up, so the list opens at
 // today from the first paint instead of jumping there after it
 if (!location.hash && matchMedia('(max-width: 760px)').matches) document.documentElement.classList.add('fold');</script>
-` + fontPreload + `<style>` + fontCSS + `
+` + pageNav + fontPreload + `<style>` + fontCSS + `
 :root {
   color-scheme: dark;
   --bg:        #14161c;

@@ -133,7 +133,7 @@ func tabbarHTML(active string) string {
 		`bar.addEventListener('pointerdown', function (e) { var a = e.target.closest('a');` +
 		`if (!a || e.pointerType === 'mouse' || a.hasAttribute('aria-current')) return;` +
 		`bar.querySelectorAll('a.on').forEach(function (o) { o.classList.remove('on'); }); a.classList.add('on');` +
-		`went = true; location.href = a.href; });` +
+		`went = true; if (window.ctlGo) ctlGo(a.href); else location.href = a.href; });` +
 		`bar.addEventListener('click', function (e) { if (went) e.preventDefault(); });` +
 		// back to this page from the cache: light its own tab again
 		`addEventListener('pageshow', function () { went = false; bar.querySelectorAll('a').forEach(function (o) { o.classList.toggle('on', o.hasAttribute('aria-current')); }); });` +
@@ -184,3 +184,78 @@ func dialSVG(page, attrs string) string {
 	return `<svg xmlns="http://www.w3.org/2000/svg" ` + attrs + `><defs><linearGradient id="dialg" x1="0" y1="12" x2="0" y2="88" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="` + c[0] + `"/><stop offset="1" stop-color="` + c[1] + `"/></linearGradient></defs>` +
 		`<g fill="url(#dialg)" stroke="url(#dialg)" stroke-linecap="round"><path d="M74.5 29.4A32 32 0 1 0 74.5 70.6" fill="none" stroke-width="12"/><path d="M50 50L64 36" stroke-width="4"/><circle cx="50" cy="50" r="10" stroke="none"/></g></svg>`
 }
+
+// pageNav goes first in every page's <head>. Going to another page (the
+// sidebar, the tab bar, Cleanup's collections) fetches it and swaps it in
+// instead of loading it: Zen/Firefox showed the address in the tab and blinked
+// on every full page load. The page's own scripts run again after the swap;
+// what they hung on window and document, and their timers, are taken away
+// first so nothing runs twice. Anything that goes wrong loads the page as usual.
+const pageNav = `<script>(function () {
+if (window.ctlGo) return;
+var P = EventTarget.prototype, add = P.addEventListener, rm = P.removeEventListener;
+var si = window.setInterval, st = window.setTimeout, ci = window.clearInterval, ct = window.clearTimeout;
+var subs = [], ivs = [], tos = [];
+[window, document].forEach(function (t) {
+  t.addEventListener = function (type, fn, o) { subs.push([t, type, fn, o]); return add.call(t, type, fn, o); };
+  t.removeEventListener = function (type, fn, o) { return rm.call(t, type, fn, o); };
+});
+window.setInterval = function () { var id = si.apply(window, arguments); ivs.push(id); return id; };
+window.setTimeout = function () { var id = st.apply(window, arguments); tos.push(id); return id; };
+var pages = /^\/(calendar|history|cleanup|logs|settings)$/, here = location.pathname, busy = 0;
+history.scrollRestoration = "manual";
+if (!history.state) history.replaceState({ ctl: 1, y: 0 }, "");
+function rerun(s) {
+  if (s.type === "speculationrules") return;
+  var n = document.createElement("script");
+  for (var i = 0; i < s.attributes.length; i++) n.setAttribute(s.attributes[i].name, s.attributes[i].value);
+  n.textContent = s.textContent; s.replaceWith(n);
+}
+function attrs(from, to) {
+  for (var i = to.attributes.length - 1; i >= 0; i--) to.removeAttribute(to.attributes[i].name);
+  for (var j = 0; j < from.attributes.length; j++) to.setAttribute(from.attributes[j].name, from.attributes[j].value);
+}
+function swap(doc, url, push, y) {
+  subs.forEach(function (s) { rm.call(s[0], s[1], s[2], s[3]); }); subs = [];
+  ivs.forEach(ci); tos.forEach(ct); ivs = []; tos = [];
+  document.querySelectorAll("dialog[open]").forEach(function (d) { d.close(); });
+  if (push) { history.replaceState({ ctl: 1, y: scrollY }, ""); history.pushState({ ctl: 1, y: 0 }, "", url); }
+  here = location.pathname;
+  var title = doc.title;
+  attrs(doc.documentElement, document.documentElement);
+  document.head.replaceChildren.apply(document.head, Array.from(doc.head.childNodes));
+  attrs(doc.body, document.body);
+  document.body.replaceChildren.apply(document.body, Array.from(doc.body.childNodes));
+  document.title = title;
+  document.querySelectorAll("script").forEach(rerun);
+  var h = location.hash && document.getElementById(location.hash.slice(1));
+  if (h) h.scrollIntoView(); else scrollTo(0, y || 0);
+}
+async function go(url, push, y) {
+  var u = new URL(url, location.href), n = ++busy;
+  try {
+    var res = await fetch(u.href, { headers: { "Accept": "text/html" } });
+    var to = new URL(res.url);
+    if (!res.ok || !pages.test(to.pathname) || !/text\/html/.test(res.headers.get("Content-Type") || "")) throw 0;
+    var doc = new DOMParser().parseFromString(await res.text(), "text/html");
+    if (n !== busy) return;
+    var dest = to.pathname + to.search + u.hash;
+    if (document.startViewTransition && innerWidth > 900) document.startViewTransition(function () { swap(doc, dest, push, y); });
+    else swap(doc, dest, push, y);
+  } catch (e) { if (n === busy) location.href = u.href; }
+}
+window.ctlGo = function (url) { go(url, true); };
+add.call(document, "click", function (e) {
+  var a = e.target.closest && e.target.closest("a[href]");
+  if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  if (a.target || a.hasAttribute("download") || a.origin !== location.origin || !pages.test(a.pathname)) return;
+  if (a.pathname === here) return;
+  e.preventDefault(); go(a.href, true);
+});
+add.call(window, "popstate", function (e) {
+  if (location.pathname === here && !(e.state && e.state.ctl)) return;
+  e.stopImmediatePropagation();
+  go(location.href, false, e.state && e.state.y);
+});
+})();</script>
+`
