@@ -1243,7 +1243,7 @@ a.btn { text-decoration: none; display: inline-block; }
 {{if or .Off .Test .Overview}}<aside class="side rail navonly">` + railHead("/cleanup") + `</aside>{{end}}
 {{if .Off}}
 <main class="layout" style="display:block"><div class="empty">Cleanup is off. Set <code>seerr.url</code> in settings.json and <code>SEERR_API_KEY</code> in the env to turn it on (it also needs Plex and Sonarr).</div></main>
-{{else if .Test}}{{with .Test}}
+{{else if .Test}}{{with .Test}}{{$show := .Head}}
 <main class="ov">
 <div class="test">
 <div class="picker">
@@ -1260,7 +1260,7 @@ a.btn { text-decoration: none; display: inline-block; }
 {{range .Items}}<div class="tcard {{if .Hit}}hit{{end}}">
   <img src="/cleanup/poster?key={{.Key}}&amp;v=` + posterVersion + `" alt="" loading="lazy">
   <div class="tb">
-    <div class="thd"><div class="tnm"><span class="tt">{{.Title}}</span><span class="ts">{{.Sub}}</span></div>{{if and $.Deleting (not .Gone) (not $.Head)}}<form class="tdel" method="post" action="/cleanup/delete" onsubmit="return confirm({{printf "Delete %s now? Its files are removed from disk and it's marked deleted in Seerr." .Name}})"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="c" value="{{.ColID}}"><input type="hidden" name="any" value="1"><input type="hidden" name="back" value="{{$.Back}}"><button class="kp del" title="Delete now: its files are removed from disk">Delete</button></form>{{end}}</div>
+    <div class="thd"><div class="tnm"><span class="tt">{{.Title}}</span><span class="ts">{{.Sub}}</span></div>{{if and $.Deleting (not .Gone) (not $show)}}<form class="tdel" method="post" action="/cleanup/delete" onsubmit="return confirm({{printf "Delete %s now? Its files are removed from disk and it's marked deleted in Seerr." .Name}})"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="c" value="{{.ColID}}"><input type="hidden" name="any" value="1"><input type="hidden" name="back" value="{{$.Back}}"><button class="kp del" title="Delete now: its files are removed from disk">Delete</button></form>{{end}}</div>
     <div class="tstat">{{.Status}}</div>
     {{if .Facts}}<dl class="tfacts">{{range .Facts}}<div><dt>{{.K}}</dt><dd>{{.V}}</dd></div>{{end}}</dl>{{end}}
     <ul class="checks">{{range .Checks}}<li class="{{if .OK}}y{{else if .Unknown}}u{{end}}"><span>{{if .Op}}<em class="{{.Op}}">{{.Op}}</em>{{end}}{{.Label}}</span></li>{{end}}</ul>
