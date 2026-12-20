@@ -150,7 +150,6 @@ var settingsTmpl = template.Must(template.New("settings").Parse(`<!doctype html>
 <link rel="manifest" href="/manifest.webmanifest">
 <title>Settings</title>
 <link rel="icon" type="image/png" sizes="256x256" href="/favicon.png?v=2">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
 ` + fontPreload + `<style>` + fontCSS + `
 :root {
   color-scheme: dark;

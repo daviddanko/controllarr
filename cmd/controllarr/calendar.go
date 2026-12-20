@@ -711,7 +711,6 @@ var calTmpl = template.Must(template.New("cal").Parse(`<!doctype html>
 <meta http-equiv="refresh" content="1800">
 <title>Calendar</title>
 <link rel="icon" type="image/png" sizes="256x256" href="/favicon.png?v=2">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
 <script>try { var f = localStorage.getItem('calFilter'); if (f === 'tv' || f === 'movie') document.documentElement.dataset.f = f; } catch (e) {}
 // phone: past days stay folded away until you scroll up, so the list opens at
 // today from the first paint instead of jumping there after it
