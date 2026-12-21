@@ -899,6 +899,11 @@ h2.due { color: var(--accent); }
 .l1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
 /* the year trails the title quietly: it only tells remakes apart */
 .yr { font-size: .85em; font-weight: 400; color: var(--text-faint); }
+/* in one-line titles only the name truncates, so a long one never hides the year or season */
+.l1, .ptitle, .tt, .plist .lb { display: flex; align-items: baseline; }
+.tn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.l1 .yr, .ptitle .yr, .tt .yr, .plist .yr, .l1 .sn, .ptitle .sn { flex: none; }
+.l1 .yr, .ptitle .yr, .tt .yr, .plist .yr { margin-left: .35em; }
 .l1 .sn { font-weight: 450; color: var(--text-dim); }
 .l1 .sn::before { content: "·"; margin: 0 .4rem; color: var(--text-faint); }
 .l2 { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; margin-top: .2rem; font-size: .8rem; line-height: 1.55; color: var(--text-faint); }
@@ -991,7 +996,7 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 .tag.show.run { color: var(--ok); }
 /* the popover's title: the name, and the season beside it */
 .ptitle { margin: 0 0 .55rem; font-size: .9rem; font-weight: 650; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ptitle span { margin-left: .5rem; font-size: .78rem; font-weight: 550; color: var(--text-dim); }
+.ptitle .sn { flex: none; margin-left: .5rem; font-size: .78rem; font-weight: 550; color: var(--text-dim); }
 .shade {
   position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: stretch; gap: .35rem;
   padding: 2.2rem .5rem .5rem; background: linear-gradient(to bottom, rgba(10, 11, 15, 0), rgba(10, 11, 15, .85));
@@ -1173,7 +1178,9 @@ a.btn { text-decoration: none; display: inline-block; }
   .row { grid-template-columns: 2.6rem minmax(0, 1fr) 2rem; gap: .15rem .8rem; align-items: start; padding: .7rem .8rem; }
   .poster { width: 2.6rem; height: 3.9rem; grid-row: span 2; }
   .when { display: none; }
-  .l1 { white-space: normal; line-height: 1.35; }
+  .l1 { display: block; white-space: normal; line-height: 1.35; }
+  .l1 .tn { white-space: normal; }
+  .l1 .yr { margin-left: 0; }
   .l2 .tm { display: inline; color: var(--text-dim); font-weight: 600; }
   .l2 .tm + .d::before { content: "·"; }
   .stat div.wide { display: none; }
@@ -1213,7 +1220,7 @@ a.btn { text-decoration: none; display: inline-block; }
 </div>
 <div class="tres" id="r">
 {{if $.Msg}}<div class="alert note">{{$.Msg}}</div>{{end}}
-{{if .Items}}{{if .Head}}<h2>{{ttl .Head}}<span class="hr">{{len .Items}} {{if eq (len .Items) 1}}season{{else}}seasons{{end}}{{if .WholeShow}}<form method="post" action="/cleanup/delete-show" onsubmit="return confirm({{printf "Delete all of %s? The whole show is deleted from Sonarr with all its files (no new seasons either), marked deleted in Seerr and removed from Plex." .Head}})"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="back" value="{{$.Back}}"><button class="kp del" title="Delete the whole show everywhere, now">Delete show</button></form>{{end}}</span></h2>{{end}}
+{{if .Items}}{{if .Head}}<h2>{{.Head}}<span class="hr">{{len .Items}} {{if eq (len .Items) 1}}season{{else}}seasons{{end}}{{if .WholeShow}}<form method="post" action="/cleanup/delete-show" onsubmit="return confirm({{printf "Delete all of %s? The whole show is deleted from Sonarr with all its files (no new seasons either), marked deleted in Seerr and removed from Plex." .Head}})"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="back" value="{{$.Back}}"><button class="kp del" title="Delete the whole show everywhere, now">Delete show</button></form>{{end}}</span></h2>{{end}}
 <div class="tcards">
 {{range .Items}}<div class="tcard {{if .Hit}}hit{{end}}">
   <img src="/cleanup/poster?key={{.Key}}&amp;v=` + posterVersion + `" alt="" loading="lazy">
@@ -1288,7 +1295,7 @@ a.btn { text-decoration: none; display: inline-block; }
     </div>
   </div>
   {{if .Checks}}<div class="pop tpop" role="tooltip">
-    <div class="ptitle">{{ttl .Title}}{{if .Season}}<span>{{.Season}}</span>{{end}}</div>
+    <div class="ptitle">{{ttl .Title}}{{if .Season}}<span class="sn">{{.Season}}</span>{{end}}</div>
     {{if .Facts}}<dl class="facts">{{range .Facts}}<dt>{{.K}}</dt><dd>{{.V}}</dd>{{end}}</dl>{{end}}
     <ul class="checks">{{range .Checks}}<li class="{{if .OK}}y{{else if .Unknown}}u{{end}}"><span>{{if .Op}}<em class="{{.Op}}">{{.Op}}</em>{{end}}{{.Label}}</span></li>{{end}}
     {{if not .Match}}<li class="verdict">Doesn't qualify right now</li>{{end}}</ul>

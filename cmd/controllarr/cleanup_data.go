@@ -641,12 +641,14 @@ func snapshotSeasons(secKey string, names map[int64]string, requests map[string]
 
 // titleHTML renders a title with its trailing " (year)" (as withYear adds it)
 // split off into a muted span, so the year doesn't compete with the title.
+// The name sits in its own span so one-line layouts can truncate just the
+// name and keep the year visible.
 func titleHTML(s string) template.HTML {
 	if n := len(s); n > 7 && s[n-1] == ')' && s[n-7:n-5] == " (" {
 		y := s[n-5 : n-1]
 		if _, err := strconv.Atoi(y); err == nil {
-			return template.HTML(template.HTMLEscapeString(s[:n-7]) + ` <span class="yr">` + y + `</span>`)
+			return template.HTML(`<span class="tn">` + template.HTMLEscapeString(s[:n-7]) + ` </span><span class="yr">` + y + `</span>`)
 		}
 	}
-	return template.HTML(template.HTMLEscapeString(s))
+	return template.HTML(`<span class="tn">` + template.HTMLEscapeString(s) + `</span>`)
 }
