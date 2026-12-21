@@ -1483,7 +1483,7 @@ document.querySelectorAll(".why").forEach(function (w) {
   // the jump to the result is only for narrow screens, where it sits under
   // the lists; side by side, it would scroll the whole page down
   var stacked = window.matchMedia("(max-width: 1000px)");
-  function go(a) { (window.ctlGo || function (u) { location.href = u; })(a.getAttribute("href") + (s.value ? "&q=" + encodeURIComponent(s.value) : "") + (stacked.matches ? "#r" : ""); }
+  function go(a) { (window.ctlGo || function (u) { location.href = u; })(a.getAttribute("href") + (s.value ? "&q=" + encodeURIComponent(s.value) : "") + (stacked.matches ? "#r" : "")); }
   s.addEventListener("input", filter);
   s.addEventListener("keydown", function (e) {
     if (e.key !== "Enter") return;
