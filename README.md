@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  Controllarr ties Prowlarr, Sonarr, Radarr, Plex, Seerr and qBittorrent together and handles the recurring jobs between them — on-demand indexer windows, upgrade and transcode notifications, scheduled Plex session kills, torrent maintenance, an upcoming-releases calendar, a Plex watch history, and Maintainerr-style cleanup collections — with a settings page to change it all while it runs.
+  Controllarr ties Prowlarr, Sonarr, Radarr, Plex, Seerr and qBittorrent together, takes the place of qbit_manage and Maintainerr, and handles the recurring jobs between them — on-demand indexer windows, upgrade and transcode notifications, scheduled Plex session kills, qbit_manage-style torrent maintenance, an upcoming-releases calendar, a Plex watch history, and Maintainerr-style cleanup collections — with a settings page to change it all while it runs.
 </p>
 
 ---
@@ -101,8 +101,8 @@ Once a day at `cleanup.time` (default 01:00; a run missed while controllarr was 
 
 **Days-left posters:** everything queued gets "N DAYS LEFT" (or "LEAVING TODAY") written at the bottom of its poster in Plex, updated after every run and after a change on the page. The original is saved to `/config/cleanup/overlays` first and put back once the item leaves its collection or is kept, or when `cleanup.days_left_posters: false` (*Days-left posters* on `/settings`). **Purge posters** (under *Days-left posters* on `/settings`) puts every original back at once and turns Days-left posters off until you turn them on again. controllarr's own pages always show the original.
 
-### qBittorrent — periodic maintenance
-On a configurable interval, applies share limits and removes finished torrents that have exceeded a ratio or seed-time threshold (or whose tracker is unregistered). Torrents you tag `long` in qBittorrent seed for 90 days, and torrents you tag `short` for 60 hours, both with unlimited ratio (tags and limits configurable, `-1` meaning no limit).
+### qBittorrent — periodic maintenance (qbit_manage-style)
+A lean replacement for the parts of [qbit_manage](https://github.com/StuffAnThings/qbit_manage) this stack used. On a configurable interval, applies share limits and removes finished torrents that have exceeded a ratio or seed-time threshold (or whose tracker is unregistered). Torrents you tag `long` in qBittorrent seed for 90 days, and torrents you tag `short` for 60 hours, both with unlimited ratio (tags and limits configurable, `-1` meaning no limit).
 
 `POST /qbit/tag` runs that maintenance right away: tags/limits, then removes torrents that hit their ratio/seed-time limit (or are unregistered).
 
