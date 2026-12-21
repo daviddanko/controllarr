@@ -321,10 +321,7 @@ func cuTitle(it *cleanupItem, fallback string) string {
 	if it == nil {
 		return fallback
 	}
-	if it.Kind == "movie" {
-		return withYear(it.Title, it.Year)
-	}
-	return it.Title
+	return withYear(it.Title, it.Year)
 }
 
 func handleCleanup(w http.ResponseWriter, r *http.Request) {
@@ -1026,6 +1023,7 @@ h2 .kp { text-transform: none; }
 .eps { font-size: .72rem; color: var(--text); font-weight: 600; }
 .tt { margin-top: .55rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tsn { font-size: .82rem; color: var(--text-dim); margin-top: .05rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tsn .yr { font-size: inherit; }
 .ts { font-size: .76rem; color: var(--text-faint); margin-top: .05rem; font-variant-numeric: tabular-nums; }
 /* under a poster: the leave day on the left, the size against the right edge */
 .tmeta { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; margin-top: .15rem; }
@@ -1302,8 +1300,8 @@ a.btn { text-decoration: none; display: inline-block; }
     <ul class="checks">{{range .Checks}}<li class="{{if .OK}}y{{else if .Unknown}}u{{end}}"><span>{{if .Op}}<em class="{{.Op}}">{{.Op}}</em>{{end}}{{.Label}}</span></li>{{end}}
     {{if not .Match}}<li class="verdict">Doesn't qualify right now</li>{{end}}</ul>
   </div>{{end}}
-  <div class="tt" title="{{.Title}}">{{tname .Title}}</div>{{with tyear .Title}}<div class="tyr">{{.}}</div>{{end}}
-  {{if .Season}}<div class="tsn">{{.Season}}</div>{{end}}
+  <div class="tt" title="{{.Title}}">{{tname .Title}}</div>
+  {{if .Season}}<div class="tsn">{{.Season}}{{with tyear .Title}}<span class="yr"> · {{.}}</span>{{end}}</div>{{else}}{{with tyear .Title}}<div class="tyr">{{.}}</div>{{end}}{{end}}
   <div class="ts tmeta"><span class="tday">{{if not .Due}}{{.LeaveDay}}{{end}}{{if .Manual}}{{if not .Due}} · {{end}}added by hand{{end}}{{if and .Checks (not .Match)}}{{if or (not .Due) .Manual}} · {{end}}<span class="nq" title="Doesn't qualify right now">doesn't qualify</span>{{end}}</span>{{if .Size}}<span class="tsz">{{.Size}}</span>{{end}}</div>
 </div>{{end}}
 </div>
