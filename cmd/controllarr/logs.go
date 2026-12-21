@@ -162,8 +162,8 @@ var logsTmpl = template.Must(template.New("logs").Parse(`<!doctype html>
   --plex:      #ffd166;
   --qbit:      #2ab7a9;
   --arr:       #35d0e0;
-  --calendar:  #b98aff;
-  --seerr:     #818cf8;
+  --calendar:  #1ea7e0;
+  --seerr:     #b56bff;
   --ntfy:      #43d492;
   --info:      #6ea8ff;
 }

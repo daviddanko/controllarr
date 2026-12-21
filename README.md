@@ -31,7 +31,7 @@ Seerr emails a requester once, when the season they requested first turns up. A 
 - The first files of a season the user requested are left out, because Seerr sends its own email for those. Episodes of a season they didn't request (one that downloaded by itself, see `cleanup.new_seasons_for`) are emailed from the first.
 - Each episode is emailed to each user once. The queue and what was sent are kept in `/config/episode-emails.json`, so a restart doesn't lose them. A failure (Seerr, Sonarr or the mail server) is retried every 30 minutes, 4 tries at most.
 
-Every email, and every one not sent with the reason (Seerr's own email covers it, Request Available off, no address), is logged as a `Seerr email:` line, in Seerr's indigo on `/logs`.
+Every email, and every one not sent with the reason (Seerr's own email covers it, Request Available off, no address), is logged as a `Seerr email:` line, in Seerr purple on `/logs`.
 
 Needs `seerr.url` and `sonarr.url`, with Sonarr's webhook pointed at `/sonarr-webhook` with *On File Import* ticked (as above). Requests that are pending, declined or 4K don't count.
 

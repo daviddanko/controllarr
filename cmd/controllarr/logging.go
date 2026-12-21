@@ -14,16 +14,16 @@ import (
 // ANSI colors
 const (
 	colorReset  = "\033[0m"
-	colorBlue   = "\033[38;5;39m"  // general
+	colorBlue   = "\033[38;5;75m"  // general
 	colorRose   = "\033[38;5;211m" // Prowlarr
 	colorCoral  = "\033[38;5;209m" // Cleanup
-	colorGold   = "\033[93m"       // Plex
+	colorGold   = "\033[38;5;221m" // Plex
 	colorRed    = "\033[38;5;196m" // errors
 	colorTeal   = "\033[38;5;37m"  // qBittorrent
-	colorCyan   = "\033[38;5;51m"  // Radarr / Sonarr
-	colorViolet = "\033[38;5;141m" // calendar
+	colorCyan   = "\033[38;5;44m"  // Radarr / Sonarr
+	colorSky    = "\033[38;5;38m"  // Calendar (its tab blue)
 	colorNtfy   = "\033[38;5;42m"  // ntfy
-	colorIndigo = "\033[38;5;99m"  // Seerr (its logo purple)
+	colorPurple = "\033[38;5;135m" // Seerr
 )
 
 func logInfo(format string, args ...interface{}) {
@@ -68,8 +68,8 @@ func logQbitDebug(format string, args ...interface{})     { logDebug(colorTeal, 
 func logPlexDebug(format string, args ...interface{})     { logDebug(colorGold, format, args...) }
 func logCleanupDebug(format string, args ...interface{})  { logDebug(colorCoral, format, args...) }
 func logArrDebug(format string, args ...interface{})      { logDebug(colorCyan, format, args...) }
-func logSeerrDebug(format string, args ...interface{})    { logDebug(colorIndigo, format, args...) }
-func logCalendarDebug(format string, args ...interface{}) { logDebug(colorViolet, format, args...) }
+func logSeerrDebug(format string, args ...interface{})    { logDebug(colorPurple, format, args...) }
+func logCalendarDebug(format string, args ...interface{}) { logDebug(colorSky, format, args...) }
 
 func logError(format string, args ...interface{}) {
 	msg := fmt.Sprintf(format, args...)
@@ -86,7 +86,7 @@ func logSonarr(format string, args ...interface{}) {
 }
 
 func logSeerr(format string, args ...interface{}) {
-	log.Printf(colorIndigo+format+colorReset, args...)
+	log.Printf(colorPurple+format+colorReset, args...)
 }
 
 func logNtfy(format string, args ...interface{}) {
@@ -94,7 +94,7 @@ func logNtfy(format string, args ...interface{}) {
 }
 
 func logCalendar(format string, args ...interface{}) {
-	log.Printf(colorViolet+format+colorReset, args...)
+	log.Printf(colorSky+format+colorReset, args...)
 }
 
 // ── File logging ──────────────────────────────────────────────────────────────
