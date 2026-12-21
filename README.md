@@ -51,7 +51,7 @@ It runs daily at `cleanup.time`. Deleting removes movies from Radarr, and season
 **New seasons wait for a request:** shows requested only by people outside `cleanup.new_seasons_for` stop downloading new seasons by themselves; those people request each season in Seerr.
 
 ### qBittorrent — replaces qbit_manage
-Every few hours, applies share limits and removes torrents past their ratio or seed time, or whose tracker says unregistered. Tag a torrent `long` (90 days) or `short` (60 hours) for other limits. `POST /qbit/tag` runs it now.
+Every few hours, applies share limits and removes torrents past their ratio or seed time, or whose tracker says unregistered. Tag a torrent `long` (90 days) or `short` (60 hours) for other limits. `POST /qbit/tag` runs it now. (If you want more than that, use [qbit_manage](https://github.com/StuffAnThings/qbit_manage).)
 
 ### Settings, pages and logs
 `/settings` changes nearly everything live and writes it back to `settings.json`; secrets stay in the env. `/calendar`, `/history`, `/cleanup`, `/logs` and `/settings` share a sidebar (a tab bar on phones). There's no login, so keep it on your LAN or behind your reverse proxy.
