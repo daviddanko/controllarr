@@ -1023,9 +1023,10 @@ h2 .kp { text-transform: none; }
 .eps { font-size: .72rem; color: var(--text); font-weight: 600; }
 .tt { margin-top: .55rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tsn { font-size: .82rem; color: var(--text-dim); margin-top: .05rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* season on the left, the show's year on the right, like the date and size below */
-.tsn { display: flex; justify-content: space-between; gap: .5rem; }
+/* the year on the left for every title, a show's season on the right, like the date and size below */
+.tsn { display: flex; gap: .5rem; }
 .tsn .yr { flex: none; font-size: inherit; font-variant-numeric: tabular-nums; }
+.tsn .sx { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ts { font-size: .76rem; color: var(--text-faint); margin-top: .05rem; font-variant-numeric: tabular-nums; }
 /* under a poster: the leave day on the left, the size against the right edge */
 .tmeta { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; margin-top: .15rem; }
@@ -1303,7 +1304,7 @@ a.btn { text-decoration: none; display: inline-block; }
     {{if not .Match}}<li class="verdict">Doesn't qualify right now</li>{{end}}</ul>
   </div>{{end}}
   <div class="tt" title="{{.Title}}">{{tname .Title}}</div>
-  {{if .Season}}<div class="tsn"><span class="tn">{{.Season}}</span>{{with tyear .Title}}<span class="yr">{{.}}</span>{{end}}</div>{{else}}{{with tyear .Title}}<div class="tyr">{{.}}</div>{{end}}{{end}}
+  {{if or .Season (tyear .Title)}}<div class="tsn">{{with tyear .Title}}<span class="yr">{{.}}</span>{{end}}{{if .Season}}<span class="sx">{{.Season}}</span>{{end}}</div>{{end}}
   <div class="ts tmeta"><span class="tday">{{if not .Due}}{{.LeaveDay}}{{end}}{{if .Manual}}{{if not .Due}} · {{end}}added by hand{{end}}{{if and .Checks (not .Match)}}{{if or (not .Due) .Manual}} · {{end}}<span class="nq" title="Doesn't qualify right now">doesn't qualify</span>{{end}}</span>{{if .Size}}<span class="tsz">{{.Size}}</span>{{end}}</div>
 </div>{{end}}
 </div>
