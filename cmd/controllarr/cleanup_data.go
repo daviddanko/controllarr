@@ -639,16 +639,22 @@ func snapshotSeasons(secKey string, names map[int64]string, requests map[string]
 	return out, nil
 }
 
-// titleHTML renders a title with its trailing " (year)" (as withYear adds it)
-// split off into a muted span, so the year doesn't compete with the title.
-// The name sits in its own span so one-line layouts can truncate just the
-// name and keep the year visible.
-func titleHTML(s string) template.HTML {
+// splitYear splits the trailing " (year)" that withYear adds off a title.
+func splitYear(s string) (name, year string) {
 	if n := len(s); n > 7 && s[n-1] == ')' && s[n-7:n-5] == " (" {
-		y := s[n-5 : n-1]
-		if _, err := strconv.Atoi(y); err == nil {
-			return template.HTML(`<span class="tn">` + template.HTMLEscapeString(s[:n-7]) + ` </span><span class="yr">` + y + `</span>`)
+		if _, err := strconv.Atoi(s[n-5 : n-1]); err == nil {
+			return s[:n-7], s[n-5 : n-1]
 		}
 	}
-	return template.HTML(`<span class="tn">` + template.HTMLEscapeString(s) + `</span>`)
+	return s, ""
+}
+
+// titleHTML renders a title for the one-line picker lists: the name in its own
+// span (so only it truncates) and the year as a muted suffix.
+func titleHTML(s string) template.HTML {
+	n, y := splitYear(s)
+	if y == "" {
+		return template.HTML(`<span class="tn">` + template.HTMLEscapeString(n) + `</span>`)
+	}
+	return template.HTML(`<span class="tn">` + template.HTMLEscapeString(n) + ` </span><span class="yr">` + y + `</span>`)
 }

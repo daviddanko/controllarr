@@ -754,8 +754,10 @@ func render(w http.ResponseWriter, pg cuPage) {
 }
 
 var cleanupTmpl = template.Must(template.New("cleanup").Funcs(template.FuncMap{
-	"q":   url.QueryEscape,
-	"ttl": titleHTML,
+	"q":     url.QueryEscape,
+	"ttl":   titleHTML,
+	"tname": func(s string) string { n, _ := splitYear(s); return n },
+	"tyear": func(s string) string { _, y := splitYear(s); return y },
 }).Parse(`<!doctype html>
 <html lang="en">
 <head>
@@ -899,11 +901,13 @@ h2.due { color: var(--accent); }
 .l1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
 /* the year trails the title quietly: it only tells remakes apart */
 .yr { font-size: .85em; font-weight: 400; color: var(--text-faint); }
-/* in one-line titles only the name truncates, so a long one never hides the year or season */
-.l1, .ptitle, .tt, .plist .lb { display: flex; align-items: baseline; }
+/* in the one-line picker lists only the name truncates, so a long one keeps its year */
+.plist .lb { display: flex; align-items: baseline; }
 .tn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.l1 .yr, .ptitle .yr, .tt .yr, .plist .yr, .l1 .sn, .ptitle .sn { flex: none; }
-.l1 .yr, .ptitle .yr, .tt .yr, .plist .yr { margin-left: .35em; }
+.plist .yr { flex: none; margin-left: .35em; }
+.tyr { font-size: .78rem; color: var(--text-faint); margin-top: .05rem; font-variant-numeric: tabular-nums; }
+.ptitle + .tyr { margin: -.45rem 0 .55rem; }
+.tpop .ptitle + .tyr { margin-bottom: .9rem; }
 .l1 .sn { font-weight: 450; color: var(--text-dim); }
 .l1 .sn::before { content: "·"; margin: 0 .4rem; color: var(--text-faint); }
 .l2 { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; margin-top: .2rem; font-size: .8rem; line-height: 1.55; color: var(--text-faint); }
@@ -996,7 +1000,7 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 .tag.show.run { color: var(--ok); }
 /* the popover's title: the name, and the season beside it */
 .ptitle { margin: 0 0 .55rem; font-size: .9rem; font-weight: 650; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ptitle .sn { flex: none; margin-left: .5rem; font-size: .78rem; font-weight: 550; color: var(--text-dim); }
+.ptitle .sn { margin-left: .5rem; font-size: .78rem; font-weight: 550; color: var(--text-dim); }
 .shade {
   position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: stretch; gap: .35rem;
   padding: 2.2rem .5rem .5rem; background: linear-gradient(to bottom, rgba(10, 11, 15, 0), rgba(10, 11, 15, .85));
@@ -1178,9 +1182,7 @@ a.btn { text-decoration: none; display: inline-block; }
   .row { grid-template-columns: 2.6rem minmax(0, 1fr) 2rem; gap: .15rem .8rem; align-items: start; padding: .7rem .8rem; }
   .poster { width: 2.6rem; height: 3.9rem; grid-row: span 2; }
   .when { display: none; }
-  .l1 { display: block; white-space: normal; line-height: 1.35; }
-  .l1 .tn { white-space: normal; }
-  .l1 .yr { margin-left: 0; }
+  .l1 { white-space: normal; line-height: 1.35; }
   .l2 .tm { display: inline; color: var(--text-dim); font-weight: 600; }
   .l2 .tm + .d::before { content: "·"; }
   .stat div.wide { display: none; }
@@ -1225,7 +1227,7 @@ a.btn { text-decoration: none; display: inline-block; }
 {{range .Items}}<div class="tcard {{if .Hit}}hit{{end}}">
   <img src="/cleanup/poster?key={{.Key}}&amp;v=` + posterVersion + `" alt="" loading="lazy">
   <div class="tb">
-    <div class="thd"><div class="tnm"><span class="tt">{{ttl .Title}}</span><span class="ts">{{.Sub}}</span></div>{{if and $.Deleting (not .Gone) (not $show)}}<form class="tdel" method="post" action="/cleanup/delete" onsubmit="return confirm({{printf "Delete %s now? Its files are removed from disk and it's marked deleted in Seerr." .Name}})"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="c" value="{{.ColID}}"><input type="hidden" name="any" value="1"><input type="hidden" name="back" value="{{$.Back}}"><button class="kp del" title="Delete now: its files are removed from disk">Delete</button></form>{{end}}</div>
+    <div class="thd"><div class="tnm"><span class="tt">{{tname .Title}}</span><span class="ts">{{with tyear .Title}}{{.}} · {{end}}{{.Sub}}</span></div>{{if and $.Deleting (not .Gone) (not $show)}}<form class="tdel" method="post" action="/cleanup/delete" onsubmit="return confirm({{printf "Delete %s now? Its files are removed from disk and it's marked deleted in Seerr." .Name}})"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="c" value="{{.ColID}}"><input type="hidden" name="any" value="1"><input type="hidden" name="back" value="{{$.Back}}"><button class="kp del" title="Delete now: its files are removed from disk">Delete</button></form>{{end}}</div>
     <div class="tstat">{{.Status}}</div>
     {{if .Facts}}<dl class="tfacts">{{range .Facts}}<div><dt>{{.K}}</dt><dd>{{.V}}</dd></div>{{end}}</dl>{{end}}
     <ul class="checks">{{range .Checks}}<li class="{{if .OK}}y{{else if .Unknown}}u{{end}}"><span>{{if .Op}}<em class="{{.Op}}">{{.Op}}</em>{{end}}{{.Label}}</span></li>{{end}}</ul>
@@ -1295,12 +1297,12 @@ a.btn { text-decoration: none; display: inline-block; }
     </div>
   </div>
   {{if .Checks}}<div class="pop tpop" role="tooltip">
-    <div class="ptitle">{{ttl .Title}}{{if .Season}}<span class="sn">{{.Season}}</span>{{end}}</div>
+    <div class="ptitle">{{tname .Title}}{{if .Season}}<span class="sn">{{.Season}}</span>{{end}}</div>{{with tyear .Title}}<div class="tyr">{{.}}</div>{{end}}
     {{if .Facts}}<dl class="facts">{{range .Facts}}<dt>{{.K}}</dt><dd>{{.V}}</dd>{{end}}</dl>{{end}}
     <ul class="checks">{{range .Checks}}<li class="{{if .OK}}y{{else if .Unknown}}u{{end}}"><span>{{if .Op}}<em class="{{.Op}}">{{.Op}}</em>{{end}}{{.Label}}</span></li>{{end}}
     {{if not .Match}}<li class="verdict">Doesn't qualify right now</li>{{end}}</ul>
   </div>{{end}}
-  <div class="tt" title="{{.Title}}">{{ttl .Title}}</div>
+  <div class="tt" title="{{.Title}}">{{tname .Title}}</div>{{with tyear .Title}}<div class="tyr">{{.}}</div>{{end}}
   {{if .Season}}<div class="tsn">{{.Season}}</div>{{end}}
   <div class="ts tmeta"><span class="tday">{{if not .Due}}{{.LeaveDay}}{{end}}{{if .Manual}}{{if not .Due}} · {{end}}added by hand{{end}}{{if and .Checks (not .Match)}}{{if or (not .Due) .Manual}} · {{end}}<span class="nq" title="Doesn't qualify right now">doesn't qualify</span>{{end}}</span>{{if .Size}}<span class="tsz">{{.Size}}</span>{{end}}</div>
 </div>{{end}}
@@ -1314,9 +1316,10 @@ a.btn { text-decoration: none; display: inline-block; }
 {{range .Rows}}<div class="row">
   {{if .Key}}<img class="poster" src="/history/poster?key={{.Key}}&amp;v=` + posterVersion + `" alt="" loading="lazy">{{else}}<div class="poster"></div>{{end}}
   <div class="what">
-    <div class="l1">{{ttl .Title}}{{if .Season}}<span class="sn">{{.Season}}</span>{{end}}</div>
+    <div class="l1">{{tname .Title}}{{if .Season}}<span class="sn">{{.Season}}</span>{{end}}</div>
     <div class="l2">
       {{if not $p.Kept}}<span class="d tm {{if .Due}}due{{end}}">{{if .Due}}Due{{else if eq .DaysLeft 0}}today{{else}}{{.DaysLeft}}d left{{end}}</span>{{end}}
+      {{with tyear .Title}}<span class="d">{{.}}</span>{{end}}
       {{if .Note}}<span class="d">{{.Note}}</span>{{else if $p.Kept}}<span class="d">Kept since {{.Since}}</span>{{else}}{{if ne $p.Sel .ColID}}<span class="d">{{.ColName}}</span>{{end}}{{if .Size}}<span class="d">{{.Size}}</span>{{end}}{{end}}
       {{if .Show}}<span class="tag show {{if eq .Show "Running"}}run{{end}}">{{.Show}}</span>{{end}}
       {{if .Manual}}<span class="tag">added by hand</span>{{end}}
