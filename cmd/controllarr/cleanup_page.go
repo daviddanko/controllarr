@@ -754,7 +754,8 @@ func render(w http.ResponseWriter, pg cuPage) {
 }
 
 var cleanupTmpl = template.Must(template.New("cleanup").Funcs(template.FuncMap{
-	"q": url.QueryEscape,
+	"q":   url.QueryEscape,
+	"ttl": titleHTML,
 }).Parse(`<!doctype html>
 <html lang="en">
 <head>
@@ -896,6 +897,8 @@ h2.due { color: var(--accent); }
 .poster { width: 2.4rem; height: 3.6rem; border-radius: 10px; object-fit: cover; background: var(--surface-2); display: block; }
 .what { min-width: 0; }
 .l1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+/* the year trails the title quietly: it only tells remakes apart */
+.yr { font-size: .85em; font-weight: 400; color: var(--text-faint); }
 .l1 .sn { font-weight: 450; color: var(--text-dim); }
 .l1 .sn::before { content: "·"; margin: 0 .4rem; color: var(--text-faint); }
 .l2 { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; margin-top: .2rem; font-size: .8rem; line-height: 1.55; color: var(--text-faint); }
@@ -1204,18 +1207,18 @@ a.btn { text-decoration: none; display: inline-block; }
 <div class="picker">
 <input id="q" class="search" type="search" placeholder="Search movies and shows" value="{{.Q}}" autocomplete="off" {{if not .Key}}autofocus{{end}}>
 <div class="pcols">
-<div><h2>Movies<span class="n">{{len .Movies}}</span></h2><ul class="plist">{{$k := .Key}}{{range .Movies}}<li><a href="/cleanup?c=test&amp;key={{.ID}}" class="{{if eq .ID $k}}on{{end}}{{if .Hit}} hit{{end}}"><span class="lb">{{.Label}}</span>{{if .Tag}}<small>{{.Tag}}</small>{{end}}</a></li>{{end}}<li class="none" hidden>No match</li></ul></div>
-<div><h2>Shows<span class="n">{{len .Shows}}</span></h2><ul class="plist">{{range .Shows}}<li><a href="/cleanup?c=test&amp;key={{.ID}}" class="{{if eq .ID $k}}on{{end}}{{if .Hit}} hit{{end}}"><span class="lb">{{.Label}}</span>{{if .Tag}}<small>{{.Tag}}</small>{{end}}</a></li>{{end}}<li class="none" hidden>No match</li></ul></div>
+<div><h2>Movies<span class="n">{{len .Movies}}</span></h2><ul class="plist">{{$k := .Key}}{{range .Movies}}<li><a href="/cleanup?c=test&amp;key={{.ID}}" class="{{if eq .ID $k}}on{{end}}{{if .Hit}} hit{{end}}"><span class="lb">{{ttl .Label}}</span>{{if .Tag}}<small>{{.Tag}}</small>{{end}}</a></li>{{end}}<li class="none" hidden>No match</li></ul></div>
+<div><h2>Shows<span class="n">{{len .Shows}}</span></h2><ul class="plist">{{range .Shows}}<li><a href="/cleanup?c=test&amp;key={{.ID}}" class="{{if eq .ID $k}}on{{end}}{{if .Hit}} hit{{end}}"><span class="lb">{{ttl .Label}}</span>{{if .Tag}}<small>{{.Tag}}</small>{{end}}</a></li>{{end}}<li class="none" hidden>No match</li></ul></div>
 </div>
 </div>
 <div class="tres" id="r">
 {{if $.Msg}}<div class="alert note">{{$.Msg}}</div>{{end}}
-{{if .Items}}{{if .Head}}<h2>{{.Head}}<span class="hr">{{len .Items}} {{if eq (len .Items) 1}}season{{else}}seasons{{end}}{{if .WholeShow}}<form method="post" action="/cleanup/delete-show" onsubmit="return confirm({{printf "Delete all of %s? The whole show is deleted from Sonarr with all its files (no new seasons either), marked deleted in Seerr and removed from Plex." .Head}})"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="back" value="{{$.Back}}"><button class="kp del" title="Delete the whole show everywhere, now">Delete show</button></form>{{end}}</span></h2>{{end}}
+{{if .Items}}{{if .Head}}<h2>{{ttl .Head}}<span class="hr">{{len .Items}} {{if eq (len .Items) 1}}season{{else}}seasons{{end}}{{if .WholeShow}}<form method="post" action="/cleanup/delete-show" onsubmit="return confirm({{printf "Delete all of %s? The whole show is deleted from Sonarr with all its files (no new seasons either), marked deleted in Seerr and removed from Plex." .Head}})"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="back" value="{{$.Back}}"><button class="kp del" title="Delete the whole show everywhere, now">Delete show</button></form>{{end}}</span></h2>{{end}}
 <div class="tcards">
 {{range .Items}}<div class="tcard {{if .Hit}}hit{{end}}">
   <img src="/cleanup/poster?key={{.Key}}&amp;v=` + posterVersion + `" alt="" loading="lazy">
   <div class="tb">
-    <div class="thd"><div class="tnm"><span class="tt">{{.Title}}</span><span class="ts">{{.Sub}}</span></div>{{if and $.Deleting (not .Gone) (not $show)}}<form class="tdel" method="post" action="/cleanup/delete" onsubmit="return confirm({{printf "Delete %s now? Its files are removed from disk and it's marked deleted in Seerr." .Name}})"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="c" value="{{.ColID}}"><input type="hidden" name="any" value="1"><input type="hidden" name="back" value="{{$.Back}}"><button class="kp del" title="Delete now: its files are removed from disk">Delete</button></form>{{end}}</div>
+    <div class="thd"><div class="tnm"><span class="tt">{{ttl .Title}}</span><span class="ts">{{.Sub}}</span></div>{{if and $.Deleting (not .Gone) (not $show)}}<form class="tdel" method="post" action="/cleanup/delete" onsubmit="return confirm({{printf "Delete %s now? Its files are removed from disk and it's marked deleted in Seerr." .Name}})"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="c" value="{{.ColID}}"><input type="hidden" name="any" value="1"><input type="hidden" name="back" value="{{$.Back}}"><button class="kp del" title="Delete now: its files are removed from disk">Delete</button></form>{{end}}</div>
     <div class="tstat">{{.Status}}</div>
     {{if .Facts}}<dl class="tfacts">{{range .Facts}}<div><dt>{{.K}}</dt><dd>{{.V}}</dd></div>{{end}}</dl>{{end}}
     <ul class="checks">{{range .Checks}}<li class="{{if .OK}}y{{else if .Unknown}}u{{end}}"><span>{{if .Op}}<em class="{{.Op}}">{{.Op}}</em>{{end}}{{.Label}}</span></li>{{end}}</ul>
@@ -1285,12 +1288,12 @@ a.btn { text-decoration: none; display: inline-block; }
     </div>
   </div>
   {{if .Checks}}<div class="pop tpop" role="tooltip">
-    <div class="ptitle">{{.Title}}{{if .Season}}<span>{{.Season}}</span>{{end}}</div>
+    <div class="ptitle">{{ttl .Title}}{{if .Season}}<span>{{.Season}}</span>{{end}}</div>
     {{if .Facts}}<dl class="facts">{{range .Facts}}<dt>{{.K}}</dt><dd>{{.V}}</dd>{{end}}</dl>{{end}}
     <ul class="checks">{{range .Checks}}<li class="{{if .OK}}y{{else if .Unknown}}u{{end}}"><span>{{if .Op}}<em class="{{.Op}}">{{.Op}}</em>{{end}}{{.Label}}</span></li>{{end}}
     {{if not .Match}}<li class="verdict">Doesn't qualify right now</li>{{end}}</ul>
   </div>{{end}}
-  <div class="tt" title="{{.Title}}">{{.Title}}</div>
+  <div class="tt" title="{{.Title}}">{{ttl .Title}}</div>
   {{if .Season}}<div class="tsn">{{.Season}}</div>{{end}}
   <div class="ts tmeta"><span class="tday">{{if not .Due}}{{.LeaveDay}}{{end}}{{if .Manual}}{{if not .Due}} · {{end}}added by hand{{end}}{{if and .Checks (not .Match)}}{{if or (not .Due) .Manual}} · {{end}}<span class="nq" title="Doesn't qualify right now">doesn't qualify</span>{{end}}</span>{{if .Size}}<span class="tsz">{{.Size}}</span>{{end}}</div>
 </div>{{end}}
@@ -1304,7 +1307,7 @@ a.btn { text-decoration: none; display: inline-block; }
 {{range .Rows}}<div class="row">
   {{if .Key}}<img class="poster" src="/history/poster?key={{.Key}}&amp;v=` + posterVersion + `" alt="" loading="lazy">{{else}}<div class="poster"></div>{{end}}
   <div class="what">
-    <div class="l1">{{.Title}}{{if .Season}}<span class="sn">{{.Season}}</span>{{end}}</div>
+    <div class="l1">{{ttl .Title}}{{if .Season}}<span class="sn">{{.Season}}</span>{{end}}</div>
     <div class="l2">
       {{if not $p.Kept}}<span class="d tm {{if .Due}}due{{end}}">{{if .Due}}Due{{else if eq .DaysLeft 0}}today{{else}}{{.DaysLeft}}d left{{end}}</span>{{end}}
       {{if .Note}}<span class="d">{{.Note}}</span>{{else if $p.Kept}}<span class="d">Kept since {{.Since}}</span>{{else}}{{if ne $p.Sel .ColID}}<span class="d">{{.ColName}}</span>{{end}}{{if .Size}}<span class="d">{{.Size}}</span>{{end}}{{end}}

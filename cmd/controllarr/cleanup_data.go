@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
+	"html/template"
 	"net/http"
 	"sort"
 	"strconv"
@@ -636,4 +637,16 @@ func snapshotSeasons(secKey string, names map[int64]string, requests map[string]
 		out = append(out, it)
 	}
 	return out, nil
+}
+
+// titleHTML renders a title with its trailing " (year)" (as withYear adds it)
+// split off into a muted span, so the year doesn't compete with the title.
+func titleHTML(s string) template.HTML {
+	if n := len(s); n > 7 && s[n-1] == ')' && s[n-7:n-5] == " (" {
+		y := s[n-5 : n-1]
+		if _, err := strconv.Atoi(y); err == nil {
+			return template.HTML(template.HTMLEscapeString(s[:n-7]) + ` <span class="yr">` + y + `</span>`)
+		}
+	}
+	return template.HTML(template.HTMLEscapeString(s))
 }
