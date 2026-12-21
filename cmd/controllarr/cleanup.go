@@ -20,9 +20,8 @@ import (
 // (unless it was added by hand, or a value couldn't be read this run). Once an
 // item has sat in a collection for its delay it is due.
 //
-// Shadow mode (the only mode so far): nothing is deleted. The page shows what
-// is due and compares each collection with Maintainerr's, so the two can run
-// side by side until they agree.
+// With cleanup.delete off (shadow mode) nothing is deleted; the page only
+// shows what is due.
 
 type cleanupEntry struct {
 	Added  time.Time `json:"added"`
@@ -47,8 +46,6 @@ type cleanupRun struct {
 	Err       string
 	Snap      *cleanupSnapshot
 	Evals     map[string]map[string]evalResult // collection ID → key → result
-	Maint     map[string]*maintainerrCollection
-	MaintErr  string
 	Duration  time.Duration
 	NextRunAt time.Time
 }
@@ -67,7 +64,7 @@ var (
 func cleanupStatePath() string { return filepath.Join(cleanupDir, "state.json") }
 
 // The last good run is kept on disk too, so after a restart the page shows
-// sizes, posters, rule checks and the Maintainerr comparison straight away
+// sizes, posters and rule checks straight away
 // instead of waiting for a fresh run.
 func cleanupLastPath() string { return filepath.Join(cleanupDir, "last-run.json") }
 
@@ -152,17 +149,6 @@ func cleanupMergeShowEvals(run *cleanupRun) {
 				}
 			}
 			delete(run.Evals, old)
-		}
-		if mc, ok := run.Maint[old]; ok {
-			if run.Maint["tv"] == nil {
-				run.Maint["tv"] = &maintainerrCollection{Keys: map[string]time.Time{}}
-			}
-			if mc != nil {
-				for k, t := range mc.Keys {
-					run.Maint["tv"].Keys[k] = t
-				}
-			}
-			delete(run.Maint, old)
 		}
 	}
 }
@@ -366,13 +352,6 @@ func runCleanup() {
 	}
 	run.Snap = snap
 
-	if conf().MaintainerrURL != "" {
-		if run.Maint, err = maintainerrCollections(); err != nil {
-			run.MaintErr = err.Error()
-			logCleanup("Cleanup: couldn't read Maintainerr for the comparison — %v", err)
-		}
-	}
-
 	if due := cleanupApply(run, start); conf().CleanupDelete && len(due) > 0 {
 		cleanupDeleteDue(due)
 	}
@@ -429,18 +408,6 @@ func cleanupApply(run *cleanupRun, start time.Time) []cleanupDue {
 				delete(entries, k)
 				removed++
 				logCleanup("Cleanup: − %s left %s (gone from Plex)", e.Title, col.Name)
-			}
-		}
-		// Moving over from Maintainerr: an item both hold keeps Maintainerr's
-		// date, so it leaves on the day Maintainerr said it would.
-		if mc := run.Maint[col.ID]; mc != nil {
-			for k, e := range entries {
-				if t, ok := mc.Keys[k]; ok && !t.IsZero() && (t.Sub(e.Added) > time.Minute || e.Added.Sub(t) > time.Minute) {
-					logCleanup("Cleanup: %s in %s — date taken from Maintainerr, %s (was %s)", e.Title, col.Name,
-						t.Local().Format("2 Jan"), e.Added.Local().Format("2 Jan"))
-					e.Added = t
-					e.Due = false
-				}
 			}
 		}
 		for _, e := range entries {

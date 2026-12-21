@@ -101,8 +101,6 @@ Once a day at `cleanup.time` (default 01:00; a run missed while controllarr was 
 
 **Days-left posters:** everything queued gets "N DAYS LEFT" (or "LEAVING TODAY") written at the bottom of its poster in Plex, updated after every run and after a change on the page. The original is saved to `/config/cleanup/overlays` first and put back once the item leaves its collection or is kept, or when `cleanup.days_left_posters: false` (*Days-left posters* on `/settings`). **Purge posters** (under *Days-left posters* on `/settings`) puts every original back at once and turns Days-left posters off until you turn them on again. controllarr's own pages always show the original.
 
-**Moving over from Maintainerr:** with `cleanup.maintainerr_url` set, every collection is compared with Maintainerr's, and an item both hold takes Maintainerr's date, so it leaves on the day Maintainerr said it would. Turn Maintainerr's own deleting and poster overlays off (Settings → Overlays → reset restores the original posters) before switching `cleanup.delete` on, then drop `cleanup.maintainerr_url`.
-
 ### qBittorrent — periodic maintenance
 On a configurable interval, applies share limits and removes finished torrents that have exceeded a ratio or seed-time threshold (or whose tracker is unregistered). Torrents you tag `long` in qBittorrent seed for 90 days, and torrents you tag `short` for 60 hours, both with unlimited ratio (tags and limits configurable, `-1` meaning no limit).
 
@@ -204,8 +202,7 @@ Everything below except `plex.history` can also be changed on [`/settings`](#set
     "owner": "owner-plex-username",
     "shared_user": "shared-seerr-username",
     "always_user": "seerr-username",
-    "new_seasons_for": [],
-    "maintainerr_url": ""
+    "new_seasons_for": []
   },
   "qbittorrent": {
     "url": "http://qbittorrent:8080",
@@ -229,7 +226,6 @@ Everything below except `plex.history` can also be changed on [`/settings`](#set
 | `plex.url` | Turns on stream stops, transcode alerts and `/history` |
 | `qbittorrent.url` | Turns on the torrent maintenance |
 | `ntfy.url` | Full topic URL. Radarr/Sonarr upgrade notifications, transcode alerts, cleanup summaries and every logged error |
-| `cleanup.maintainerr_url` | Moving over from Maintainerr: compare with its collections and take its dates (no API key needed) |
 | `plex.history` | `/history` and the plays it keeps in `/config/history/plays.jsonl`; default `true` |
 
 ### Prowlarr

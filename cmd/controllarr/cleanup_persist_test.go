@@ -36,7 +36,6 @@ func TestCleanupLastRunSurvivesRestart(t *testing.T) {
 		Snap:     &cleanupSnapshot{Taken: at, Movies: []*cleanupItem{{Key: "42", Kind: "movie", Title: "Dune", Size: 5 << 30}}},
 		Evals: map[string]map[string]evalResult{"movies": {"42": {Match: true, Sections: []sectionTrace{{Label: "x", Result: true,
 			Rules: []ruleTrace{{Text: "a", Result: true}}}}}}},
-		Maint: map[string]*maintainerrCollection{"movies": {Keys: map[string]time.Time{"42": at}}},
 	}
 	cleanupSaveLast(run)
 	cleanupLast = nil
@@ -50,8 +49,5 @@ func TestCleanupLastRunSurvivesRestart(t *testing.T) {
 	}
 	if !got.Evals["movies"]["42"].Match || len(got.Evals["movies"]["42"].Sections[0].Rules) != 1 {
 		t.Errorf("evals not restored: %+v", got.Evals)
-	}
-	if _, ok := got.Maint["movies"].Keys["42"]; !ok {
-		t.Errorf("maintainerr not restored")
 	}
 }

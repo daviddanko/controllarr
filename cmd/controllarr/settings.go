@@ -321,7 +321,6 @@ var settingsList = []setting{
 	linkSetting("plex.url", "Plex", "e.g. http://plex:32400", "PLEX_TOKEN", func(l *configLinks) *string { return &l.Plex }),
 	linkSetting("qbittorrent.url", "qBittorrent", "e.g. http://qbittorrent:8080", "", func(l *configLinks) *string { return &l.Qbit }),
 	linkSetting("ntfy.url", "ntfy", "The full topic link, e.g. https://ntfy.example.com/media", "", func(l *configLinks) *string { return &l.Ntfy }),
-	linkSetting("cleanup.maintainerr_url", "Maintainerr", "Only while migrating: compares collections, takes its dates.", "", func(l *configLinks) *string { return &l.Maintainerr }),
 
 	// General
 	{Key: "debug", Label: "Debug logging", Help: "Log every step, not just what happened.",

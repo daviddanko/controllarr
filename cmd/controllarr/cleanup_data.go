@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
-	"io"
 	"net/http"
 	"sort"
 	"strconv"
@@ -635,73 +634,6 @@ func snapshotSeasons(secKey string, names map[int64]string, requests map[string]
 			}
 		}
 		out = append(out, it)
-	}
-	return out, nil
-}
-
-// ── Maintainerr (shadow-mode comparison) ──────────────────────────────────────
-
-type maintainerrCollection struct {
-	Keys map[string]time.Time // Plex ratingKey → added
-}
-
-// maintainerrCollections reads Maintainerr's collections and files each under
-// ours by what it holds: movies, or seasons (its ended and continuing show
-// collections both go under TV shows).
-func maintainerrCollections() (map[string]*maintainerrCollection, error) {
-	get := func(path string, out interface{}) error {
-		resp, err := http.Get(conf().MaintainerrURL + "/api" + path)
-		if err != nil {
-			return err
-		}
-		defer resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			io.Copy(io.Discard, resp.Body)
-			return fmt.Errorf("Maintainerr %s: status %d", path, resp.StatusCode)
-		}
-		return json.NewDecoder(resp.Body).Decode(out)
-	}
-	var cols []struct {
-		ID        int    `json:"id"`
-		Type      string `json:"type"`
-		ArrAction int    `json:"arrAction"`
-		IsActive  bool   `json:"isActive"`
-	}
-	if err := get("/collections", &cols); err != nil {
-		return nil, err
-	}
-	out := map[string]*maintainerrCollection{}
-	for _, c := range cols {
-		if !c.IsActive {
-			continue
-		}
-		id := ""
-		switch {
-		case c.Type == "movie":
-			id = "movies"
-		case c.Type == "season":
-			id = "tv"
-		default:
-			continue
-		}
-		var page struct {
-			Items []struct {
-				MediaServerID string `json:"mediaServerId"`
-				AddDate       string `json:"addDate"`
-			} `json:"items"`
-		}
-		if err := get(fmt.Sprintf("/collections/media/%d/content/1?size=10000", c.ID), &page); err != nil {
-			return nil, err
-		}
-		mc := out[id]
-		if mc == nil {
-			mc = &maintainerrCollection{Keys: map[string]time.Time{}}
-			out[id] = mc
-		}
-		for _, it := range page.Items {
-			t, _ := time.Parse(time.RFC3339, it.AddDate)
-			mc.Keys[it.MediaServerID] = t
-		}
 	}
 	return out, nil
 }

@@ -144,13 +144,10 @@ type cuPage struct {
 	Groups                    []cuGroup
 	Empty                     string
 	Kept                      bool
-	Diff                      bool
 	Queued                    int
 	ToFree, NextOut           string
 	LastRun, NextRun, RunTook string
-	Err, MaintErr             string
-	HasMaint                  bool
-	Differences               int
+	Err                       string
 	Back                      string
 	Deleting                  bool   // cleanup.delete is on
 	Msg                       string // what a Delete now did
@@ -334,7 +331,7 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 	cleanupMu.Lock()
 	defer cleanupMu.Unlock()
 	q := r.URL.Query()
-	pg := cuPage{Sel: q.Get("c"), HasMaint: conf().MaintainerrURL != "", Deleting: conf().CleanupDelete, Msg: q.Get("msg")}
+	pg := cuPage{Sel: q.Get("c"), Deleting: conf().CleanupDelete, Msg: q.Get("msg")}
 	q.Del("msg")
 	pg.Back = r.URL.Path
 	if len(q) > 0 {
@@ -357,7 +354,7 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 		if !run.NextRunAt.IsZero() {
 			pg.NextRun = cuClock(run.NextRunAt)
 		}
-		pg.Err, pg.MaintErr = run.Err, run.MaintErr
+		pg.Err = run.Err
 		if run.Snap != nil {
 			for _, items := range [][]*cleanupItem{run.Snap.Movies, run.Snap.Seasons} {
 				for _, it := range items {
@@ -423,60 +420,6 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 	if !nextOut.IsZero() {
 		pg.NextOut = cuDueDay(nextOut)
 	}
-
-	// differences from Maintainerr
-	var diff []cuRow
-	if run != nil && run.Maint != nil {
-		for _, col := range cleanupCols {
-			mc := run.Maint[col.ID]
-			entries := cleanupState.Collections[col.ID]
-			if mc == nil {
-				diff = append(diff, cuRow{Title: "Maintainerr has no " + strings.ToLower(col.Name) + " collection", ColName: col.Name})
-				continue
-			}
-			for k, e := range entries {
-				if _, ok := mc.Keys[k]; !ok {
-					it := byKey[k]
-					row := cuRow{Key: k, Title: cuTitle(it, e.Title), Season: seasonTag(it), ColID: col.ID, ColName: col.Name,
-						Note: "Here, not in Maintainerr", Manual: e.Manual}
-					if ev, ok := eval(col.ID, k); ok {
-						row.Checks, row.Match, row.Reason = cuChecks(ev), ev.Match, cuReason(ev, e.Manual)
-					}
-					if it != nil {
-						row.Facts = it.factLines()
-					}
-					diff = append(diff, row)
-				}
-			}
-			for k, added := range mc.Keys {
-				if entries[k] != nil {
-					continue
-				}
-				it := byKey[k]
-				row := cuRow{Key: k, Title: cuTitle(it, "Plex item "+k), Season: seasonTag(it), ColID: col.ID, ColName: col.Name}
-				ev, ok := eval(col.ID, k)
-				switch {
-				case cleanupState.Excluded[k] != nil:
-					row.Note = "In Maintainerr since " + cuDay(added) + " · you kept it here"
-				case it == nil:
-					row.Note = "In Maintainerr since " + cuDay(added) + " · not in Plex any more"
-				case ok && ev.Match:
-					row.Note = "In Maintainerr since " + cuDay(added) + " · matches here too, joins on the next run"
-				default:
-					row.Note = "In Maintainerr since " + cuDay(added) + " · doesn't match here"
-				}
-				if ok {
-					row.Checks, row.Match = cuChecks(ev), ev.Match
-					row.Reason = "Not in this collection"
-				}
-				if it != nil {
-					row.Facts = it.factLines()
-				}
-				diff = append(diff, row)
-			}
-		}
-	}
-	pg.Differences = len(diff)
 
 	if col := cleanupCol(pg.Sel); col != nil {
 		sel := &cuSel{ID: col.ID, Name: col.Name, Delay: fmt.Sprintf("%d days", col.DeleteAfterDays)}
@@ -572,13 +515,6 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 			pg.Groups = []cuGroup{{Head: "Kept", Right: cuItems(len(rows)) + " · never cleaned up", Rows: rows}}
 		}
 		pg.Empty = "Nothing kept. Keep on a queued item takes it out of every collection for good."
-	case "diff":
-		pg.Diff = true
-		sort.Slice(diff, func(i, j int) bool { return diff[i].ColName+diff[i].Title < diff[j].ColName+diff[j].Title })
-		if len(diff) > 0 {
-			pg.Groups = []cuGroup{{Head: "Not like Maintainerr", Right: cuItems(len(diff)), Rows: diff}}
-		}
-		pg.Empty = "Every collection holds exactly what Maintainerr's does."
 	default:
 		pg.Grid = true
 		var rows []cuRow
@@ -1295,7 +1231,6 @@ a.btn { text-decoration: none; display: inline-block; }
 {{end}}{{else if .Overview}}
 <main class="ov home">
 {{if .Err}}<div class="alert">Last run failed: {{.Err}}</div>{{end}}
-{{if .MaintErr}}<div class="alert">Couldn't read Maintainerr for the comparison: {{.MaintErr}}</div>{{end}}
 {{if not .Ran}}<div class="empty" style="margin-bottom:1.1rem">The first run starts a minute after Controllarr does.</div>{{end}}
 <div class="cols">
 {{range .Cards}}<div class="ccard" data-href="/cleanup?c={{.ID}}">
@@ -1308,7 +1243,6 @@ a.btn { text-decoration: none; display: inline-block; }
 </div>{{end}}
 </div>
 <div class="strip">
-{{if and .HasMaint .Ran (not .MaintErr) .Differences}}<a class="st" href="/cleanup?c=diff"><i class="dot bad"></i>{{.Differences}} not like Maintainerr</a>{{end}}
 {{if .Ran}}<span class="faint">Last run {{.LastRun}} in {{.RunTook}}{{if .NextRun}} · next {{.NextRun}}{{end}}{{if not .Deleting}} · shadow mode, nothing is deleted{{end}}</span>{{end}}
 {{if .KeptCount}}<a class="st kept" href="/cleanup?c=kept">{{.KeptCount}} kept</a>{{end}}
 <div class="acts"><form method="post" action="/cleanup/run"><input type="hidden" name="back" value="{{.Back}}"><button class="btn">Run now</button></form><a class="btn" href="/cleanup?c=test">Test media</a></div>
@@ -1319,7 +1253,7 @@ a.btn { text-decoration: none; display: inline-block; }
 <aside class="side rail navonly">` + railHead("/cleanup") + `</aside>
 <main>
 {{if .Col}}<details class="filters">
-<summary><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M4.5 8h7M6.5 12h3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><b>{{.Col.Name}}</b>{{if .Err}}<em class="bad">last run failed</em>{{else if and .HasMaint (not .MaintErr) .Ran}}{{if .Differences}}<em class="bad">{{.Differences}} not like Maintainerr</em>{{else}}<em class="ok">same as Maintainerr</em>{{end}}{{else if not $.Deleting}}<em>shadow mode</em>{{end}}<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+<summary><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M4.5 8h7M6.5 12h3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><b>{{.Col.Name}}</b>{{if .Err}}<em class="bad">last run failed</em>{{else if not $.Deleting}}<em>shadow mode</em>{{end}}<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
 <div class="fgrid">{{with .Col}}
 <div class="fg qual"><h3>Qualifies when</h3>
 <div class="rgroups">{{range .RuleGroups}}<div class="rgroup">{{if .Head}}<div class="rhd">{{.Head}}</div>{{end}}<ul class="rules">{{range .Items}}<li>{{.}}</li>{{end}}</ul></div>{{end}}</div>
@@ -1332,7 +1266,6 @@ a.btn { text-decoration: none; display: inline-block; }
 </details>{{end}}
 {{if .Msg}}<div class="alert note">{{.Msg}}</div>{{end}}
 {{if .Err}}<div class="alert">Last run failed: {{.Err}}{{if .Groups}} — showing the run before it.{{end}}</div>{{end}}
-{{if .MaintErr}}<div class="alert">Couldn't read Maintainerr for the comparison: {{.MaintErr}}</div>{{end}}
 {{$p := .}}
 {{if .Grid}}{{range .Groups}}
 {{if .Head}}<h2 class="{{if .Due}}due{{end}}">{{.Head}}<span>{{.Right}}</span></h2>{{end}}
@@ -1373,7 +1306,7 @@ a.btn { text-decoration: none; display: inline-block; }
   <div class="what">
     <div class="l1">{{.Title}}{{if .Season}}<span class="sn">{{.Season}}</span>{{end}}</div>
     <div class="l2">
-      {{if and (not $p.Kept) (not $p.Diff)}}<span class="d tm {{if .Due}}due{{end}}">{{if .Due}}Due{{else if eq .DaysLeft 0}}today{{else}}{{.DaysLeft}}d left{{end}}</span>{{end}}
+      {{if not $p.Kept}}<span class="d tm {{if .Due}}due{{end}}">{{if .Due}}Due{{else if eq .DaysLeft 0}}today{{else}}{{.DaysLeft}}d left{{end}}</span>{{end}}
       {{if .Note}}<span class="d">{{.Note}}</span>{{else if $p.Kept}}<span class="d">Kept since {{.Since}}</span>{{else}}{{if ne $p.Sel .ColID}}<span class="d">{{.ColName}}</span>{{end}}{{if .Size}}<span class="d">{{.Size}}</span>{{end}}{{end}}
       {{if .Show}}<span class="tag show {{if eq .Show "Running"}}run{{end}}">{{.Show}}</span>{{end}}
       {{if .Manual}}<span class="tag">added by hand</span>{{end}}
@@ -1387,9 +1320,8 @@ a.btn { text-decoration: none; display: inline-block; }
       <li class="verdict">{{if .Match}}Qualifies for {{.ColName}}{{else}}Doesn't qualify for {{.ColName}} right now{{end}}</li></ul>
     </div>
   </div>{{else}}<div></div>{{end}}
-  <div class="when">{{if $p.Kept}}{{else if $p.Diff}}{{else if .Due}}<b class="due">Due</b><small>{{.LeaveDay}}</small>{{else if eq .DaysLeft 0}}<b class="due">Today</b><small>{{.LeaveDay}}</small>{{else}}<b>{{.DaysLeft}}</b> {{if eq .DaysLeft 1}}day{{else}}days{{end}}<small>{{.LeaveDay}}</small>{{end}}</div>
+  <div class="when">{{if $p.Kept}}{{else if .Due}}<b class="due">Due</b><small>{{.LeaveDay}}</small>{{else if eq .DaysLeft 0}}<b class="due">Today</b><small>{{.LeaveDay}}</small>{{else}}<b>{{.DaysLeft}}</b> {{if eq .DaysLeft 1}}day{{else}}days{{end}}<small>{{.LeaveDay}}</small>{{end}}</div>
   {{if $p.Kept}}<form class="i" method="post" action="/cleanup/unkeep"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="back" value="{{$p.Back}}"><button class="ibtn" title="Undo: let the rules pick it again" aria-label="Undo keep"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button></form>
-  {{else if $p.Diff}}<div></div>
   {{else if .Manual}}<form class="i" method="post" action="/cleanup/drop"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="c" value="{{.ColID}}"><input type="hidden" name="back" value="{{$p.Back}}"><button class="ibtn" title="Take it out again" aria-label="Take out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></form>
   {{else}}<form class="i" method="post" action="/cleanup/keep"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="back" value="{{$p.Back}}"><button class="kp" title="Keep: never clean this up">Keep</button></form>{{end}}
 </div>{{end}}

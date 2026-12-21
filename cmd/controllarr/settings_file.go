@@ -74,7 +74,6 @@ type cleanupSettings struct {
 	SharedUser      string   `json:"shared_user"`
 	AlwaysUser      string   `json:"always_user"`
 	NewSeasonsFor   []string `json:"new_seasons_for"`
-	MaintainerrURL  string   `json:"maintainerr_url"`
 }
 
 type qbitSettings struct {
@@ -225,7 +224,6 @@ func (f settingsFile) apply(c *Config) error {
 		SeasonDelay:   f.Cleanup.SeasonDelayDays,
 	}
 	c.CleanupNewSeasonsFor = splitList(strings.Join(f.Cleanup.NewSeasonsFor, ","))
-	c.MaintainerrURL = trimURL(f.Cleanup.MaintainerrURL)
 
 	q := f.Qbit
 	c.QbitURL = trimURL(q.URL)
@@ -246,7 +244,7 @@ func (f settingsFile) apply(c *Config) error {
 	c.Links = configLinks{
 		Sonarr: c.SonarrURL, SonarrPublic: trimURL(f.Sonarr.PublicURL),
 		Radarr: c.RadarrURL, RadarrPublic: trimURL(f.Radarr.PublicURL),
-		Prowlarr: c.ProwlarrURL, Seerr: c.SeerrURL, Plex: c.PlexURL, Qbit: c.QbitURL, Ntfy: c.NtfyURL, Maintainerr: c.MaintainerrURL,
+		Prowlarr: c.ProwlarrURL, Seerr: c.SeerrURL, Plex: c.PlexURL, Qbit: c.QbitURL, Ntfy: c.NtfyURL,
 	}
 
 	if len(errs) > 0 {
@@ -295,7 +293,7 @@ func settingsFromConfig(c *Config) settingsFile {
 	f.Plex = plexSettings{l.Plex, times, append([]string{}, c.PlexStopUsers...), c.PlexStopMsg, c.PlexTranscodeNotify, c.PlexHistory}
 	r := c.CleanupRules
 	f.Cleanup = cleanupSettings{fmtTimes([]timeOfDay{c.CleanupTime}), c.CleanupDelete, c.CleanupOverlays,
-		r.MovieAgeDays, r.MovieDelay, r.SeasonAgeDays, r.SeasonDelay, r.Owner, r.SharedUser, r.AlwaysUser, append([]string{}, c.CleanupNewSeasonsFor...), l.Maintainerr}
+		r.MovieAgeDays, r.MovieDelay, r.SeasonAgeDays, r.SeasonDelay, r.Owner, r.SharedUser, r.AlwaysUser, append([]string{}, c.CleanupNewSeasonsFor...)}
 	f.Qbit.URL, f.Qbit.IntervalHours = l.Qbit, c.QbitInterval.Hours()
 	f.Qbit.Untagged.SeedDays, f.Qbit.Untagged.Ratio = c.QbitMaxSeedDays, c.QbitMaxRatio
 	f.Qbit.Long.Tag, f.Qbit.Long.SeedDays, f.Qbit.Long.Ratio = c.QbitLongTag, c.QbitLongDays, c.QbitLongRatio
@@ -344,7 +342,7 @@ func readSettingsFile() (settingsFile, []byte, bool, error) {
 	if err != nil {
 		return f, nil, false, err
 	}
-	strict := json.NewDecoder(bytes.NewReader(raw))
+	strict := json.NewDecoder(bytes.NewReader(dropRetired(raw)))
 	strict.DisallowUnknownFields()
 	probe := defaultSettingsFile()
 	if err := strict.Decode(&probe); err == nil {
@@ -359,4 +357,35 @@ func readSettingsFile() (settingsFile, []byte, bool, error) {
 		return defaultSettingsFile(), nil, false, fmt.Errorf("%s isn't valid JSON — %v. Using the defaults until it's fixed; the file is left as it is", settingsPath, err)
 	}
 	return f, raw, false, nil
+}
+
+// retiredSettings are keys older versions wrote that do nothing now. They
+// aren't reported as unknown, and the tidied file loadConfig writes leaves
+// them out.
+var retiredSettings = [][2]string{{"cleanup", "maintainerr_url"}}
+
+// dropRetired is raw without the retired keys (raw as it is if it isn't a
+// JSON object, so the strict decode still reports the real problem).
+func dropRetired(raw []byte) []byte {
+	var m map[string]json.RawMessage
+	if json.Unmarshal(raw, &m) != nil {
+		return raw
+	}
+	changed := false
+	for _, k := range retiredSettings {
+		var part map[string]json.RawMessage
+		if json.Unmarshal(m[k[0]], &part) != nil {
+			continue
+		}
+		if _, ok := part[k[1]]; ok {
+			delete(part, k[1])
+			m[k[0]], _ = json.Marshal(part)
+			changed = true
+		}
+	}
+	if !changed {
+		return raw
+	}
+	out, _ := json.Marshal(m)
+	return out
 }

@@ -87,6 +87,16 @@ func TestSettingsFileFirstStartAndReload(t *testing.T) {
 		t.Fatalf("file with an unknown key rewritten:\n%s", raw)
 	}
 
+	// a retired key (from an older version): not reported, and tidied away
+	settingsProblems = nil
+	os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"cleanup": {"season_age_days": 8, "maintainerr_url": ""}}`), 0644)
+	if c = loadConfig(); c.CleanupRules.SeasonAgeDays != 8 || len(settingsProblems) > 0 {
+		t.Fatalf("retired key: age %d, problems %v", c.CleanupRules.SeasonAgeDays, settingsProblems)
+	}
+	if raw, _ := os.ReadFile(filepath.Join(dir, "settings.json")); strings.Contains(string(raw), "maintainerr") {
+		t.Fatalf("retired key left in the file:\n%s", raw)
+	}
+
 	// a bad value is an error naming it
 	bad := defaultSettingsFile()
 	bad.Plex.StopTimes = []string{"25:00"}

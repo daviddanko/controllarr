@@ -46,10 +46,9 @@ type Config struct {
 	RadarrAPIKey    string
 	RadarrPublicURL string // browser-facing URL for calendar click-through (defaults to RadarrURL)
 
-	// Cleanup (Maintainerr-style collections)
+	// Cleanup
 	SeerrURL             string
 	SeerrAPIKey          string
-	MaintainerrURL       string    // moving over: comparison, and Maintainerr's dates win
 	CleanupTime          timeOfDay // the rules run once a day at this time
 	CleanupDelete        bool      // off: shadow mode, nothing is deleted
 	CleanupOverlays      bool      // "N DAYS LEFT" on the Plex posters of queued items
@@ -67,7 +66,7 @@ type Config struct {
 }
 
 type configLinks struct {
-	Sonarr, SonarrPublic, Radarr, RadarrPublic, Prowlarr, Seerr, Plex, Qbit, Ntfy, Maintainerr string
+	Sonarr, SonarrPublic, Radarr, RadarrPublic, Prowlarr, Seerr, Plex, Qbit, Ntfy string
 }
 
 // startLinks are the links this run started with, for "restart to apply".
