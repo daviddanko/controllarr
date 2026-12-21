@@ -1044,10 +1044,10 @@ form.i { margin: 0; display: flex; justify-content: flex-end; }
 }
 .badge.left { right: .5rem; background: var(--accent); color: #241109; font-variant-numeric: tabular-nums; }
 .badge.left.due { background: var(--err); color: #2a0b0b; }
-/* a season's show: Ended (quiet grey) or Running (green), top-left */
-.badge.show { left: .5rem; background: rgba(20, 22, 28, .82); color: var(--text-dim); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+/* a season's show: Ended (white ring) or Running (green ring), top-left */
+.badge.show { left: .5rem; background: rgba(20, 22, 28, .82); color: var(--text); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 35%, transparent), 0 4px 12px rgba(0, 0, 0, .35); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 .badge.show.run { color: var(--ok); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ok) 55%, transparent), 0 4px 12px rgba(0, 0, 0, .35); }
-.tag.show { color: var(--text-dim); }
+.tag.show { color: var(--text); }
 .tag.show.run { color: var(--ok); }
 /* the popover's title: the name, and the season beside it */
 .ptitle { margin: 0 0 .55rem; font-size: .9rem; font-weight: 650; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
