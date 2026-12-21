@@ -65,6 +65,7 @@ func main() {
 			prowlarrOK.Store(true)
 			logProwlarr("Prowlarr: OK — found %s | default: %s | window: %s",
 				plural(len(indexers), "indexer"), strings.Join(conf().DefaultIndexerNames, ", "), formatDuration(conf().EnableDuration))
+			restoreIfLeftOn(indexers)
 		}()
 	}
 

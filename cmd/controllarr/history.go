@@ -1098,7 +1098,7 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 		Count: len(rows), Total: total, Played: fmtHours(playedTotal),
 		Truncated: truncated, MoreURL: template.URL("/history?" + more.Encode()), More: moreN, Rows: rowsNav, Focus: focus, FocusURL: focusClear,
 		Disabled: conf().PlexURL == "" || conf().PlexToken == "" || !conf().PlexHistory,
-	}); err != nil {
+	}); err != nil && !clientGone(err) {
 		logError("Plex: ERROR rendering history page — %v", err)
 	}
 }

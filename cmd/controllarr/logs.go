@@ -118,7 +118,7 @@ func handleLogs(w http.ResponseWriter, r *http.Request) {
 		Count:     len(lines),
 		Truncated: truncated,
 		Tail:      tail,
-	}); err != nil {
+	}); err != nil && !clientGone(err) {
 		logError("Logs: ERROR rendering page — %v", err)
 	}
 }

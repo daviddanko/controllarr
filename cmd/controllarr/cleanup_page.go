@@ -812,7 +812,7 @@ func cleanupTestItem(run *cleanupRun, it *cleanupItem, now time.Time) cuTestItem
 
 func render(w http.ResponseWriter, pg cuPage) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := cleanupTmpl.Execute(w, pg); err != nil {
+	if err := cleanupTmpl.Execute(w, pg); err != nil && !clientGone(err) {
 		logError("Cleanup: ERROR rendering page — %v", err)
 	}
 }

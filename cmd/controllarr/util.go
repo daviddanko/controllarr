@@ -1,8 +1,10 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -111,4 +113,10 @@ func orNone(s string) string {
 		return "none"
 	}
 	return s
+}
+
+// clientGone says a write failed only because the browser hung up mid-page
+// (closed tab, reload, a script reading part of it): nothing to log.
+func clientGone(err error) bool {
+	return errors.Is(err, syscall.EPIPE) || errors.Is(err, syscall.ECONNRESET)
 }

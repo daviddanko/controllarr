@@ -577,7 +577,7 @@ func handleCalendar(w http.ResponseWriter, r *http.Request) {
 
 func renderCalendar(w http.ResponseWriter, view calView) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := calTmpl.Execute(w, view); err != nil {
+	if err := calTmpl.Execute(w, view); err != nil && !clientGone(err) {
 		logError("Calendar: ERROR rendering page — %v", err)
 	}
 }

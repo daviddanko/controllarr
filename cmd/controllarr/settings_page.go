@@ -134,7 +134,7 @@ func handleSettings(w http.ResponseWriter, r *http.Request) {
 	if len(errs) > 0 {
 		w.WriteHeader(http.StatusUnprocessableEntity)
 	}
-	if err := settingsTmpl.Execute(w, pg); err != nil {
+	if err := settingsTmpl.Execute(w, pg); err != nil && !clientGone(err) {
 		logError("Settings: ERROR rendering page — %v", err)
 	}
 }

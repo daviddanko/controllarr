@@ -220,6 +220,31 @@ func restoreDefaultIndexersOnce() error {
 	return nil
 }
 
+// restoreIfLeftOn turns extra indexers back off when controllarr finds them on
+// at connect time. The restore after a window is a timer in memory, so a
+// restart during the window (as on 2026-12-20) would leave every indexer on.
+// Nothing is active yet when this runs: a window starts only once connected.
+func restoreIfLeftOn(indexers []IndexerResponse) {
+	var on []string
+	for _, idx := range indexers {
+		if idx.Enable && !isDefault(idx.Name) {
+			on = append(on, idx.Name)
+		}
+	}
+	if len(on) == 0 {
+		return
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if active {
+		return
+	}
+	logProwlarr("Prowlarr: found %s still on from an earlier window — restoring defaults", strings.Join(on, ", "))
+	withRetry("Prowlarr: restore", logProwlarr, func() error {
+		return restoreDefaultIndexersOnce()
+	})
+}
+
 func prowlarrSyncApps() {
 	body := strings.NewReader(`{"name":"ApplicationIndexerSync"}`)
 	req, err := http.NewRequest("POST", conf().ProwlarrURL+"/api/v1/command", body)
@@ -303,6 +328,7 @@ func startProwlarrReconnect() {
 			prowlarrOK.Store(true)
 			logProwlarr("Prowlarr: connected — found %s | default: %s | window: %s",
 				plural(len(indexers), "indexer"), strings.Join(conf().DefaultIndexerNames, ", "), formatDuration(conf().EnableDuration))
+			restoreIfLeftOn(indexers)
 			if alerted {
 				notifyRecovered(fmt.Sprintf("Prowlarr: connection to %s restored", conf().ProwlarrURL))
 			}
