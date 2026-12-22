@@ -506,6 +506,7 @@ func groupPlays(recs []playRecord) []*play {
 type segment struct {
 	Left, Width, N  int
 	Rest            bool
+	Start           bool   // drawn from the bar's very start, over a sliver before it
 	When, Range     string // its line in the popup
 	Watched, Paused string
 }
@@ -600,6 +601,22 @@ func mergePauses(in []playRecord) []playRecord {
 	return out
 }
 
+// barStartPct: a later session that picks up this close to the beginning is
+// drawn from 0. The one before it barely played, and a sliver plus a notch
+// would only make the bar's rounded start look cut off.
+const barStartPct = 2
+
+// DrawLeft and DrawWidth place the part on the bar; Left and Width stay the
+// real range, which is what pointing at the bar goes by.
+func (s segment) DrawLeft() int {
+	if s.Start {
+		return 0
+	}
+	return s.Left
+}
+
+func (s segment) DrawWidth() int { return s.Left + s.Width - s.DrawLeft() }
+
 func toRow(p *play, state string) historyRow {
 	last := p.last()
 	live := state != ""
@@ -680,7 +697,7 @@ func toRow(p *play, state string) historyRow {
 		if d := s.Stop.Sub(s.Start) - time.Duration(s.PlayedSec)*time.Second; d >= time.Minute && !(live && i == len(sessions)-1) {
 			paused = fmtRuntime(d.Milliseconds()) + " paused"
 		}
-		row.Segments = append(row.Segments, segment{Left: from, Width: max(to-from, 1), N: n,
+		row.Segments = append(row.Segments, segment{Left: from, Width: max(to-from, 1), N: n, Start: i > 0 && from <= barStartPct,
 			When: when, Range: fmt.Sprintf("%d → %d%%", from, to), Watched: fmtRuntime(s.PlayedSec*1000) + " watched", Paused: paused})
 		row.Sessions = append(row.Sessions, sessionNote{
 			N: n, When: when, Range: fmt.Sprintf("%d → %d%%", from, to), Spent: fmtRuntime(s.PlayedSec * 1000),
@@ -1327,15 +1344,18 @@ a.media:hover { color: var(--accent); }
 .when small { display: block; color: var(--text-faint); font-size: .7rem; white-space: nowrap; }
 
 /* progress bar: one part per session, plus what is not watched yet */
-.prog { position: relative; outline: none; cursor: default; padding: .3rem 0; }
-.dur { text-align: right; white-space: nowrap; font-size: .85rem; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+/* .when and .prog share line metrics, so the time sits level with the watched
+   total and the session count with the bar */
+.prog { position: relative; outline: none; cursor: default; }
+.prog .track { margin: .3rem 0; }
+.dur { text-align: right; line-height: 1.3; white-space: nowrap; font-size: .85rem; color: var(--text-dim); font-variant-numeric: tabular-nums; }
 .track { position: relative; height: 5px; margin-top: .35rem; background: var(--surface-2); border-radius: 3px; }
 .track span { position: absolute; top: 0; height: 100%; min-width: 3px; background: var(--c); }
 /* One continuous pill: only its outer ends are round. Where two sessions
    meet, a 2px notch in the card's colour separates them. */
-.track .seg:first-child { border-top-left-radius: 99px; border-bottom-left-radius: 99px; }
+.track .seg:first-child, .track .seg.start { border-top-left-radius: 99px; border-bottom-left-radius: 99px; }
 .track .seg:last-child, .track .seg:has(+ .rest) { border-top-right-radius: 99px; border-bottom-right-radius: 99px; }
-.track .seg:not(.rest) + .seg:not(.rest) { box-shadow: -2px 0 0 var(--notch, var(--surface)); }
+.track .seg:not(.rest) + .seg:not(.rest):not(.start) { box-shadow: -2px 0 0 var(--notch, var(--surface)); }
 .n1 { --c: var(--s1); } .n2 { --c: var(--s2); } .n3 { --c: var(--s3); } .n4 { --c: var(--s4); }
 /* Pointing anywhere along the bar (or tapping it) picks the part under the
    pointer, or the nearest one, so there are no blind spots between thin
@@ -1405,7 +1425,7 @@ a.media:hover { color: var(--accent); }
   .l2 .tm::after { content: "·"; margin: 0 0 0 .5rem; color: var(--text-faint); }
   .prog { grid-column: 2; display: flex; align-items: center; gap: .7rem; padding: .45rem 0 0; }
   .dur { order: 2; font-size: .8rem; min-width: 3.4rem; }
-  .track { flex: 1; margin: 0; }
+  .track, .prog .track { flex: 1; margin: 0; }
 }
 ` + tabbarCSS + `</style>
 </head>
@@ -1427,7 +1447,7 @@ a.media:hover { color: var(--accent); }
 <div class="when">{{.Time}}{{if gt (len .Sessions) 1}}<small>{{len .Sessions}} sessions</small>{{end}}</div>
 <div class="prog">
 <div class="dur" title="Watched (pauses not counted)">{{.Played}}</div>
-<div class="track">{{range $i, $s := .Segments}}<span class="seg{{if .Rest}} rest{{else}} n{{.N}}{{end}}" data-i="{{$i}}" data-l="{{.Left}}" data-w="{{.Width}}" tabindex="0" style="left: {{.Left}}%; width: {{.Width}}%"></span>{{end}}</div>
+<div class="track">{{range $i, $s := .Segments}}<span class="seg{{if .Rest}} rest{{else}} n{{.N}}{{end}}{{if .Start}} start{{end}}" data-i="{{$i}}" data-l="{{.Left}}" data-w="{{.Width}}" tabindex="0" style="left: {{.DrawLeft}}%; width: {{.DrawWidth}}%"></span>{{end}}</div>
 <div class="pop">{{range $i, $s := .Segments}}<div class="pr{{if .Rest}} rest{{else}} n{{.N}}{{end}}" data-i="{{$i}}"><i></i><span class="w">{{.When}}</span><span class="r">{{.Range}}</span><span class="sub">{{.Watched}}{{if and .Watched .Paused}} · {{end}}{{.Paused}}</span></div>{{end}}</div>
 </div>
 </div>{{end}}
@@ -1438,7 +1458,7 @@ a.media:hover { color: var(--accent); }
 {{if .StopKey}}<button class="stop nstop" data-session="{{.StopKey}}" data-what="{{.Media}} for {{.User}}" title="Stop this stream"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor"/></svg></button>{{end}}
 <div class="pslot">{{if .Res}}<span class="tag" title="{{.Quality}}">{{.Res}}</span>{{end}}{{if .Remote}}<span class="tag" title="{{if .IP}}{{.IP}}{{else}}remote{{end}}">remote</span>{{end}}{{if .VideoTC}}<span class="pill vtc tip" tabindex="0" data-tip="{{tip "video"}}">video transcode</span>{{else if .AudioTC}}<span class="pill atc tip" tabindex="0" data-tip="{{tip "audio"}}">audio transcode</span>{{else if .DirectStream}}<span class="pill ds tip" tabindex="0" data-tip="{{tip "direct"}}">direct stream</span>{{end}}</div>
 <div class="nprog">
-<div class="track">{{range $i, $s := .Segments}}<span class="seg{{if .Rest}} rest{{else}} n{{.N}}{{end}}" data-i="{{$i}}" data-l="{{.Left}}" data-w="{{.Width}}" tabindex="0" style="left: {{.Left}}%; width: {{.Width}}%"></span>{{end}}</div>
+<div class="track">{{range $i, $s := .Segments}}<span class="seg{{if .Rest}} rest{{else}} n{{.N}}{{end}}{{if .Start}} start{{end}}" data-i="{{$i}}" data-l="{{.Left}}" data-w="{{.Width}}" tabindex="0" style="left: {{.DrawLeft}}%; width: {{.DrawWidth}}%"></span>{{end}}</div>
 <div class="pop">{{range $i, $s := .Segments}}<div class="pr{{if .Rest}} rest{{else}} n{{.N}}{{end}}" data-i="{{$i}}"><i></i><span class="w">{{.When}}</span><span class="r">{{.Range}}</span><span class="sub">{{.Watched}}{{if and .Watched .Paused}} · {{end}}{{.Paused}}</span></div>{{end}}</div>
 <div class="dur">{{if .Pos}}<b>{{.Pos}}</b><span>{{.Length}}</span>{{else}}<b>{{.Progress}}</b>{{end}}</div>
 </div>

@@ -116,3 +116,24 @@ func TestResumeInCredits(t *testing.T) {
 		t.Fatalf("got %d plays: %+v", len(plays), plays)
 	}
 }
+
+// A first session that barely played must not cut off the bar's round start:
+// the next one is drawn from 0, while its popup keeps the real range.
+func TestBarStartAfterSliver(t *testing.T) {
+	at := time.Date(2026, 12, 17, 18, 0, 0, 0, time.Local)
+	p := groupPlays([]playRecord{
+		{User: "u", RatingKey: "e", Media: "E", Player: "tv", Start: at, Stop: at.Add(time.Minute), From: 0, Progress: 1, PlayedSec: 60},
+		{User: "u", RatingKey: "e", Media: "E", Player: "tv", Start: at.Add(time.Hour), Stop: at.Add(2 * time.Hour), From: 1, Progress: 50, PlayedSec: 3500},
+		{User: "u", RatingKey: "e", Media: "E", Player: "tv", Start: at.Add(3 * time.Hour), Stop: at.Add(4 * time.Hour), From: 50, Progress: 100, PlayedSec: 3500},
+	})[0]
+	s := toRow(p, "").Segments
+	if len(s) != 3 || s[0].Start || !s[1].Start || s[2].Start {
+		t.Fatalf("segments: %+v", s)
+	}
+	if s[1].DrawLeft() != 0 || s[1].DrawWidth() != 50 || s[1].Left != 1 || s[1].Range != "1 → 50%" {
+		t.Errorf("second part: %+v", s[1])
+	}
+	if s[2].DrawLeft() != 50 || s[2].DrawWidth() != 50 {
+		t.Errorf("third part: %+v", s[2])
+	}
+}
