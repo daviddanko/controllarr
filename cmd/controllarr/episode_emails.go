@@ -119,7 +119,7 @@ func setupEpisodeEmails() {
 	if len(c.SeerrEpisodeEmails) > 0 {
 		if episodeEmailsOn(c) {
 			go func() {
-				m, err := seerrMailer()
+				m, err := epStartupMailer()
 				switch {
 				case err != nil:
 					logError("Seerr email: ERROR %v", err)
@@ -138,6 +138,26 @@ func setupEpisodeEmails() {
 		epSchedule(time.Minute)
 	}
 	epMu.Unlock()
+}
+
+// epStartupWaits are the pauses between tries of the check at startup: after a
+// server reboot, Seerr or the proxy in front of it can come up after
+// controllarr. Shortened in tests.
+var epStartupWaits = []time.Duration{15 * time.Second, 30 * time.Second, time.Minute, 2 * time.Minute, 2 * time.Minute}
+
+// epStartupMailer is seerrMailer, giving Seerr a few minutes to come up before
+// it returns the error.
+func epStartupMailer() (*seerrMail, error) {
+	m, err := seerrMailer()
+	for _, d := range epStartupWaits {
+		if err == nil {
+			break
+		}
+		logSeerrDebug("Seerr email: Seerr isn't answering yet — %v (trying again in %s)", err, formatDuration(d))
+		time.Sleep(d)
+		m, err = seerrMailer()
+	}
+	return m, err
 }
 
 // epSave writes the state; call with epMu held.

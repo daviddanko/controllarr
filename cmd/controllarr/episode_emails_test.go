@@ -194,3 +194,32 @@ func TestEpisodeEmailNoSeerrSettings(t *testing.T) {
 		t.Errorf("got %d emails, want 1", len(got))
 	}
 }
+
+// After a server reboot the proxy in front of Seerr answers 530 for a while.
+func TestEpStartupMailerWaitsForSeerr(t *testing.T) {
+	old, oldWaits := *conf(), epStartupWaits
+	t.Cleanup(func() { setConf(old); epStartupWaits = oldWaits })
+	epStartupWaits = []time.Duration{time.Millisecond, time.Millisecond}
+
+	for _, tc := range []struct {
+		fails  int
+		wantOK bool
+	}{{0, true}, {2, true}, {3, false}} {
+		calls := 0
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if calls++; calls <= tc.fails {
+				w.WriteHeader(530)
+				return
+			}
+			w.Write([]byte(`{"enabled":true,"options":{"smtpHost":"mail","emailFrom":"a@example.com"}}`))
+		}))
+		c := old
+		c.SeerrURL, c.SeerrAPIKey = srv.URL, "k"
+		setConf(c)
+		m, err := epStartupMailer()
+		srv.Close()
+		if (err == nil && m != nil) != tc.wantOK {
+			t.Errorf("%d failures: mailer %v, err %v", tc.fails, m, err)
+		}
+	}
+}
