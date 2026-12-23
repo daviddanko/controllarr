@@ -1071,7 +1071,8 @@ a.item:hover .cap-t { color: #fff; }
 </main>
 <script>
 // a downloaded item's title that runs past two lines with its tick: drop words
-// from the end (…) until it fits, so the tick always shows
+// from the end (…) until it fits, then letters if the last word is too wide,
+// so the tick always shows
 (function () {
   function fit() {
     document.querySelectorAll('.cap-t .tick').forEach(function (tick) {
@@ -1084,6 +1085,12 @@ a.item:hover .cap-t { color: #fff; }
         words.pop();
         th.textContent = words.slice(0, -1).join(' ') + (words.length > 1 ? ' ' : '');
         tl.textContent = words[words.length - 1].replace(/[,:;.\-–]+$/, '') + '…';
+      }
+      // a last word wider than the line would push the tick out sideways: trim letters
+      var w = tl.textContent.replace(/…$/, '');
+      while (c.scrollWidth > c.clientWidth && w.length > 1) {
+        w = w.slice(0, -1);
+        tl.textContent = w.replace(/[,:;.\-–]+$/, '') + '…';
       }
     });
   }
