@@ -42,16 +42,16 @@ func fakeRadarr(t *testing.T, creditsOK bool) *bool {
 
 func getCard(id string) *httptest.ResponseRecorder {
 	w := httptest.NewRecorder()
-	handleCalendarMovie(w, httptest.NewRequest("GET", "/calendar/movie?id="+id, nil))
+	handleCalendarCard(w, httptest.NewRequest("GET", "/calendar/card?"+id, nil))
 	return w
 }
 
 func TestMovieCard(t *testing.T) {
 	down := fakeRadarr(t, true)
-	w := getCard("7")
+	w := getCard("movie=7")
 	body := w.Body.String()
 	for _, want := range []string{"Some &lt;Long&gt; Movie", "2h 14m · Comedy, Drama", "7.8", "86%", "The Director", "First Actor, Second Actor",
-		"2160p WEB-DL · 18.4 GB", "English, Czech<", "English, Slovak, XYZ", "http://radarr.example/movie/7"} {
+		"2160p WEB-DL<", "English, Czech<", "English, Slovak, XYZ", "http://radarr.example/movie/7"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("card lacks %q:\n%s", want, body)
 		}
@@ -65,28 +65,100 @@ func TestMovieCard(t *testing.T) {
 	c := cardCache["7"]
 	c.at = time.Now().Add(-time.Hour)
 	cardCache["7"] = c
-	if w := getCard("7"); w.Code != 200 || !strings.Contains(w.Body.String(), "The Director") {
+	if w := getCard("movie=7"); w.Code != 200 || !strings.Contains(w.Body.String(), "The Director") {
 		t.Errorf("stale card: status %d", w.Code)
 	}
-	if w := getCard("8"); w.Code != http.StatusBadGateway {
+	if w := getCard("movie=8"); w.Code != http.StatusBadGateway {
 		t.Errorf("unknown movie: status %d", w.Code)
 	}
-	if w := getCard("7/../x"); w.Code != http.StatusBadRequest {
+	if w := getCard("movie=7/../x"); w.Code != http.StatusBadRequest {
 		t.Errorf("bad id: status %d", w.Code)
 	}
 }
 
 func TestMovieCardWithoutCredits(t *testing.T) {
 	fakeRadarr(t, false)
-	if w := getCard("7"); w.Code != 200 || strings.Contains(w.Body.String(), "Director") {
+	if w := getCard("movie=7"); w.Code != 200 || strings.Contains(w.Body.String(), "Director") {
 		t.Errorf("status %d, body %s", w.Code, w.Body.String())
 	}
 }
 
 func TestMovieCardNotDownloaded(t *testing.T) {
-	now := time.Date(2026, 12, 23, 12, 0, 0, 0, time.Local)
-	c := buildMovieCard(radarrMovie{Title: "X", DigitalRelease: "2026-12-24T00:00:00Z"}, nil, now)
-	if c.HasFile || c.IMDb != "" || c.Tomatoes != "" || c.ReleasedAs != "Releases" || c.Released != "Tomorrow" {
+	if c := buildMovieCard(radarrMovie{Title: "X"}, nil, time.Now()); len(c.Rows) != 0 || c.IMDb != "" || c.Tomatoes != "" {
 		t.Errorf("%+v", c)
+	}
+}
+
+func TestShowCard(t *testing.T) {
+	series := `"series":{"title":"Some Show","year":2026,"overview":"Show plot.","runtime":50,"genres":["Drama"],"network":"HBO","titleSlug":"some-show","tmdbId":99,"ratings":{"votes":5,"value":8.14}}`
+	ep1 := `{"title":"Pilot","seasonNumber":1,"episodeNumber":1,"airDateUtc":"2026-01-02T20:00:00Z","overview":"Episode plot.",` + series +
+		`,"episodeFile":{"dateAdded":"2026-01-02T22:00:00Z","quality":{"quality":{"name":"WEBDL-1080p"}},"mediaInfo":{"audioLanguages":"eng","subtitles":"slo"}}}`
+	ep2 := `{"title":"Second","seasonNumber":1,"episodeNumber":2,"airDateUtc":"2026-01-02T21:00:00Z","overview":"Other plot.",` + series + `}`
+	sonarr := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		if r.URL.Path != "/api/v3/episode" || q.Get("includeSeries") != "true" || q.Get("includeEpisodeFile") != "true" {
+			w.WriteHeader(404)
+			return
+		}
+		switch strings.Join(q["episodeIds"], ",") {
+		case "1":
+			w.Write([]byte("[" + ep1 + "]"))
+		case "1,2":
+			w.Write([]byte("[" + ep2 + "," + ep1 + "]"))
+		default:
+			w.Write([]byte("[]"))
+		}
+	}))
+	defer sonarr.Close()
+	seerr := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/tv/99":
+			w.Write([]byte(`{"createdBy":[{"name":"The Creator"}],"credits":{"cast":[{"name":"Second Actor","order":1},{"name":"First Actor","order":0}]}}`))
+		case "/api/v1/tv/99/ratings":
+			w.Write([]byte(`{"criticsScore":91}`))
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer seerr.Close()
+	old := *conf()
+	extrasCache = map[int]showExtras{}
+	t.Cleanup(func() { setConf(old); extrasCache = map[int]showExtras{} })
+	c := old
+	c.SonarrURL, c.SonarrPublicURL, c.SeerrURL, c.SeerrAPIKey = sonarr.URL, "http://sonarr.example", "", ""
+	setConf(c)
+
+	check := func(query string, want, not []string) {
+		t.Helper()
+		body := getCard(query).Body.String()
+		for _, s := range want {
+			if !strings.Contains(body, s) {
+				t.Errorf("%s lacks %q:\n%s", query, s, body)
+			}
+		}
+		for _, s := range not {
+			if strings.Contains(body, s) {
+				t.Errorf("%s shouldn't have %q", query, s)
+			}
+		}
+	}
+	// without Seerr: everything but the people and the tomatoes
+	check("eps=1", []string{"Some Show", "50m · Drama · HBO", "8.1", "1x01", "Pilot", "Episode plot.", "Aired", "1080p WEB-DL", "Slovak", "http://sonarr.example/series/some-show"},
+		[]string{"Cast", "🍅", "Show plot.", "episodes"})
+	c.SeerrURL, c.SeerrAPIKey = seerr.URL, "k"
+	setConf(c)
+	check("eps=1,2", []string{"91%", "The Creator", "First Actor, Second Actor", "Pilot", "Second", "Show plot.", "1 of 2 episodes"}, []string{"Episode plot."})
+
+	for q, code := range map[string]int{"eps=3": 502, "eps=1,x": 400, "eps=": 400, "": 400} {
+		if w := getCard(q); w.Code != code {
+			t.Errorf("%q: status %d, want %d", q, w.Code, code)
+		}
+	}
+}
+
+func TestMergedEpisodesShareACard(t *testing.T) {
+	got := collapseItems([]calItemView{{Source: "tv", Title: "A", Card: "eps=1"}, {Source: "movie", Title: "A", Card: "movie=5"}, {Source: "tv", Title: "A", Card: "eps=2"}})
+	if len(got) != 2 || got[0].Card != "eps=1,2" || got[1].Card != "movie=5" {
+		t.Errorf("%+v", got)
 	}
 }

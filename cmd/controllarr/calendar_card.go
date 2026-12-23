@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
+	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -13,43 +15,45 @@ import (
 	"time"
 )
 
-// ── Movie card ────────────────────────────────────────────────────────────────
+// ── Details card ──────────────────────────────────────────────────────────────
 //
-// Pointing at a movie in the calendar (or tapping it) opens a card with its
-// details. Everything comes from Radarr: the movie itself, which carries the
-// IMDb and Rotten Tomatoes scores and the file's media info, and its credits.
+// Pointing at a title in the calendar (or tapping it) opens a card with its
+// details. A movie's come from Radarr: the movie itself, which carries the IMDb
+// and Rotten Tomatoes scores and the file's media info, and its credits. A
+// show's come from Sonarr; it knows no cast and no Rotten Tomatoes score, so
+// those are Seerr's, when Seerr is set up.
 
 type radarrRating struct {
 	Value float64 `json:"value"`
 }
 
+// arrFile is a movie or episode file, which Radarr and Sonarr describe alike.
+type arrFile struct {
+	DateAdded string           `json:"dateAdded"`
+	Languages []RadarrLanguage `json:"languages"`
+	Quality   struct {
+		Quality struct {
+			Name string `json:"name"`
+		} `json:"quality"`
+	} `json:"quality"`
+	MediaInfo struct {
+		AudioLanguages string `json:"audioLanguages"` // "eng/cze"
+		Subtitles      string `json:"subtitles"`
+	} `json:"mediaInfo"`
+}
+
 type radarrMovie struct {
-	Title          string   `json:"title"`
-	Year           int      `json:"year"`
-	Overview       string   `json:"overview"`
-	Runtime        int      `json:"runtime"` // minutes
-	Genres         []string `json:"genres"`
-	DigitalRelease string   `json:"digitalRelease"`
-	TitleSlug      string   `json:"titleSlug"`
-	HasFile        bool     `json:"hasFile"`
-	Ratings        struct {
+	Title     string   `json:"title"`
+	Year      int      `json:"year"`
+	Overview  string   `json:"overview"`
+	Runtime   int      `json:"runtime"` // minutes
+	Genres    []string `json:"genres"`
+	TitleSlug string   `json:"titleSlug"`
+	Ratings   struct {
 		Imdb           radarrRating `json:"imdb"`
 		RottenTomatoes radarrRating `json:"rottenTomatoes"`
 	} `json:"ratings"`
-	MovieFile *struct {
-		Size      int64            `json:"size"`
-		DateAdded string           `json:"dateAdded"`
-		Languages []RadarrLanguage `json:"languages"`
-		Quality   struct {
-			Quality struct {
-				Name string `json:"name"`
-			} `json:"quality"`
-		} `json:"quality"`
-		MediaInfo struct {
-			AudioLanguages string `json:"audioLanguages"` // "eng/cze"
-			Subtitles      string `json:"subtitles"`
-		} `json:"mediaInfo"`
-	} `json:"movieFile"`
+	MovieFile *arrFile `json:"movieFile"`
 }
 
 type radarrCredit struct {
@@ -77,14 +81,14 @@ var (
 	cardCache = map[string]cachedMovie{} // by Radarr movie id
 )
 
-func radarrGet(path string, out any) error {
-	resp, err := arrRequest(conf().RadarrURL, conf().RadarrAPIKey, path)
+func arrGet(baseURL, apiKey, path string, out any) error {
+	resp, err := arrRequest(baseURL, apiKey, path)
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("Radarr returned status %d", resp.StatusCode)
+		return fmt.Errorf("status %d", resp.StatusCode)
 	}
 	return json.NewDecoder(resp.Body).Decode(out)
 }
@@ -104,7 +108,7 @@ func getMovie(id string) (radarrMovie, []radarrCredit, error) {
 		go func() {
 			defer wg.Done()
 			var m radarrMovie
-			if movieErr = radarrGet("/api/v3/movie/"+id, &m); movieErr == nil {
+			if movieErr = arrGet(conf().RadarrURL, conf().RadarrAPIKey, "/api/v3/movie/"+id, &m); movieErr == nil {
 				c.movie, c.at = m, time.Now()
 			}
 		}()
@@ -114,7 +118,7 @@ func getMovie(id string) (radarrMovie, []radarrCredit, error) {
 		go func() {
 			defer wg.Done()
 			var cr []radarrCredit
-			if err := radarrGet("/api/v3/credit?movieId="+id, &cr); err != nil {
+			if err := arrGet(conf().RadarrURL, conf().RadarrAPIKey, "/api/v3/credit?movieId="+id, &cr); err != nil {
 				logCalendarDebug("Calendar: no credits for movie %s — %v", id, err)
 				return
 			}
@@ -133,36 +137,78 @@ func getMovie(id string) (radarrMovie, []radarrCredit, error) {
 
 // ── What the card says ────────────────────────────────────────────────────────
 
-type movieCard struct {
-	Title      string
-	Year       int
-	Meta       string // "2h 14m · Comedy, Drama"
-	IMDb       string // "7.8"; empty when there is no score yet
-	Tomatoes   string // "86%"
-	Overview   string
-	Director   string
-	Cast       string
-	ReleasedAs string // "Released" | "Releases"
-	Released   string
-	HasFile    bool
-	File       string // "2160p WEB-DL · 18.4 GB"
-	Audio      string
-	Subtitles  string
-	Added      string
-	Link       string
+type cardRow struct{ Label, Value string }
+
+type detailsCard struct {
+	Title    string
+	Year     int
+	Meta     string    // "2h 14m · Comedy, Drama"
+	IMDb     string    // "7.8"; empty when there is no score yet
+	Tomatoes string    // "86%"
+	Score    string    // Sonarr's own score, for shows
+	Episodes []cardRow // "2x01" and its title
+	More     int       // episodes left off a long list
+	Overview string
+	Rows     []cardRow
+	App      string // "Radarr" | "Sonarr"
+	Link     string
 }
 
-func buildMovieCard(m radarrMovie, credits []radarrCredit, now time.Time) movieCard {
-	c := movieCard{Title: m.Title, Year: m.Year, Overview: strings.TrimSpace(m.Overview), HasFile: m.HasFile || m.MovieFile != nil}
+// row adds a line, unless there is nothing to say.
+func (c *detailsCard) row(label, value string) {
+	if value != "" {
+		c.Rows = append(c.Rows, cardRow{label, value})
+	}
+}
 
+// fileRows says what the files are: the qualities and languages among them, and
+// when the last one came in.
+func (c *detailsCard) fileRows(files []*arrFile, now time.Time) {
+	var quality, audio, subs []string
+	var added time.Time
+	for _, f := range files {
+		if q := qualityLabel(f.Quality.Quality.Name); q != "" {
+			quality = appendNew(quality, q)
+		}
+		langs := langNames(f.MediaInfo.AudioLanguages)
+		if len(langs) == 0 { // not analysed: what was taken from the release name
+			for _, l := range f.Languages {
+				if l.Name != "" && l.Name != "Unknown" {
+					langs = append(langs, l.Name)
+				}
+			}
+		}
+		audio = appendNew(audio, langs...)
+		subs = appendNew(subs, langNames(f.MediaInfo.Subtitles)...)
+		if t, ok := parseArrTime(f.DateAdded); ok && t.After(added) {
+			added = t
+		}
+	}
+	c.row("Quality", strings.Join(quality, ", "))
+	c.row("Audio", strings.Join(audio, ", "))
+	c.row("Subtitles", strings.Join(subs, ", "))
+	if !added.IsZero() {
+		c.row("Added", cardDay(added, now)+" "+added.In(time.Local).Format("15:04"))
+	}
+}
+
+func cardMeta(runtime int, genres []string, network string) string {
 	var meta []string
-	if m.Runtime > 0 {
-		meta = append(meta, fmtRuntime(int64(m.Runtime)*60000))
+	if runtime > 0 {
+		meta = append(meta, fmtRuntime(int64(runtime)*60000))
 	}
-	if len(m.Genres) > 0 {
-		meta = append(meta, strings.Join(m.Genres[:min(len(m.Genres), 3)], ", "))
+	if len(genres) > 0 {
+		meta = append(meta, strings.Join(genres[:min(len(genres), 3)], ", "))
 	}
-	c.Meta = strings.Join(meta, " · ")
+	if network != "" {
+		meta = append(meta, network)
+	}
+	return strings.Join(meta, " · ")
+}
+
+func buildMovieCard(m radarrMovie, credits []radarrCredit, now time.Time) detailsCard {
+	c := detailsCard{Title: m.Title, Year: m.Year, Overview: strings.TrimSpace(m.Overview),
+		Meta: cardMeta(m.Runtime, m.Genres, ""), App: "Radarr"}
 	if v := m.Ratings.Imdb.Value; v > 0 {
 		c.IMDb = fmt.Sprintf("%.1f", v)
 	}
@@ -182,39 +228,10 @@ func buildMovieCard(m radarrMovie, credits []radarrCredit, now time.Time) movieC
 			cast = appendNew(cast, p.PersonName)
 		}
 	}
-	c.Director = strings.Join(directors, ", ")
-	c.Cast = strings.Join(cast, ", ")
-
-	if d, ok := parseArrDate(m.DigitalRelease); ok {
-		c.ReleasedAs, c.Released = "Released", cardDay(d, now)
-		if d.After(now) {
-			c.ReleasedAs = "Releases"
-		}
-	}
-
-	if f := m.MovieFile; f != nil {
-		file := []string{}
-		if q := qualityLabel(f.Quality.Quality.Name); q != "" {
-			file = append(file, q)
-		}
-		if f.Size > 0 {
-			file = append(file, humanSize(f.Size))
-		}
-		c.File = strings.Join(file, " · ")
-		c.Audio = langNames(f.MediaInfo.AudioLanguages)
-		if c.Audio == "" { // not analysed: what Radarr took from the release name
-			var names []string
-			for _, l := range f.Languages {
-				if l.Name != "" && l.Name != "Unknown" {
-					names = appendNew(names, l.Name)
-				}
-			}
-			c.Audio = strings.Join(names, ", ")
-		}
-		c.Subtitles = langNames(f.MediaInfo.Subtitles)
-		if t, ok := parseArrTime(f.DateAdded); ok {
-			c.Added = cardDay(t, now) + " " + t.In(time.Local).Format("15:04")
-		}
+	c.row("Director", strings.Join(directors, ", "))
+	c.row("Cast", strings.Join(cast, ", "))
+	if m.MovieFile != nil {
+		c.fileRows([]*arrFile{m.MovieFile}, now)
 	}
 	if conf().RadarrPublicURL != "" && m.TitleSlug != "" {
 		c.Link = conf().RadarrPublicURL + "/movie/" + m.TitleSlug
@@ -222,13 +239,184 @@ func buildMovieCard(m radarrMovie, credits []radarrCredit, now time.Time) movieC
 	return c
 }
 
-func appendNew(list []string, s string) []string {
-	for _, x := range list {
-		if x == s {
-			return list
+// ── Shows ─────────────────────────────────────────────────────────────────────
+
+type sonarrCardEpisode struct {
+	Title         string   `json:"title"`
+	SeasonNumber  int      `json:"seasonNumber"`
+	EpisodeNumber int      `json:"episodeNumber"`
+	AirDateUtc    string   `json:"airDateUtc"`
+	Overview      string   `json:"overview"`
+	Runtime       int      `json:"runtime"`
+	EpisodeFile   *arrFile `json:"episodeFile"`
+	Series        struct {
+		Title     string       `json:"title"`
+		Year      int          `json:"year"`
+		Overview  string       `json:"overview"`
+		Runtime   int          `json:"runtime"`
+		Genres    []string     `json:"genres"`
+		Network   string       `json:"network"`
+		TitleSlug string       `json:"titleSlug"`
+		TmdbID    int          `json:"tmdbId"`
+		Ratings   radarrRating `json:"ratings"`
+	} `json:"series"`
+}
+
+// showExtras is what only Seerr knows about a show.
+type showExtras struct {
+	creators, cast []string
+	tomatoes       int
+	at             time.Time
+}
+
+const (
+	cardEpisodes = 6               // titles listed when several episodes share a day
+	extrasWait   = 2 * time.Second // the card doesn't wait longer for Seerr
+)
+
+var extrasCache = map[int]showExtras{} // by TMDB id; guarded by cardMu
+
+// fetchExtras asks Seerr about a show and keeps the answer. The Rotten Tomatoes
+// score is looked up on their site by Seerr, and many shows have none.
+func fetchExtras(tmdb int) showExtras {
+	var d struct {
+		CreatedBy []struct {
+			Name string `json:"name"`
+		} `json:"createdBy"`
+		Credits struct {
+			Cast []struct {
+				Name  string `json:"name"`
+				Order int    `json:"order"`
+			} `json:"cast"`
+		} `json:"credits"`
+	}
+	var rt struct {
+		CriticsScore int `json:"criticsScore"`
+	}
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		if err := seerrGet(fmt.Sprintf("/tv/%d/ratings", tmdb), &rt); err != nil {
+			logCalendarDebug("Calendar: no Rotten Tomatoes score for show %d — %v", tmdb, err)
+		}
+	}()
+	err := seerrGet(fmt.Sprintf("/tv/%d", tmdb), &d)
+	wg.Wait()
+	if err != nil {
+		logCalendarDebug("Calendar: no cast for show %d — %v", tmdb, err)
+		return showExtras{tomatoes: rt.CriticsScore}
+	}
+	x := showExtras{tomatoes: rt.CriticsScore, at: time.Now()}
+	for _, p := range d.CreatedBy {
+		x.creators = appendNew(x.creators, p.Name)
+	}
+	sort.SliceStable(d.Credits.Cast, func(i, j int) bool { return d.Credits.Cast[i].Order < d.Credits.Cast[j].Order })
+	for _, p := range d.Credits.Cast[:min(len(d.Credits.Cast), cardActors)] {
+		x.cast = appendNew(x.cast, p.Name)
+	}
+	cardMu.Lock()
+	extrasCache[tmdb] = x
+	cardMu.Unlock()
+	return x
+}
+
+// getExtras returns what is known within extrasWait; a slower answer is kept
+// for the next time the card opens.
+func getExtras(tmdb int) showExtras {
+	if tmdb == 0 || conf().SeerrURL == "" || conf().SeerrAPIKey == "" {
+		return showExtras{}
+	}
+	cardMu.Lock()
+	x := extrasCache[tmdb]
+	cardMu.Unlock()
+	if !x.at.IsZero() && time.Since(x.at) < creditsTTL {
+		return x
+	}
+	got := make(chan showExtras, 1)
+	go func() { got <- fetchExtras(tmdb) }()
+	select {
+	case n := <-got:
+		if !n.at.IsZero() || x.at.IsZero() {
+			return n
+		}
+	case <-time.After(extrasWait):
+	}
+	return x
+}
+
+func getEpisodes(ids []string) ([]sonarrCardEpisode, error) {
+	q := url.Values{"episodeIds": ids, "includeSeries": {"true"}, "includeEpisodeFile": {"true"}}
+	var eps []sonarrCardEpisode
+	if err := arrGet(conf().SonarrURL, conf().SonarrAPIKey, "/api/v3/episode?"+q.Encode(), &eps); err != nil {
+		return nil, err
+	}
+	if len(eps) == 0 {
+		return nil, fmt.Errorf("no such episode")
+	}
+	sort.SliceStable(eps, func(i, j int) bool {
+		a, b := eps[i], eps[j]
+		return a.SeasonNumber < b.SeasonNumber || a.SeasonNumber == b.SeasonNumber && a.EpisodeNumber < b.EpisodeNumber
+	})
+	return eps, nil
+}
+
+// buildShowCard describes the episodes of one show that share a day (mostly
+// just one). A single episode brings its own summary, several the show's.
+func buildShowCard(eps []sonarrCardEpisode, x showExtras, now time.Time) detailsCard {
+	first, s := eps[0], eps[0].Series
+	runtime := first.Runtime
+	if runtime == 0 {
+		runtime = s.Runtime
+	}
+	c := detailsCard{Title: s.Title, Year: s.Year, Overview: strings.TrimSpace(s.Overview),
+		Meta: cardMeta(runtime, s.Genres, s.Network), App: "Sonarr"}
+	if o := strings.TrimSpace(first.Overview); len(eps) == 1 && o != "" {
+		c.Overview = o
+	}
+	if s.Ratings.Value > 0 {
+		c.Score = fmt.Sprintf("%.1f", s.Ratings.Value)
+	}
+	if x.tomatoes > 0 {
+		c.Tomatoes = fmt.Sprintf("%d%%", x.tomatoes)
+	}
+	var files []*arrFile
+	for i, e := range eps {
+		if i < cardEpisodes {
+			c.Episodes = append(c.Episodes, cardRow{fmt.Sprintf("%dx%02d", e.SeasonNumber, e.EpisodeNumber), e.Title})
+		} else {
+			c.More++
+		}
+		if e.EpisodeFile != nil {
+			files = append(files, e.EpisodeFile)
 		}
 	}
-	return append(list, s)
+	if t, ok := parseArrTime(first.AirDateUtc); ok {
+		label := "Airs"
+		if !t.After(now) {
+			label = "Aired"
+		}
+		c.row(label, t.In(time.Local).Format("15:04"))
+	}
+	c.row("Creator", strings.Join(x.creators, ", "))
+	c.row("Cast", strings.Join(x.cast, ", "))
+	if len(files) > 0 && len(files) < len(eps) {
+		c.row("Have", fmt.Sprintf("%d of %d episodes", len(files), len(eps)))
+	}
+	c.fileRows(files, now)
+	if conf().SonarrPublicURL != "" && s.TitleSlug != "" {
+		c.Link = conf().SonarrPublicURL + "/series/" + s.TitleSlug
+	}
+	return c
+}
+
+func appendNew(list []string, add ...string) []string {
+	for _, s := range add {
+		if s != "" && !slices.Contains(list, s) {
+			list = append(list, s)
+		}
+	}
+	return list
 }
 
 // cardDay names a day short: Today, Tomorrow, 23 Dec, 23 Dec 2025.
@@ -267,7 +455,7 @@ func qualityLabel(name string) string {
 
 // langNames spells out ffprobe's "eng/cze/eng": each language once, in the
 // file's own order. A code not listed here is shown as it is.
-func langNames(codes string) string {
+func langNames(codes string) []string {
 	var names []string
 	for _, code := range strings.Split(codes, "/") {
 		code = strings.ToLower(strings.TrimSpace(code))
@@ -280,7 +468,7 @@ func langNames(codes string) string {
 		}
 		names = appendNew(names, name)
 	}
-	return strings.Join(names, ", ")
+	return names
 }
 
 // ISO 639-2 codes, in both spellings where a language has two.
@@ -306,52 +494,64 @@ var langByCode = map[string]string{
 
 // ── HTTP ──────────────────────────────────────────────────────────────────────
 
-func handleCalendarMovie(w http.ResponseWriter, r *http.Request) {
-	id := r.URL.Query().Get("id")
-	if !isAllDigits(id) || conf().RadarrURL == "" {
+// handleCalendarCard answers ?movie=<Radarr id> or ?eps=<Sonarr episode ids>.
+func handleCalendarCard(w http.ResponseWriter, r *http.Request) {
+	movie, eps := r.URL.Query().Get("movie"), strings.Split(r.URL.Query().Get("eps"), ",")
+	var card detailsCard
+	var err error
+	switch {
+	case isAllDigits(movie) && conf().RadarrURL != "":
+		var m radarrMovie
+		var credits []radarrCredit
+		if m, credits, err = getMovie(movie); err == nil {
+			card = buildMovieCard(m, credits, time.Now())
+		}
+	case movie == "" && len(eps) <= 100 && !slices.ContainsFunc(eps, func(s string) bool { return !isAllDigits(s) }) && conf().SonarrURL != "":
+		var list []sonarrCardEpisode
+		if list, err = getEpisodes(eps); err == nil {
+			card = buildShowCard(list, getExtras(list[0].Series.TmdbID), time.Now())
+		}
+	default:
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	m, credits, err := getMovie(id)
 	if err != nil {
-		logCalendarDebug("Calendar: no details for movie %s — %v", id, err)
-		http.Error(w, "movie details unavailable", http.StatusBadGateway)
+		logCalendarDebug("Calendar: no details for %s — %v", r.URL.RawQuery, err)
+		http.Error(w, "details unavailable", http.StatusBadGateway)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	if err := movieCardTmpl.Execute(w, buildMovieCard(m, credits, time.Now())); err != nil && !clientGone(err) {
-		logError("Calendar: ERROR rendering movie card — %v", err)
+	if err := cardTmpl.Execute(w, card); err != nil && !clientGone(err) {
+		logError("Calendar: ERROR rendering details card — %v", err)
 	}
 }
 
-// prewarmMovies fetches the calendar's movies ahead, so the first card opens at once.
-func prewarmMovies(entries []calEntry) {
+// prewarmCards fetches the slow parts ahead, one title at a time, so a card opens at once.
+func prewarmCards(entries []calEntry) {
+	done := map[int]bool{}
 	for _, e := range entries {
-		if e.Source == "movie" && e.PosterID > 0 {
+		switch {
+		case e.Source == "movie" && e.PosterID > 0:
 			getMovie(strconv.Itoa(e.PosterID))
+		case e.Source == "tv" && !done[e.TmdbID]:
+			done[e.TmdbID] = true
+			getExtras(e.TmdbID)
 		}
 	}
 }
 
-var movieCardTmpl = template.Must(template.New("card").Parse(`<div class="mc-t">{{.Title}}{{if .Year}} <span>{{.Year}}</span>{{end}}</div>
+var cardTmpl = template.Must(template.New("card").Parse(`<div class="mc-t">{{.Title}}{{if .Year}} <span>{{.Year}}</span>{{end}}</div>
 {{if .Meta}}<div class="mc-m">{{.Meta}}</div>{{end}}
-{{if or .IMDb .Tomatoes}}<div class="mc-r">{{if .IMDb}}<span><b class="imdb">IMDb</b>{{.IMDb}}</span>{{end}}{{if .Tomatoes}}<span><span role="img" aria-label="Rotten Tomatoes">🍅</span>{{.Tomatoes}}</span>{{end}}</div>{{end}}
+{{if or .IMDb .Tomatoes .Score}}<div class="mc-r">{{if .IMDb}}<span><b class="imdb">IMDb</b>{{.IMDb}}</span>{{end}}{{if .Score}}<span><span class="star" role="img" aria-label="Score">★</span>{{.Score}}</span>{{end}}{{if .Tomatoes}}<span><span role="img" aria-label="Rotten Tomatoes">🍅</span>{{.Tomatoes}}</span>{{end}}</div>{{end}}
+{{if .Episodes}}<div class="mc-e">{{range .Episodes}}<div><b>{{.Label}}</b>{{.Value}}</div>{{end}}{{if .More}}<div class="more">+{{.More}} more</div>{{end}}</div>{{end}}
 {{if .Overview}}<p class="mc-o">{{.Overview}}</p>{{end}}
-<dl>
-{{if .Director}}<dt>Director</dt><dd>{{.Director}}</dd>{{end}}
-{{if .Cast}}<dt>Cast</dt><dd>{{.Cast}}</dd>{{end}}
-{{if .Released}}<dt>{{.ReleasedAs}}</dt><dd>{{.Released}}</dd>{{end}}
-{{if .HasFile}}{{if .File}}<dt>File</dt><dd>{{.File}}</dd>{{end}}
-{{if .Audio}}<dt>Audio</dt><dd>{{.Audio}}</dd>{{end}}
-{{if .Subtitles}}<dt>Subtitles</dt><dd>{{.Subtitles}}</dd>{{end}}
-{{if .Added}}<dt>Added</dt><dd>{{.Added}}</dd>{{end}}{{else}}<dt>File</dt><dd class="no">Not downloaded yet</dd>{{end}}
-</dl>
-{{if .Link}}<a class="mc-l" href="{{.Link}}" target="_blank" rel="noopener noreferrer">Open in Radarr</a>{{end}}
+{{if .Rows}}<dl>{{range .Rows}}<dt>{{.Label}}</dt><dd>{{.Value}}</dd>{{end}}</dl>{{end}}
+{{if .Link}}<a class="mc-l" href="{{.Link}}" target="_blank" rel="noopener noreferrer">Open in {{.App}}</a>{{end}}
 `))
 
-const movieCardCSS = `
-/* pointing at a movie (or tapping it) opens its details beside the poster */
+const cardCSS = `
+/* pointing at a title (or tapping it) opens its details beside its day */
 #mcard {
   position: absolute; z-index: 45; left: 0; top: 0; width: 23rem; max-width: calc(100vw - 1rem);
   background: #1d2129; border: 1px solid #2c313c; border-radius: 10px; padding: .9rem 1rem;
@@ -366,6 +566,10 @@ const movieCardCSS = `
 .mc-r { display: flex; gap: 1rem; margin-top: .5rem; font-weight: 650; font-variant-numeric: tabular-nums; }
 .mc-r > span { display: inline-flex; align-items: center; gap: .35rem; }
 .mc-r .imdb { background: #f5c518; color: #14161c; border-radius: 4px; padding: 0 .3rem; font-size: .64rem; font-weight: 800; line-height: 1.6; }
+.mc-r .star { color: #f5c518; }
+.mc-e { margin-top: .55rem; font-weight: 600; }
+.mc-e b { color: var(--ep-mid); font-weight: 700; margin-right: .5rem; font-variant-numeric: tabular-nums; }
+.mc-e .more { color: var(--text-faint); font-weight: 500; }
 .mc-o {
   margin: .65rem 0 0; color: var(--text-dim);
   display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
@@ -373,7 +577,6 @@ const movieCardCSS = `
 #mcard dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .25rem .8rem; align-items: baseline; margin: .8rem 0 0; }
 #mcard dt { font-size: .64rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--text-faint); }
 #mcard dd { margin: 0; }
-#mcard dd.no { color: var(--text-dim); }
 /* with a mouse the poster itself is the link; a tap opens the card, so it carries one */
 .mc-l { display: none; }
 #mcard.tap .mc-l {
@@ -382,21 +585,27 @@ const movieCardCSS = `
 }
 `
 
-const movieCardJS = `<script>
-// a movie's details: beside its poster, to the right or else the left; under or
-// over it when neither side has room (phones)
+const cardJS = `<script>
+// a title's details: beside its day and level with the day's top (with its
+// poster, for one further down the day), to the right or else the left; under
+// or over it when neither side has room (phones)
 (function () {
-  var items = document.querySelectorAll('.item[data-movie]');
+  var items = document.querySelectorAll('.item[data-card]');
   if (!items.length) return;
   var card = document.createElement('div');
   card.id = 'mcard';
   document.body.appendChild(card);
-  var cur = null, touch = false, gap = 10, edge = 8;
+  var cur = null, touch = false, gap = 8, edge = 8;
   function place(a) {
     var vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
     var bar = document.querySelector('.tabbar'), b = bar && bar.getBoundingClientRect();
     if (b && b.height && b.top > vh / 2) vh = b.top; // stay clear of the phone's tab bar
-    var r = (vw > 760 ? a.querySelector('.pw') : a).getBoundingClientRect(), w = card.offsetWidth, h = card.offsetHeight, x, y;
+    var r = a.getBoundingClientRect(), cell = a.closest('.cell');
+    if (vw > 760 && cell) {
+      var c = cell.getBoundingClientRect(), first = r.top - a.parentNode.getBoundingClientRect().top < 2;
+      r = { left: c.left, right: c.right, top: first ? c.top : r.top, bottom: r.bottom };
+    }
+    var w = card.offsetWidth, h = card.offsetHeight, x, y;
     if (r.right + gap + w <= vw - edge) x = r.right + gap;
     else if (r.left - gap - w >= edge) x = r.left - gap - w;
     if (x !== undefined) y = Math.max(edge, Math.min(r.top, vh - h - edge));
@@ -411,7 +620,7 @@ const movieCardJS = `<script>
   function hide() { cur = null; card.classList.remove('on', 'tap'); }
   function show(a, tap) {
     cur = a;
-    fetch('/calendar/movie?id=' + a.dataset.movie).then(function (res) {
+    fetch('/calendar/card?' + a.dataset.card).then(function (res) {
       if (!res.ok) throw 0;
       return res.text();
     }).then(function (html) {

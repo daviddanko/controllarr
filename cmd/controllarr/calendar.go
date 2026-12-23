@@ -99,6 +99,8 @@ type calEntry struct {
 	BadgeKind string // "premiere" | "finale"
 	HasFile   bool
 	PosterID  int    // Sonarr series id / Radarr movie id, for the poster proxy
+	EpID      int    // Sonarr episode id (tv only)
+	TmdbID    int    // the show's, for asking Seerr (tv only)
 	Link      string // browser-facing Sonarr/Radarr URL for this title
 }
 
@@ -134,6 +136,8 @@ func buildCalendar(start, end time.Time) ([]calEntry, []string) {
 					BadgeKind: kind,
 					HasFile:   e.HasFile,
 					PosterID:  e.Series.ID,
+					EpID:      e.ID,
+					TmdbID:    e.Series.TmdbID,
 					Link:      link,
 				})
 			}
@@ -213,7 +217,7 @@ func getCalendar(start, end time.Time, noCache bool) ([]calEntry, []string, time
 	e := calCacheEntry{entries: entries, warnings: warnings, at: time.Now()}
 	calCache[key] = e
 	go prewarmPosters(entries)
-	go prewarmMovies(entries)
+	go prewarmCards(entries)
 	return e.entries, e.warnings, e.at
 }
 
@@ -364,7 +368,7 @@ type calItemView struct {
 	Badge2       string // second badge when a merged range both opens and closes a season
 	BadgeKind2   string
 	PosterURL    string
-	MovieID      int // Radarr id, for the details card (0 for TV)
+	Card         string // what the details card asks for: "movie=12", "eps=34,35"
 	Link         string
 	HasFile      bool
 }
@@ -385,6 +389,9 @@ func collapseItems(items []calItemView) []calItemView {
 				p.Count = 1
 			}
 			p.Count++
+			if id, ok := strings.CutPrefix(it.Card, "eps="); ok && p.Card != "" {
+				p.Card += "," + id
+			}
 			p.CodeLast = it.Code
 			p.CodeLastKind = it.BadgeKind
 			p.HasFile = p.HasFile && it.HasFile
@@ -521,9 +528,11 @@ func handleCalendar(w http.ResponseWriter, r *http.Request) {
 		if e.PosterID > 0 {
 			poster = fmt.Sprintf("/calendar/poster?src=%s&id=%d", e.Source, e.PosterID)
 		}
-		movieID := 0
-		if e.Source == "movie" {
-			movieID = e.PosterID
+		card := ""
+		if e.Source == "movie" && e.PosterID > 0 {
+			card = fmt.Sprintf("movie=%d", e.PosterID)
+		} else if e.EpID > 0 {
+			card = fmt.Sprintf("eps=%d", e.EpID)
 		}
 		byDay[key] = append(byDay[key], calItemView{
 			Source:    e.Source,
@@ -533,7 +542,7 @@ func handleCalendar(w http.ResponseWriter, r *http.Request) {
 			Badge:     e.Badge,
 			BadgeKind: e.BadgeKind,
 			PosterURL: poster,
-			MovieID:   movieID,
+			Card:      card,
 			Link:      e.Link,
 			HasFile:   e.HasFile,
 		})
@@ -1026,7 +1035,7 @@ a.item:hover .cap-t { color: #fff; }
   .cap-c { font-size: .88rem; }
 }
 
-` + movieCardCSS + `
+` + cardCSS + `
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }
@@ -1067,7 +1076,7 @@ a.item:hover .cap-t { color: #fff; }
 {{range .Days}}<div class="cell{{if .Items}} has-items{{else}} empty{{end}}{{if .HasTV}} has-tv{{end}}{{if .HasMovie}} has-movie{{end}}{{if .Today}} today{{end}}{{if .Past}} past{{end}}{{if .OtherMonth}} other-month{{end}}">
 <span class="daynum"><span class="dnum"><span class="wd"><span class="ws">{{.Weekday}}</span><span class="wf">{{.WeekdayFull}}</span></span><span class="n">{{.DayNum}}</span></span><span class="mon{{if .MonStart}} at-start{{end}}{{if .MonthPill}} pill-g{{end}}{{if .ListPill}} pill-l{{end}}">{{.Month}}</span></span>
 {{if .Items}}<div class="items">
-{{range .Items}}<a class="item {{.Source}}{{if .HasFile}} done{{end}}"{{if .MovieID}} data-movie="{{.MovieID}}"{{else}} title="{{.Title}}{{if .Code}} {{.Code}}{{if .CodeLast}}–{{.CodeLast}}{{end}}{{end}}{{if .EpTitle}} · {{.EpTitle}}{{end}}{{if .Badge}} · {{.Badge}}{{end}}{{if .Badge2}} · {{.Badge2}}{{end}}"{{end}}{{if .Link}} href="{{.Link}}" target="_blank" rel="noopener noreferrer"{{end}}>
+{{range .Items}}<a class="item {{.Source}}{{if .HasFile}} done{{end}}"{{if .Card}} data-card="{{.Card}}"{{else}} title="{{.Title}}{{if .Code}} {{.Code}}{{if .CodeLast}}–{{.CodeLast}}{{end}}{{end}}{{if .EpTitle}} · {{.EpTitle}}{{end}}{{if .Badge}} · {{.Badge}}{{end}}{{if .Badge2}} · {{.Badge2}}{{end}}"{{end}}{{if .Link}} href="{{.Link}}" target="_blank" rel="noopener noreferrer"{{end}}>
 <span class="pw">{{if .PosterURL}}<img class="poster" src="{{.PosterURL}}" alt="{{.Title}}" loading="lazy">{{else}}<span class="poster"></span>{{end}}</span>
 <span class="cap"><span class="cap-t">{{if .HasFile}}<span class="th">{{.TitleHead}}</span><span class="nw"><span class="tl">{{.TitleLast}}</span><svg class="tick" viewBox="0 0 16 16" role="img" aria-label="Downloaded"><path d="M3.5 8.4l2.9 2.9 6.1-6.3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>{{else}}{{.Title}}{{end}}</span>{{if .Code}}<span class="cap-c"><span class="{{.CodeKind}}">{{.Code}}</span>{{if .CodeLast}}<span class="rdash">–</span><span class="{{.CodeLastKind}}">{{.CodeLast}}</span>{{end}}</span>{{end}}{{if .EpTitle}}<span class="cap-s">{{.EpTitle}}</span>{{end}}{{if .Badge}}<span class="cap-b {{.BadgeKind}}">{{.Badge}}</span>{{end}}{{if .Badge2}}<span class="cap-b {{.BadgeKind2}}">{{.Badge2}}</span>{{end}}</span>
 </a>{{end}}
@@ -1142,5 +1151,5 @@ a.item:hover .cap-t { color: #fff; }
   window.addEventListener('wheel', wheel, { passive: true });
 })();
 </script>
-` + movieCardJS + tabbarHTML("/calendar") + `</body>
+` + cardJS + tabbarHTML("/calendar") + `</body>
 </html>`))

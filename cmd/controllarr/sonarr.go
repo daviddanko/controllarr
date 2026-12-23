@@ -88,6 +88,7 @@ func handleSonarrWebhook(w http.ResponseWriter, r *http.Request) {
 // ── Calendar ──────────────────────────────────────────────────────────────────
 
 type sonarrCalEpisode struct {
+	ID            int    `json:"id"`
 	Title         string `json:"title"`
 	SeasonNumber  int    `json:"seasonNumber"`
 	EpisodeNumber int    `json:"episodeNumber"`
@@ -98,6 +99,7 @@ type sonarrCalEpisode struct {
 		ID        int    `json:"id"`
 		Title     string `json:"title"`
 		TitleSlug string `json:"titleSlug"`
+		TmdbID    int    `json:"tmdbId"`
 	} `json:"series"`
 }
 

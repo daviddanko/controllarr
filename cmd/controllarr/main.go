@@ -137,7 +137,7 @@ func main() {
 	http.HandleFunc("/apple-touch-icon.png", handleIcon)
 	http.HandleFunc("/manifest.webmanifest", handleManifest)
 	http.HandleFunc("/calendar/poster", handleCalendarPoster)
-	http.HandleFunc("/calendar/movie", handleCalendarMovie)
+	http.HandleFunc("/calendar/card", handleCalendarCard)
 	http.HandleFunc("/calendar", handleCalendar)
 	http.HandleFunc("/logs", handleLogs)
 	http.HandleFunc("/history", handleHistory)
