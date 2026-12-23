@@ -137,12 +137,14 @@ func getMovie(id string) (radarrMovie, []radarrCredit, error) {
 
 // ── What the card says ────────────────────────────────────────────────────────
 
+// cardSubtitles are the subtitle languages worth a mention; files often carry dozens.
+var cardSubtitles = []string{"Hungarian", "Slovak", "English"}
+
 type cardRow struct{ Label, Value string }
 
 type detailsCard struct {
-	Title    string
-	Year     int
-	Meta     string    // "2h 14m · Comedy, Drama"
+	Title    string    // without the "(2026)" some shows carry; the year is in Meta
+	Meta     string    // "2026 · 2h 14m · Comedy, Drama"
 	IMDb     string    // "7.8"; empty when there is no score yet
 	Tomatoes string    // "86%"
 	Score    string    // Sonarr's own score, for shows
@@ -179,7 +181,12 @@ func (c *detailsCard) fileRows(files []*arrFile, now time.Time) {
 			}
 		}
 		audio = appendNew(audio, langs...)
-		subs = appendNew(subs, langNames(f.MediaInfo.Subtitles)...)
+		has := langNames(f.MediaInfo.Subtitles)
+		for _, l := range cardSubtitles {
+			if slices.Contains(has, l) && !slices.Contains(subs, l) {
+				subs = append(subs, l)
+			}
+		}
 		if t, ok := parseArrTime(f.DateAdded); ok && t.After(added) {
 			added = t
 		}
@@ -192,8 +199,11 @@ func (c *detailsCard) fileRows(files []*arrFile, now time.Time) {
 	}
 }
 
-func cardMeta(runtime int, genres []string, network string) string {
+func cardMeta(year, runtime int, genres []string, network string) string {
 	var meta []string
+	if year > 0 {
+		meta = append(meta, strconv.Itoa(year))
+	}
 	if runtime > 0 {
 		meta = append(meta, fmtRuntime(int64(runtime)*60000))
 	}
@@ -207,8 +217,8 @@ func cardMeta(runtime int, genres []string, network string) string {
 }
 
 func buildMovieCard(m radarrMovie, credits []radarrCredit, now time.Time) detailsCard {
-	c := detailsCard{Title: m.Title, Year: m.Year, Overview: strings.TrimSpace(m.Overview),
-		Meta: cardMeta(m.Runtime, m.Genres, ""), App: "Radarr"}
+	c := detailsCard{Title: m.Title, Overview: strings.TrimSpace(m.Overview),
+		Meta: cardMeta(m.Year, m.Runtime, m.Genres, ""), App: "Radarr"}
 	if v := m.Ratings.Imdb.Value; v > 0 {
 		c.IMDb = fmt.Sprintf("%.1f", v)
 	}
@@ -369,8 +379,9 @@ func buildShowCard(eps []sonarrCardEpisode, x showExtras, now time.Time) details
 	if runtime == 0 {
 		runtime = s.Runtime
 	}
-	c := detailsCard{Title: s.Title, Year: s.Year, Overview: strings.TrimSpace(s.Overview),
-		Meta: cardMeta(runtime, s.Genres, s.Network), App: "Sonarr"}
+	name, _ := splitYear(s.Title)
+	c := detailsCard{Title: name, Overview: strings.TrimSpace(s.Overview),
+		Meta: cardMeta(s.Year, runtime, s.Genres, s.Network), App: "Sonarr"}
 	if o := strings.TrimSpace(first.Overview); len(eps) == 1 && o != "" {
 		c.Overview = o
 	}
@@ -541,7 +552,7 @@ func prewarmCards(entries []calEntry) {
 	}
 }
 
-var cardTmpl = template.Must(template.New("card").Parse(`<div class="mc-t">{{.Title}}{{if .Year}} <span>{{.Year}}</span>{{end}}</div>
+var cardTmpl = template.Must(template.New("card").Parse(`<div class="mc-t">{{.Title}}</div>
 {{if .Meta}}<div class="mc-m">{{.Meta}}</div>{{end}}
 {{if or .IMDb .Tomatoes .Score}}<div class="mc-r">{{if .IMDb}}<span><b class="imdb">IMDb</b>{{.IMDb}}</span>{{end}}{{if .Score}}<span><span class="star" role="img" aria-label="Score">★</span>{{.Score}}</span>{{end}}{{if .Tomatoes}}<span><span role="img" aria-label="Rotten Tomatoes">🍅</span>{{.Tomatoes}}</span>{{end}}</div>{{end}}
 {{if .Episodes}}<div class="mc-e">{{range .Episodes}}<div><b>{{.Label}}</b>{{.Value}}</div>{{end}}{{if .More}}<div class="more">+{{.More}} more</div>{{end}}</div>{{end}}
@@ -551,18 +562,19 @@ var cardTmpl = template.Must(template.New("card").Parse(`<div class="mc-t">{{.Ti
 `))
 
 const cardCSS = `
-/* pointing at a title (or tapping it) opens its details beside its day */
+/* pointing at a title (or tapping it) opens its details beside its day;
+   the box, title and facts look like the popovers on Cleanup */
 #mcard {
   position: absolute; z-index: 45; left: 0; top: 0; width: 23rem; max-width: calc(100vw - 1rem);
-  background: #1d2129; border: 1px solid #2c313c; border-radius: 10px; padding: .9rem 1rem;
+  background: #1d2129; border: 1px solid #2c313c; border-radius: 10px; padding: .75rem .9rem;
   box-shadow: 0 16px 40px rgba(0, 0, 0, .5); font-size: .78rem; line-height: 1.45; color: var(--text);
-  opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .14s, visibility .14s;
+  opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(4px);
+  transition: opacity .14s, visibility .14s, transform .14s;
 }
-#mcard.on { opacity: 1; visibility: visible; }
+#mcard.on { opacity: 1; visibility: visible; transform: none; }
 #mcard.tap { pointer-events: auto; }
-.mc-t { font-size: .95rem; font-weight: 650; line-height: 1.3; }
-.mc-t span { color: var(--text-faint); font-weight: 500; }
-.mc-m { color: var(--text-dim); margin-top: .15rem; }
+.mc-t { font-size: .9rem; font-weight: 650; line-height: 1.35; }
+.mc-m { color: var(--text-faint); margin-top: .1rem; font-variant-numeric: tabular-nums; }
 .mc-r { display: flex; gap: 1rem; margin-top: .5rem; font-weight: 650; font-variant-numeric: tabular-nums; }
 .mc-r > span { display: inline-flex; align-items: center; gap: .35rem; }
 .mc-r .imdb { background: #f5c518; color: #14161c; border-radius: 4px; padding: 0 .3rem; font-size: .64rem; font-weight: 800; line-height: 1.6; }
@@ -574,7 +586,7 @@ const cardCSS = `
   margin: .65rem 0 0; color: var(--text-dim);
   display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
 }
-#mcard dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .25rem .8rem; align-items: baseline; margin: .8rem 0 0; }
+#mcard dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .2rem .8rem; align-items: baseline; margin: .9rem 0 0; }
 #mcard dt { font-size: .64rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--text-faint); }
 #mcard dd { margin: 0; }
 /* with a mouse the poster itself is the link; a tap opens the card, so it carries one */

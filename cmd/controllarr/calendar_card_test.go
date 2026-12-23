@@ -50,8 +50,8 @@ func TestMovieCard(t *testing.T) {
 	down := fakeRadarr(t, true)
 	w := getCard("movie=7")
 	body := w.Body.String()
-	for _, want := range []string{"Some &lt;Long&gt; Movie", "2h 14m · Comedy, Drama", "7.8", "86%", "The Director", "First Actor, Second Actor",
-		"2160p WEB-DL<", "English, Czech<", "English, Slovak, XYZ", "http://radarr.example/movie/7"} {
+	for _, want := range []string{"Some &lt;Long&gt; Movie", "2026 · 2h 14m · Comedy, Drama", "7.8", "86%", "The Director", "First Actor, Second Actor",
+		"2160p WEB-DL<", "English, Czech<", "Slovak, English<", "http://radarr.example/movie/7"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("card lacks %q:\n%s", want, body)
 		}
@@ -90,7 +90,7 @@ func TestMovieCardNotDownloaded(t *testing.T) {
 }
 
 func TestShowCard(t *testing.T) {
-	series := `"series":{"title":"Some Show","year":2026,"overview":"Show plot.","runtime":50,"genres":["Drama"],"network":"HBO","titleSlug":"some-show","tmdbId":99,"ratings":{"votes":5,"value":8.14}}`
+	series := `"series":{"title":"Some Show (2026)","year":2026,"overview":"Show plot.","runtime":50,"genres":["Drama"],"network":"HBO","titleSlug":"some-show","tmdbId":99,"ratings":{"votes":5,"value":8.14}}`
 	ep1 := `{"title":"Pilot","seasonNumber":1,"episodeNumber":1,"airDateUtc":"2026-01-02T20:00:00Z","overview":"Episode plot.",` + series +
 		`,"episodeFile":{"dateAdded":"2026-01-02T22:00:00Z","quality":{"quality":{"name":"WEBDL-1080p"}},"mediaInfo":{"audioLanguages":"eng","subtitles":"slo"}}}`
 	ep2 := `{"title":"Second","seasonNumber":1,"episodeNumber":2,"airDateUtc":"2026-01-02T21:00:00Z","overview":"Other plot.",` + series + `}`
@@ -143,7 +143,7 @@ func TestShowCard(t *testing.T) {
 		}
 	}
 	// without Seerr: everything but the people and the tomatoes
-	check("eps=1", []string{"Some Show", "50m · Drama · HBO", "8.1", "1x01", "Pilot", "Episode plot.", "Aired", "1080p WEB-DL", "Slovak", "http://sonarr.example/series/some-show"},
+	check("eps=1", []string{"Some Show<", "2026 · 50m · Drama · HBO", "8.1", "1x01", "Pilot", "Episode plot.", "Aired", "1080p WEB-DL", "Slovak", "http://sonarr.example/series/some-show"},
 		[]string{"Cast", "🍅", "Show plot.", "episodes"})
 	c.SeerrURL, c.SeerrAPIKey = seerr.URL, "k"
 	setConf(c)
