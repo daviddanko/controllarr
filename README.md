@@ -26,7 +26,7 @@ Webhooks at `/radarr-webhook` and `/sonarr-webhook`. Upgrades send an ntfy push;
 Seerr emails a requester only when their season first arrives. For the users in `seerr.episode_emails`, controllarr emails each new episode of shows they requested, sent as Seerr (its sender and SMTP settings) and respecting their *Request Available* notification setting. Imports are batched 10 minutes into one email; failures retry every 30 minutes. Needs Seerr, Sonarr and the Sonarr webhook.
 
 ### Calendar
-`/calendar` (also `/`): a month-style grid of upcoming Sonarr episodes and Radarr digital releases, with posters, premiere/finale colours and a ✓ for what's already downloaded. Becomes a day list on phones. Works with either app or both.
+`/calendar` (also `/`): a month-style grid of upcoming Sonarr episodes and Radarr digital releases, with posters, premiere/finale colours and a ✓ for what's already downloaded. Point at a movie (or tap it) for its plot, scores, cast and file details. Becomes a day list on phones. Works with either app or both.
 
 ### Plex — session kills and transcode alerts
 At set times, stops streams for chosen users with a message explaining why. `GET /plex/sessions` lists streams and `POST /plex/stop?session=<id>` stops one. An ntfy push goes out when a stream starts transcoding video.
