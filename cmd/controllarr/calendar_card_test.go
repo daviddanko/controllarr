@@ -144,7 +144,7 @@ func TestShowCard(t *testing.T) {
 		}
 	}
 	// without Seerr: everything but the people and the tomatoes
-	check("eps=1", []string{"Some Show<", "2026 · 50m · Drama · HBO", "8.1", "1x01", "Pilot", "Episode plot.", `href="https://www.imdb.com/title/tt123/"`, "1080p WEB-DL", "Slovak", "http://sonarr.example/series/some-show"},
+	check("eps=1", []string{"Some Show<", "2026 · 50m · Drama · HBO", `<b class="imdb">IMDb</b>8.1`, "1x01", "Pilot", "Episode plot.", `href="https://www.imdb.com/title/tt123/"`, "1080p WEB-DL", "Slovak", "http://sonarr.example/series/some-show"},
 		[]string{"Aired", "Cast", "🍅", "Show plot.", "episodes"})
 	c.SeerrURL, c.SeerrAPIKey = seerr.URL, "k"
 	setConf(c)

@@ -164,7 +164,6 @@ type detailsCard struct {
 	Meta         string // "2026 · 2h 14m · Comedy, Drama"
 	IMDb         string // "7.8"; empty when there is no score yet
 	Tomatoes     string // "86%"
-	Score        string // Sonarr's own score, for shows
 	IMDbLink     string
 	TomatoesLink string
 	Episodes     []cardRow // "2x01" and its title
@@ -439,8 +438,8 @@ func buildShowCard(eps []sonarrCardEpisode, x showExtras, now time.Time) details
 	if o := strings.TrimSpace(first.Overview); len(eps) == 1 && o != "" {
 		c.Overview = o
 	}
-	if s.Ratings.Value > 0 {
-		c.Score = fmt.Sprintf("%.1f", s.Ratings.Value)
+	if s.Ratings.Value > 0 { // Sonarr's score for a show is IMDb's
+		c.IMDb = fmt.Sprintf("%.1f", s.Ratings.Value)
 	}
 	if x.tomatoes > 0 {
 		c.Tomatoes = fmt.Sprintf("%d%%", x.tomatoes)
@@ -603,7 +602,7 @@ func prewarmCards(entries []calEntry) {
 
 var cardTmpl = template.Must(template.New("card").Parse(`<div class="mc-t">{{.Title}}</div>
 {{if .Meta}}<div class="mc-m">{{.Meta}}</div>{{end}}
-{{if or .IMDb .Tomatoes .Score}}<div class="mc-r">{{if .IMDb}}<a{{if .IMDbLink}} href="{{.IMDbLink}}"{{end}} target="_blank" rel="noopener noreferrer"><b class="imdb">IMDb</b>{{.IMDb}}</a>{{end}}{{if .Score}}<a{{if .IMDbLink}} href="{{.IMDbLink}}" aria-label="{{.Score}}, open on IMDb"{{end}} target="_blank" rel="noopener noreferrer"><span class="star" aria-hidden="true">★</span>{{.Score}}</a>{{end}}{{if .Tomatoes}}<a href="{{.TomatoesLink}}" target="_blank" rel="noopener noreferrer"><span role="img" aria-label="Rotten Tomatoes">🍅</span>{{.Tomatoes}}</a>{{end}}</div>{{end}}
+{{if or .IMDb .Tomatoes}}<div class="mc-r">{{if .IMDb}}<a{{if .IMDbLink}} href="{{.IMDbLink}}"{{end}} target="_blank" rel="noopener noreferrer"><b class="imdb">IMDb</b>{{.IMDb}}</a>{{end}}{{if .Tomatoes}}<a href="{{.TomatoesLink}}" target="_blank" rel="noopener noreferrer"><span role="img" aria-label="Rotten Tomatoes">🍅</span>{{.Tomatoes}}</a>{{end}}</div>{{end}}
 {{if .Episodes}}<div class="mc-e">{{range .Episodes}}<div><b>{{.Label}}</b>{{.Value}}</div>{{end}}{{if .More}}<div class="more">+{{.More}} more</div>{{end}}</div>{{end}}
 {{if .Overview}}<p class="mc-o">{{.Overview}}</p>{{end}}
 {{if .Rows}}<dl>{{range .Rows}}<dt>{{.Label}}</dt><dd>{{.Value}}</dd>{{end}}</dl>{{end}}
@@ -627,7 +626,6 @@ const cardCSS = `
 .mc-r a { display: inline-flex; align-items: center; gap: .35rem; color: inherit; text-decoration: none; transition: transform .15s ease; }
 .mc-r a[href]:hover, .mc-r a[href]:focus-visible { transform: scale(1.18); }
 .mc-r .imdb { background: #f5c518; color: #14161c; border-radius: 4px; padding: 0 .3rem; font-size: .64rem; font-weight: 800; line-height: 1.6; }
-.mc-r .star { color: #f5c518; }
 .mc-e { margin-top: .55rem; font-weight: 600; }
 .mc-e b { color: var(--ep-mid); font-weight: 700; margin-right: .5rem; font-variant-numeric: tabular-nums; }
 .mc-e .more { color: var(--text-faint); font-weight: 500; }
@@ -664,8 +662,9 @@ const cardJS = `<script>
     var r = a.getBoundingClientRect(), cell = a.closest('.cell');
     if (vw > 760 && cell) {
       var c = cell.getBoundingClientRect(), first = r.top - a.parentNode.getBoundingClientRect().top < 2;
-      // a poster under the mouse is lifted 3px and grown 4% (a.item:hover .pw): level with where its top ends up
-      var lift = a.matches(':hover') ? 3 + a.querySelector('.pw').offsetHeight * .02 : 0;
+      // a poster under the mouse is lifted 3px and grown 4% (a.item:hover .pw): level with where its top
+      // ends up, and 1.5px more as the card's border is too dark to see: its inside is what looks level
+      var lift = a.matches(':hover') ? 4.5 + a.querySelector('.pw').offsetHeight * .02 : 0;
       r = { left: c.left, right: c.right, top: first ? c.top : r.top - lift, bottom: r.bottom };
     }
     var w = card.offsetWidth, h = card.offsetHeight, x, y;
