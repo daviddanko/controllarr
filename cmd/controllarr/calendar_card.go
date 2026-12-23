@@ -625,9 +625,6 @@ const cardCSS = `
 .mc-m { color: var(--text-faint); margin-top: .1rem; font-variant-numeric: tabular-nums; }
 .mc-r { display: flex; gap: 1rem; margin-top: .5rem; font-weight: 650; font-variant-numeric: tabular-nums; }
 .mc-r a { display: inline-flex; align-items: center; gap: .35rem; color: inherit; text-decoration: none; }
-/* one line under icon and score together; text-decoration would draw one under each */
-.mc-r a { position: relative; }
-.mc-r a[href]:hover::after, .mc-r a[href]:focus-visible::after { content: ""; position: absolute; left: 0; right: 0; bottom: -2px; height: 1px; background: currentColor; }
 .mc-r .imdb { background: #f5c518; color: #14161c; border-radius: 4px; padding: 0 .3rem; font-size: .64rem; font-weight: 800; line-height: 1.6; }
 .mc-r .star { color: #f5c518; }
 .mc-e { margin-top: .55rem; font-weight: 600; }
@@ -666,7 +663,9 @@ const cardJS = `<script>
     var r = a.getBoundingClientRect(), cell = a.closest('.cell');
     if (vw > 760 && cell) {
       var c = cell.getBoundingClientRect(), first = r.top - a.parentNode.getBoundingClientRect().top < 2;
-      r = { left: c.left, right: c.right, top: first ? c.top : r.top, bottom: r.bottom };
+      // a poster under the mouse is lifted 3px and grown 4% (a.item:hover .pw): level with where its top ends up
+      var lift = a.matches(':hover') ? 3 + a.querySelector('.pw').offsetHeight * .02 : 0;
+      r = { left: c.left, right: c.right, top: first ? c.top : r.top - lift, bottom: r.bottom };
     }
     var w = card.offsetWidth, h = card.offsetHeight, x, y;
     if (r.right + gap + w <= vw - edge) x = r.right + gap;
