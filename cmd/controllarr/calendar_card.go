@@ -603,7 +603,7 @@ func prewarmCards(entries []calEntry) {
 
 var cardTmpl = template.Must(template.New("card").Parse(`<div class="mc-t">{{.Title}}</div>
 {{if .Meta}}<div class="mc-m">{{.Meta}}</div>{{end}}
-{{if or .IMDb .Tomatoes .Score}}<div class="mc-r">{{if .IMDb}}<a{{if .IMDbLink}} href="{{.IMDbLink}}"{{end}} target="_blank" rel="noopener noreferrer"><b class="imdb">IMDb</b><span class="n">{{.IMDb}}</span></a>{{end}}{{if .Score}}<a{{if .IMDbLink}} href="{{.IMDbLink}}" aria-label="{{.Score}}, open on IMDb"{{end}} target="_blank" rel="noopener noreferrer"><span class="star" aria-hidden="true">★</span><span class="n">{{.Score}}</span></a>{{end}}{{if .Tomatoes}}<a href="{{.TomatoesLink}}" target="_blank" rel="noopener noreferrer"><span role="img" aria-label="Rotten Tomatoes">🍅</span><span class="n">{{.Tomatoes}}</span></a>{{end}}</div>{{end}}
+{{if or .IMDb .Tomatoes .Score}}<div class="mc-r">{{if .IMDb}}<a{{if .IMDbLink}} href="{{.IMDbLink}}"{{end}} target="_blank" rel="noopener noreferrer"><b class="imdb">IMDb</b>{{.IMDb}}</a>{{end}}{{if .Score}}<a{{if .IMDbLink}} href="{{.IMDbLink}}" aria-label="{{.Score}}, open on IMDb"{{end}} target="_blank" rel="noopener noreferrer"><span class="star" aria-hidden="true">★</span>{{.Score}}</a>{{end}}{{if .Tomatoes}}<a href="{{.TomatoesLink}}" target="_blank" rel="noopener noreferrer"><span role="img" aria-label="Rotten Tomatoes">🍅</span>{{.Tomatoes}}</a>{{end}}</div>{{end}}
 {{if .Episodes}}<div class="mc-e">{{range .Episodes}}<div><b>{{.Label}}</b>{{.Value}}</div>{{end}}{{if .More}}<div class="more">+{{.More}} more</div>{{end}}</div>{{end}}
 {{if .Overview}}<p class="mc-o">{{.Overview}}</p>{{end}}
 {{if .Rows}}<dl>{{range .Rows}}<dt>{{.Label}}</dt><dd>{{.Value}}</dd>{{end}}</dl>{{end}}
@@ -625,7 +625,9 @@ const cardCSS = `
 .mc-m { color: var(--text-faint); margin-top: .1rem; font-variant-numeric: tabular-nums; }
 .mc-r { display: flex; gap: 1rem; margin-top: .5rem; font-weight: 650; font-variant-numeric: tabular-nums; }
 .mc-r a { display: inline-flex; align-items: center; gap: .35rem; color: inherit; text-decoration: none; }
-.mc-r a[href]:hover .n, .mc-r a[href]:focus-visible .n { text-decoration: underline; text-underline-offset: .2em; }
+/* one line under icon and score together; text-decoration would draw one under each */
+.mc-r a { position: relative; }
+.mc-r a[href]:hover::after, .mc-r a[href]:focus-visible::after { content: ""; position: absolute; left: 0; right: 0; bottom: -2px; height: 1px; background: currentColor; }
 .mc-r .imdb { background: #f5c518; color: #14161c; border-radius: 4px; padding: 0 .3rem; font-size: .64rem; font-weight: 800; line-height: 1.6; }
 .mc-r .star { color: #f5c518; }
 .mc-e { margin-top: .55rem; font-weight: 600; }
