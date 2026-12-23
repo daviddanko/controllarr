@@ -43,6 +43,8 @@ type arrFile struct {
 }
 
 type radarrMovie struct {
+	ImdbID    string   `json:"imdbId"`
+	TmdbID    int      `json:"tmdbId"`
 	Title     string   `json:"title"`
 	Year      int      `json:"year"`
 	Overview  string   `json:"overview"`
@@ -142,18 +144,35 @@ var cardSubtitles = []string{"Hungarian", "Slovak", "English"}
 
 type cardRow struct{ Label, Value string }
 
+func imdbLink(id string) string {
+	if !strings.HasPrefix(id, "tt") {
+		return ""
+	}
+	return "https://www.imdb.com/title/" + id + "/"
+}
+
+// tomatoesLink is the title's own page when Seerr found it, else a search for it.
+func tomatoesLink(page, title string) string {
+	if strings.HasPrefix(page, "https://www.rottentomatoes.com/") {
+		return page
+	}
+	return "https://www.rottentomatoes.com/search?search=" + url.QueryEscape(title)
+}
+
 type detailsCard struct {
-	Title    string    // without the "(2026)" some shows carry; the year is in Meta
-	Meta     string    // "2026 · 2h 14m · Comedy, Drama"
-	IMDb     string    // "7.8"; empty when there is no score yet
-	Tomatoes string    // "86%"
-	Score    string    // Sonarr's own score, for shows
-	Episodes []cardRow // "2x01" and its title
-	More     int       // episodes left off a long list
-	Overview string
-	Rows     []cardRow
-	App      string // "Radarr" | "Sonarr"
-	Link     string
+	Title        string // without the "(2026)" some shows carry; the year is in Meta
+	Meta         string // "2026 · 2h 14m · Comedy, Drama"
+	IMDb         string // "7.8"; empty when there is no score yet
+	Tomatoes     string // "86%"
+	Score        string // Sonarr's own score, for shows
+	IMDbLink     string
+	TomatoesLink string
+	Episodes     []cardRow // "2x01" and its title
+	More         int       // episodes left off a long list
+	Overview     string
+	Rows         []cardRow
+	App          string // "Radarr" | "Sonarr"
+	Link         string
 }
 
 // row adds a line, unless there is nothing to say.
@@ -216,9 +235,10 @@ func cardMeta(year, runtime int, genres []string, network string) string {
 	return strings.Join(meta, " · ")
 }
 
-func buildMovieCard(m radarrMovie, credits []radarrCredit, now time.Time) detailsCard {
+func buildMovieCard(m radarrMovie, credits []radarrCredit, tomatoesPage string, now time.Time) detailsCard {
 	c := detailsCard{Title: m.Title, Overview: strings.TrimSpace(m.Overview),
-		Meta: cardMeta(m.Year, m.Runtime, m.Genres, ""), App: "Radarr"}
+		Meta: cardMeta(m.Year, m.Runtime, m.Genres, ""), App: "Radarr",
+		IMDbLink: imdbLink(m.ImdbID), TomatoesLink: tomatoesLink(tomatoesPage, m.Title)}
 	if v := m.Ratings.Imdb.Value; v > 0 {
 		c.IMDb = fmt.Sprintf("%.1f", v)
 	}
@@ -255,7 +275,6 @@ type sonarrCardEpisode struct {
 	Title         string   `json:"title"`
 	SeasonNumber  int      `json:"seasonNumber"`
 	EpisodeNumber int      `json:"episodeNumber"`
-	AirDateUtc    string   `json:"airDateUtc"`
 	Overview      string   `json:"overview"`
 	Runtime       int      `json:"runtime"`
 	EpisodeFile   *arrFile `json:"episodeFile"`
@@ -268,14 +287,50 @@ type sonarrCardEpisode struct {
 		Network   string       `json:"network"`
 		TitleSlug string       `json:"titleSlug"`
 		TmdbID    int          `json:"tmdbId"`
+		ImdbID    string       `json:"imdbId"`
 		Ratings   radarrRating `json:"ratings"`
 	} `json:"series"`
+}
+
+type seerrTomatoes struct {
+	CriticsScore int    `json:"criticsScore"`
+	URL          string `json:"url"`
+}
+
+var (
+	pageCache = map[int]string{} // a movie's Rotten Tomatoes page by TMDB id; guarded by cardMu
+	pageAsked = map[int]time.Time{}
+)
+
+// moviePage is the movie's Rotten Tomatoes page, which Radarr doesn't know but
+// Seerr can look up. It never waits: until Seerr has answered it is empty.
+func moviePage(tmdb int) string {
+	if tmdb == 0 || conf().SeerrURL == "" || conf().SeerrAPIKey == "" {
+		return ""
+	}
+	cardMu.Lock()
+	defer cardMu.Unlock()
+	if pageCache[tmdb] == "" && time.Since(pageAsked[tmdb]) > time.Hour {
+		pageAsked[tmdb] = time.Now()
+		go func() {
+			var rt seerrTomatoes
+			if err := seerrGet(fmt.Sprintf("/movie/%d/ratings", tmdb), &rt); err != nil {
+				logCalendarDebug("Calendar: no Rotten Tomatoes page for movie %d — %v", tmdb, err)
+				return
+			}
+			cardMu.Lock()
+			pageCache[tmdb] = rt.URL
+			cardMu.Unlock()
+		}()
+	}
+	return pageCache[tmdb]
 }
 
 // showExtras is what only Seerr knows about a show.
 type showExtras struct {
 	creators, cast []string
 	tomatoes       int
+	tomatoesPage   string
 	at             time.Time
 }
 
@@ -300,9 +355,7 @@ func fetchExtras(tmdb int) showExtras {
 			} `json:"cast"`
 		} `json:"credits"`
 	}
-	var rt struct {
-		CriticsScore int `json:"criticsScore"`
-	}
+	var rt seerrTomatoes
 	var wg sync.WaitGroup
 	wg.Add(1)
 	go func() {
@@ -315,9 +368,9 @@ func fetchExtras(tmdb int) showExtras {
 	wg.Wait()
 	if err != nil {
 		logCalendarDebug("Calendar: no cast for show %d — %v", tmdb, err)
-		return showExtras{tomatoes: rt.CriticsScore}
+		return showExtras{tomatoes: rt.CriticsScore, tomatoesPage: rt.URL}
 	}
-	x := showExtras{tomatoes: rt.CriticsScore, at: time.Now()}
+	x := showExtras{tomatoes: rt.CriticsScore, tomatoesPage: rt.URL, at: time.Now()}
 	for _, p := range d.CreatedBy {
 		x.creators = appendNew(x.creators, p.Name)
 	}
@@ -381,7 +434,8 @@ func buildShowCard(eps []sonarrCardEpisode, x showExtras, now time.Time) details
 	}
 	name, _ := splitYear(s.Title)
 	c := detailsCard{Title: name, Overview: strings.TrimSpace(s.Overview),
-		Meta: cardMeta(s.Year, runtime, s.Genres, s.Network), App: "Sonarr"}
+		Meta: cardMeta(s.Year, runtime, s.Genres, s.Network), App: "Sonarr",
+		IMDbLink: imdbLink(s.ImdbID), TomatoesLink: tomatoesLink(x.tomatoesPage, name)}
 	if o := strings.TrimSpace(first.Overview); len(eps) == 1 && o != "" {
 		c.Overview = o
 	}
@@ -401,13 +455,6 @@ func buildShowCard(eps []sonarrCardEpisode, x showExtras, now time.Time) details
 		if e.EpisodeFile != nil {
 			files = append(files, e.EpisodeFile)
 		}
-	}
-	if t, ok := parseArrTime(first.AirDateUtc); ok {
-		label := "Airs"
-		if !t.After(now) {
-			label = "Aired"
-		}
-		c.row(label, t.In(time.Local).Format("15:04"))
 	}
 	c.row("Creator", strings.Join(x.creators, ", "))
 	c.row("Cast", strings.Join(x.cast, ", "))
@@ -515,7 +562,7 @@ func handleCalendarCard(w http.ResponseWriter, r *http.Request) {
 		var m radarrMovie
 		var credits []radarrCredit
 		if m, credits, err = getMovie(movie); err == nil {
-			card = buildMovieCard(m, credits, time.Now())
+			card = buildMovieCard(m, credits, moviePage(m.TmdbID), time.Now())
 		}
 	case movie == "" && len(eps) <= 100 && !slices.ContainsFunc(eps, func(s string) bool { return !isAllDigits(s) }) && conf().SonarrURL != "":
 		var list []sonarrCardEpisode
@@ -544,7 +591,9 @@ func prewarmCards(entries []calEntry) {
 	for _, e := range entries {
 		switch {
 		case e.Source == "movie" && e.PosterID > 0:
-			getMovie(strconv.Itoa(e.PosterID))
+			if m, _, err := getMovie(strconv.Itoa(e.PosterID)); err == nil {
+				moviePage(m.TmdbID)
+			}
 		case e.Source == "tv" && !done[e.TmdbID]:
 			done[e.TmdbID] = true
 			getExtras(e.TmdbID)
@@ -554,7 +603,7 @@ func prewarmCards(entries []calEntry) {
 
 var cardTmpl = template.Must(template.New("card").Parse(`<div class="mc-t">{{.Title}}</div>
 {{if .Meta}}<div class="mc-m">{{.Meta}}</div>{{end}}
-{{if or .IMDb .Tomatoes .Score}}<div class="mc-r">{{if .IMDb}}<span><b class="imdb">IMDb</b>{{.IMDb}}</span>{{end}}{{if .Score}}<span><span class="star" role="img" aria-label="Score">★</span>{{.Score}}</span>{{end}}{{if .Tomatoes}}<span><span role="img" aria-label="Rotten Tomatoes">🍅</span>{{.Tomatoes}}</span>{{end}}</div>{{end}}
+{{if or .IMDb .Tomatoes .Score}}<div class="mc-r">{{if .IMDb}}<a{{if .IMDbLink}} href="{{.IMDbLink}}"{{end}} target="_blank" rel="noopener noreferrer"><b class="imdb">IMDb</b>{{.IMDb}}</a>{{end}}{{if .Score}}<a{{if .IMDbLink}} href="{{.IMDbLink}}" aria-label="{{.Score}}, open on IMDb"{{end}} target="_blank" rel="noopener noreferrer"><span class="star" aria-hidden="true">★</span>{{.Score}}</a>{{end}}{{if .Tomatoes}}<a href="{{.TomatoesLink}}" target="_blank" rel="noopener noreferrer"><span role="img" aria-label="Rotten Tomatoes">🍅</span>{{.Tomatoes}}</a>{{end}}</div>{{end}}
 {{if .Episodes}}<div class="mc-e">{{range .Episodes}}<div><b>{{.Label}}</b>{{.Value}}</div>{{end}}{{if .More}}<div class="more">+{{.More}} more</div>{{end}}</div>{{end}}
 {{if .Overview}}<p class="mc-o">{{.Overview}}</p>{{end}}
 {{if .Rows}}<dl>{{range .Rows}}<dt>{{.Label}}</dt><dd>{{.Value}}</dd>{{end}}</dl>{{end}}
@@ -571,12 +620,12 @@ const cardCSS = `
   opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(4px);
   transition: opacity .14s, visibility .14s, transform .14s;
 }
-#mcard.on { opacity: 1; visibility: visible; transform: none; }
-#mcard.tap { pointer-events: auto; }
+#mcard.on { opacity: 1; visibility: visible; transform: none; pointer-events: auto; }
 .mc-t { font-size: .9rem; font-weight: 650; line-height: 1.35; }
 .mc-m { color: var(--text-faint); margin-top: .1rem; font-variant-numeric: tabular-nums; }
 .mc-r { display: flex; gap: 1rem; margin-top: .5rem; font-weight: 650; font-variant-numeric: tabular-nums; }
-.mc-r > span { display: inline-flex; align-items: center; gap: .35rem; }
+.mc-r a { display: inline-flex; align-items: center; gap: .35rem; color: inherit; text-decoration: none; }
+.mc-r a[href]:hover, .mc-r a[href]:focus-visible { text-decoration: underline; text-underline-offset: .2em; }
 .mc-r .imdb { background: #f5c518; color: #14161c; border-radius: 4px; padding: 0 .3rem; font-size: .64rem; font-weight: 800; line-height: 1.6; }
 .mc-r .star { color: #f5c518; }
 .mc-e { margin-top: .55rem; font-weight: 600; }
@@ -629,8 +678,14 @@ const cardJS = `<script>
     card.style.left = (x + window.scrollX) + 'px';
     card.style.top = (y + window.scrollY) + 'px';
   }
-  function hide() { cur = null; card.classList.remove('on', 'tap'); }
+  // the card stays while the mouse crosses the gap to it, and for as long as it is on it
+  var timer = 0;
+  function leave() { clearTimeout(timer); timer = setTimeout(hide, 250); }
+  function stay() { clearTimeout(timer); }
+  function hide() { stay(); cur = null; card.classList.remove('on', 'tap'); }
   function show(a, tap) {
+    stay();
+    if (cur === a && card.classList.contains('on')) return;
     cur = a;
     fetch('/calendar/card?' + a.dataset.card).then(function (res) {
       if (!res.ok) throw 0;
@@ -649,15 +704,17 @@ const cardJS = `<script>
   }
   items.forEach(function (a) {
     a.addEventListener('pointerenter', function (e) { if (e.pointerType !== 'touch') show(a, false); });
-    a.addEventListener('pointerleave', function (e) { if (e.pointerType !== 'touch' && cur === a) hide(); });
+    a.addEventListener('pointerleave', function (e) { if (e.pointerType !== 'touch' && cur === a) leave(); });
     a.addEventListener('focus', function () { if (!touch && a.matches(':focus-visible')) show(a, false); });
-    a.addEventListener('blur', function () { if (!touch && cur === a) hide(); });
+    a.addEventListener('blur', function () { if (!touch && cur === a && !card.matches(':hover')) leave(); });
     a.addEventListener('click', function (e) {
       if (!touch) return;
       e.preventDefault();
       if (cur === a) hide(); else show(a, true);
     });
   });
+  card.addEventListener('pointerenter', stay);
+  card.addEventListener('pointerleave', function (e) { if (e.pointerType !== 'touch') leave(); });
   document.addEventListener('pointerdown', function (e) {
     touch = e.pointerType === 'touch';
     if (touch && cur && !card.contains(e.target) && !cur.contains(e.target)) hide();
