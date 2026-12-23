@@ -624,7 +624,8 @@ const cardCSS = `
 .mc-t { font-size: .9rem; font-weight: 650; line-height: 1.35; }
 .mc-m { color: var(--text-faint); margin-top: .1rem; font-variant-numeric: tabular-nums; }
 .mc-r { display: flex; gap: 1rem; margin-top: .5rem; font-weight: 650; font-variant-numeric: tabular-nums; }
-.mc-r a { display: inline-flex; align-items: center; gap: .35rem; color: inherit; text-decoration: none; }
+.mc-r a { display: inline-flex; align-items: center; gap: .35rem; color: inherit; text-decoration: none; transition: transform .15s ease; }
+.mc-r a[href]:hover, .mc-r a[href]:focus-visible { transform: scale(1.18); }
 .mc-r .imdb { background: #f5c518; color: #14161c; border-radius: 4px; padding: 0 .3rem; font-size: .64rem; font-weight: 800; line-height: 1.6; }
 .mc-r .star { color: #f5c518; }
 .mc-e { margin-top: .55rem; font-weight: 600; }
