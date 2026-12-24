@@ -391,13 +391,14 @@ func cleanupApply(run *cleanupRun, start time.Time) []cleanupDue {
 			}
 			switch {
 			case ev.Match && e == nil:
-				entries[it.Key] = &cleanupEntry{Added: start, Title: it.Label()}
+				e := &cleanupEntry{Added: start, Title: it.Label()}
+				entries[it.Key] = e
 				added++
-				logCleanup("Cleanup: + %s → %s (due in %d days)", it.Label(), col.Name, col.DeleteAfterDays)
+				logCleanup("Cleanup: %s queued in %s, %s", it.Label(), col.Name, dueText(e, col))
 			case !ev.Match && e != nil && !e.Manual && !ev.Transient:
 				delete(entries, it.Key)
 				removed++
-				logCleanup("Cleanup: − %s left %s (no longer matches)", it.Label(), col.Name)
+				logCleanup("Cleanup: %s left %s, no longer matches", it.Label(), col.Name)
 			}
 			if e := entries[it.Key]; e != nil {
 				e.Title = it.Label()
@@ -407,7 +408,7 @@ func cleanupApply(run *cleanupRun, start time.Time) []cleanupDue {
 			if !present[k] {
 				delete(entries, k)
 				removed++
-				logCleanup("Cleanup: − %s left %s (gone from Plex)", e.Title, col.Name)
+				logCleanup("Cleanup: %s left %s, gone from Plex", e.Title, col.Name)
 			}
 		}
 		for _, e := range entries {
@@ -466,6 +467,15 @@ func (s *cleanupSnapshot) items(col *cleanupCollection) []*cleanupItem {
 	return s.Movies
 }
 
+// dueText says in the log when a queued item goes.
+func dueText(e *cleanupEntry, col *cleanupCollection) string {
+	day := dueAt(e, col).Local().Format("2 Jan")
+	if conf().CleanupDelete {
+		return "will be deleted on " + day
+	}
+	return "due on " + day + " (shadow mode, won't be deleted)"
+}
+
 func dueAt(e *cleanupEntry, col *cleanupCollection) time.Time {
 	return e.Added.Add(time.Duration(col.DeleteAfterDays) * 24 * time.Hour)
 }
@@ -521,16 +531,18 @@ func handleCleanupAction(w http.ResponseWriter, r *http.Request) {
 		cleanupMu.Lock()
 		if entries := cleanupState.Collections[colID]; entries != nil && entries[key] == nil && cleanupCol(colID) != nil {
 			title := cleanupTitle(key)
-			entries[key] = &cleanupEntry{Added: time.Now(), Title: title, Manual: true}
+			e := &cleanupEntry{Added: time.Now(), Title: title, Manual: true}
+			entries[key] = e
 			delete(cleanupState.Excluded, key)
 			cleanupSaveState()
-			logCleanup("Cleanup: + %s → %s (added by hand)", title, cleanupCol(colID).Name)
+			col := cleanupCol(colID)
+			logCleanup("Cleanup: %s queued in %s by hand, %s", title, col.Name, dueText(e, col))
 		}
 		cleanupMu.Unlock()
 	case "drop":
 		cleanupMu.Lock()
 		if entries := cleanupState.Collections[colID]; entries != nil && entries[key] != nil && entries[key].Manual {
-			logCleanup("Cleanup: − %s taken out of %s by hand", entries[key].Title, cleanupCol(colID).Name)
+			logCleanup("Cleanup: %s taken out of %s by hand", entries[key].Title, cleanupCol(colID).Name)
 			delete(entries, key)
 			cleanupSaveState()
 		}

@@ -139,21 +139,6 @@ func syncNewSeasons() {
 			logCleanup("Cleanup: %s — couldn't change new-season monitoring: %v", title, err)
 			continue
 		}
-		var did []string
-		switch p.setNewItems {
-		case "none":
-			did = append(did, "requested only by "+strings.Join(p.others, ", ")+", new seasons now wait for a request")
-		case "all":
-			did = append(did, "requested by "+strings.Join(keepers, " or ")+", new seasons download by themselves again")
-		}
-		if len(p.unmonitor) > 0 {
-			var ns []string
-			for _, n := range p.unmonitor {
-				ns = append(ns, fmt.Sprintf("S%02d", n))
-			}
-			did = append(did, "unrequested "+strings.Join(ns, ", ")+" unmonitored")
-		}
-		logCleanup("Cleanup: %s — %s", title, strings.Join(did, "; "))
 	}
 }
 
