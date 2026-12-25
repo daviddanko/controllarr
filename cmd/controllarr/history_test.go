@@ -81,6 +81,60 @@ func TestHistoryPageKeepsEarlierDay(t *testing.T) {
 	}
 }
 
+// A sitting that runs past midnight, with a pause that made Plex start a new
+// session, is one row on the day it started, live or finished.
+func TestSittingPastMidnight(t *testing.T) {
+	oldCfg, oldPath, oldActive := *conf(), historyPath, historyActive
+	t.Cleanup(func() { setConf(oldCfg); historyPath, historyActive = oldPath, oldActive })
+	c := *conf()
+	c.PlexURL, c.PlexToken, c.PlexHistory = "http://127.0.0.1:1", "x", true
+	setConf(c)
+	liveRefreshed = time.Now() // don't ask Plex
+	historyActive = map[string]*activePlay{}
+	historyPath = filepath.Join(t.TempDir(), "h.jsonl")
+
+	today := dateOnly(time.Now(), time.Local)
+	rec := func(start, stop time.Duration, from, to int) playRecord {
+		return playRecord{User: "u", RatingKey: "1", Media: "Film (2026)", Player: "tv", Type: "movie",
+			Start: today.Add(start), Stop: today.Add(stop), From: from, Progress: to, PlayedSec: 1800}
+	}
+	recs := []playRecord{
+		rec(-7*time.Hour, -6*time.Hour, 0, 27),
+		rec(-2*time.Hour, 0, 27, 59),
+		rec(5*time.Minute, time.Hour, 59, 100),
+	}
+	views := groupPlays(recs)[0].byDay()
+	if len(views) != 1 {
+		t.Fatalf("got %d day rows, want 1", len(views))
+	}
+	if row := toRow(views[0], ""); !row.Finished || row.Time != "22:00–01:00" || len(row.Sessions) != 2 || row.Sessions[1].When != "22:00–01:00" {
+		t.Errorf("row: %+v", row)
+	}
+
+	page := func(query string) string {
+		w := httptest.NewRecorder()
+		handleHistory(w, httptest.NewRequest("GET", "/history"+query, nil))
+		return w.Body.String()
+	}
+	rows := func(html string) int { return len(regexp.MustCompile(`class="pop"`).FindAllString(html, -1)) }
+	saveRecord(recs[0])
+	saveRecord(recs[1])
+	historyActive["x"] = &activePlay{rec: recs[2], sessionKey: "x", state: "playing"}
+	for _, q := range []string{"", "?days=1"} {
+		if n := rows(page(q)); n != 1 {
+			t.Errorf("live %q: %d rows, want the live card only", q, n)
+		}
+	}
+	historyActive = map[string]*activePlay{}
+	saveRecord(recs[2])
+	if h := page(""); rows(h) != 1 || !strings.Contains(h, "Yesterday") {
+		t.Errorf("finished: %d rows, want one, yesterday", rows(h))
+	}
+	if n := rows(page("?days=1")); n != 0 {
+		t.Errorf("days=1: %d rows, want none", n)
+	}
+}
+
 // A play past 90% that is still going shows where it really is; once it has
 // stopped, the last bit is the credits and it counts as the whole thing.
 func TestLivePlayNotRoundedUp(t *testing.T) {

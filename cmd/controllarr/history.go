@@ -412,16 +412,23 @@ const (
 type play struct {
 	sessions  []playRecord // oldest first
 	continued bool         // a day's view of a play that went on after that day
+	live      bool         // playing right now
 }
 
 // byDay returns one view of the play per day it was watched, oldest first.
 // Each holds every session up to the end of that day: a later day shows what
-// was watched before it, an earlier day doesn't show what came after.
+// was watched before it, an earlier day doesn't show what came after. A sitting
+// that runs past midnight, paused or not, belongs to the day it started.
 func (p *play) byDay() []*play {
 	var views []*play
+	var sitting time.Time // when the current sitting started
 	for i, s := range p.sessions {
+		if i == 0 || !pausedInto(p.sessions[i-1], s) {
+			sitting = s.Start
+		}
 		last := i == len(p.sessions)-1
-		if last || !dateOnly(p.sessions[i+1].Start, time.Local).Equal(dateOnly(s.Start, time.Local)) {
+		if last || !pausedInto(s, p.sessions[i+1]) &&
+			!dateOnly(p.sessions[i+1].Start, time.Local).Equal(dateOnly(sitting, time.Local)) {
 			views = append(views, &play{sessions: p.sessions[:i+1], continued: !last})
 		}
 	}
@@ -429,6 +436,16 @@ func (p *play) byDay() []*play {
 }
 
 func (p *play) last() playRecord { return p.sessions[len(p.sessions)-1] }
+
+// sittingStart is when the latest sitting began: its first session, not the
+// one Plex started after a pause. It decides the day the play is listed on.
+func (p *play) sittingStart() time.Time {
+	i := len(p.sessions) - 1
+	for i > 0 && pausedInto(p.sessions[i-1], p.sessions[i]) {
+		i--
+	}
+	return p.sessions[i].Start
+}
 
 func (p *play) played() int64 {
 	var n int64
@@ -584,13 +601,18 @@ func fmtHours(sec int64) string {
 // so the page shows them as one.
 const pauseGap = 15 * time.Minute
 
+// pausedInto reports whether s carries on prev's sitting after a pause.
+func pausedInto(prev, s playRecord) bool {
+	return prev.Player == s.Player && s.Start.Sub(prev.Stop) <= pauseGap
+}
+
 // mergePauses joins back-to-back sessions split only by a pause.
 func mergePauses(in []playRecord) []playRecord {
 	out := make([]playRecord, 0, len(in))
 	for _, s := range in {
 		if n := len(out); n > 0 {
 			prev := &out[n-1]
-			if prev.Player == s.Player && s.Start.Sub(prev.Stop) <= pauseGap {
+			if pausedInto(*prev, s) {
 				prev.Stop, prev.PlayedSec = s.Stop, prev.PlayedSec+s.PlayedSec
 				prev.Progress = max(prev.Progress, s.Progress)
 				continue
@@ -668,7 +690,7 @@ func toRow(p *play, state string) historyRow {
 		row.Time = sl.Start.Local().Format("15:04") + "–" + sl.Stop.Local().Format("15:04")
 	}
 	multi := len(sessions) > 1
-	lastDay := dateOnly(last.Start, time.Local)
+	lastDay := dateOnly(p.sittingStart(), time.Local)
 	for i, s := range sessions {
 		from, to := s.From, s.Progress
 		if to < from {
@@ -825,7 +847,7 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 	if days > 0 {
 		since = dateOnly(time.Now(), time.Local).AddDate(0, 0, -(days - 1))
 	}
-	// A play matches on its latest session's day and on any session's player
+	// A play matches on its latest sitting's day (always, while it is live) and on any session's player
 	// or text. matchExceptUser lets the per-user totals honour every other
 	// filter.
 	matchExceptUser := func(p *play) bool {
@@ -834,7 +856,7 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 		case show != "" && !strings.EqualFold(last.Show, show) && !strings.HasPrefix(strings.ToLower(last.Media), strings.ToLower(show)+" · "),
 			item != "" && !strings.EqualFold(last.Media, item),
 			typ != "" && last.Type != typ,
-			!since.IsZero() && last.Start.Before(since),
+			!since.IsZero() && !p.live && p.sittingStart().Before(since),
 			stream == streamAudioTC && (!p.audioTranscode() || p.decision() == decisionTranscode),
 			stream != "" && stream != streamAudioTC && p.decision() != stream,
 			done == "no" && p.progress() >= playFinishedPct,
@@ -893,13 +915,13 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 		if _, ok := userSec[ap.rec.User]; !ok {
 			userSec[ap.rec.User] = 0
 		}
-		p := &play{sessions: []playRecord{ap.rec}}
+		p := &play{sessions: []playRecord{ap.rec}, live: true}
 		for i := len(plays) - 1; i >= 0; i-- {
 			prev := plays[i]
 			if playItemKey(prev.last()) == playItemKey(ap.rec) {
 				if prev.resumes(ap.rec) {
 					p.sessions = append(append([]playRecord{}, prev.sessions...), ap.rec)
-					resumed[prev] = dateOnly(ap.rec.Start, time.Local)
+					resumed[prev] = dateOnly(p.sittingStart(), time.Local)
 				}
 				break
 			}
@@ -951,14 +973,14 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 	for _, p := range filtered {
 		liveDay, isLive := resumed[p]
 		for _, v := range p.byDay() {
-			start := v.last().Start
+			start := v.sittingStart()
 			if start.Before(since) || isLive && !dateOnly(start, time.Local).Before(liveDay) {
 				continue
 			}
 			rows = append(rows, v)
 		}
 	}
-	sort.SliceStable(rows, func(i, j int) bool { return rows[i].last().Start.After(rows[j].last().Start) })
+	sort.SliceStable(rows, func(i, j int) bool { return rows[i].sittingStart().After(rows[j].sittingStart()) })
 
 	limit := historyRowLimit(r)
 	total := len(rows)
@@ -969,7 +991,7 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 
 	var dayList []historyDay
 	for _, p := range rows {
-		label := dayLabel(p.last().Start)
+		label := dayLabel(p.sittingStart())
 		if len(dayList) == 0 || dayList[len(dayList)-1].Label != label {
 			dayList = append(dayList, historyDay{Label: label})
 		}
