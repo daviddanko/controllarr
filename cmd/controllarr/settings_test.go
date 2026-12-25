@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
@@ -322,4 +323,50 @@ func cssBalanced(page string) string {
 		return "unclosed { in <style>"
 	}
 	return ""
+}
+
+func TestNotificationSettings(t *testing.T) {
+	dir := testSettingsEnv(t)
+	got := make(chan string, 4)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { got <- r.Header.Get("Title") }))
+	defer srv.Close()
+
+	// a file from before these settings: upgrades and errors stay on, Cleanup off
+	os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"ntfy": {"url": "`+srv.URL+`"}}`), 0644)
+	c := loadConfig()
+	if !c.NotifyMovies || !c.NotifyEpisodes || !c.NotifyErrors || c.NotifyQueued || c.NotifyDeleted {
+		t.Fatalf("defaults: %+v", c)
+	}
+	c.RadarrURL = "http://radarr"
+	setConf(c)
+
+	rec := httptest.NewRecorder()
+	handleSettings(rec, httptest.NewRequest("GET", "/settings", nil))
+	body := rec.Body.String()
+	if !strings.Contains(body, `id="notify"`) || !strings.Contains(body, `id="ntfy.movie_upgrades"`) || strings.Contains(body, `id="ntfy.episode_upgrades"`) {
+		t.Fatal("Notifications card: want movie upgrades, and no episode upgrades without Sonarr")
+	}
+
+	upgrade := func() {
+		rec := httptest.NewRecorder()
+		handleRadarrWebhook(rec, httptest.NewRequest("POST", "/radarr-webhook",
+			strings.NewReader(`{"eventType":"Download","isUpgrade":true,"movie":{"title":"Dune","year":2021}}`)))
+		if rec.Code != 204 {
+			t.Fatalf("webhook: %d", rec.Code)
+		}
+	}
+	upgrade()
+	if title := <-got; title != "Movie upgraded" {
+		t.Fatalf("sent %q", title)
+	}
+	if errs, changed := saveSettings(func(k string) (string, bool) { return "false", k == "ntfy.movie_upgrades" }); len(errs) > 0 || len(changed) != 1 {
+		t.Fatalf("errs %v changed %v", errs, changed)
+	}
+	if f := readSaved(t, dir); f.Ntfy.MovieUpgrades || !f.Ntfy.Errors || f.Ntfy.URL != srv.URL {
+		t.Fatalf("file: %+v", f.Ntfy)
+	}
+	upgrade()
+	if len(got) != 0 {
+		t.Fatal("sent with movie upgrades off")
+	}
 }

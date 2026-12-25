@@ -31,8 +31,17 @@ func sendNtfy(title, message string) error {
 	return nil
 }
 
+// notifyCleanup sends a Cleanup message in the background.
+func notifyCleanup(msg string) {
+	go func() {
+		if err := sendNtfy("Cleanup", msg); err != nil {
+			logError("Cleanup: ERROR sending ntfy notification — %v", err)
+		}
+	}()
+}
+
 func notifyError(msg string) {
-	if conf().NtfyURL == "" {
+	if conf().NtfyURL == "" || !conf().NotifyErrors {
 		return
 	}
 	go func() {
@@ -45,7 +54,7 @@ func notifyError(msg string) {
 // notifyRecovered sends the recovery counterpart to a prior notifyError, so
 // an alerted-on failure doesn't leave the user wondering if it's still down.
 func notifyRecovered(msg string) {
-	if conf().NtfyURL == "" {
+	if conf().NtfyURL == "" || !conf().NotifyErrors {
 		return
 	}
 	go func() {

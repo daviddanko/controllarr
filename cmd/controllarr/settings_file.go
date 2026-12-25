@@ -29,12 +29,19 @@ type settingsFile struct {
 	Plex     plexSettings     `json:"plex"`
 	Cleanup  cleanupSettings  `json:"cleanup"`
 	Qbit     qbitSettings     `json:"qbittorrent"`
-	Ntfy     link             `json:"ntfy"`
+	Ntfy     ntfySettings     `json:"ntfy"`
 	Debug    bool             `json:"debug"`
 }
 
-type link struct {
-	URL string `json:"url"`
+// ntfySettings: the link, and which messages go out. Transcode alerts have
+// their switch under plex, where it was before the others came.
+type ntfySettings struct {
+	URL             string `json:"url"`
+	MovieUpgrades   bool   `json:"movie_upgrades"`
+	EpisodeUpgrades bool   `json:"episode_upgrades"`
+	CleanupQueued   bool   `json:"cleanup_queued"`
+	CleanupDeleted  bool   `json:"cleanup_deleted"`
+	Errors          bool   `json:"errors"`
 }
 
 type seerrSettings struct {
@@ -108,6 +115,7 @@ func defaultSettingsFile() settingsFile {
 	}
 	f.Cleanup = cleanupSettings{Time: "01:00", Delete: true, DaysLeftPosters: true,
 		MovieAgeDays: 30, MovieDelayDays: 30, SeasonAgeDays: 15, SeasonDelayDays: 15}
+	f.Ntfy = ntfySettings{MovieUpgrades: true, EpisodeUpgrades: true, Errors: true}
 	f.Qbit.IntervalHours = 4
 	f.Qbit.Untagged.SeedDays, f.Qbit.Untagged.Ratio = 30, 1.5
 	f.Qbit.Long.Tag, f.Qbit.Long.SeedDays, f.Qbit.Long.Ratio = "long", 90, -1
@@ -240,6 +248,8 @@ func (f settingsFile) apply(c *Config) error {
 	c.QbitShortTag, c.QbitShortHours, c.QbitShortRatio = strings.TrimSpace(q.Short.Tag), q.Short.SeedHours, q.Short.Ratio
 
 	c.NtfyURL = trimURL(f.Ntfy.URL)
+	c.NotifyMovies, c.NotifyEpisodes = f.Ntfy.MovieUpgrades, f.Ntfy.EpisodeUpgrades
+	c.NotifyQueued, c.NotifyDeleted, c.NotifyErrors = f.Ntfy.CleanupQueued, f.Ntfy.CleanupDeleted, f.Ntfy.Errors
 	c.Debug = f.Debug
 	c.Links = configLinks{
 		Sonarr: c.SonarrURL, SonarrPublic: trimURL(f.Sonarr.PublicURL),
@@ -298,7 +308,7 @@ func settingsFromConfig(c *Config) settingsFile {
 	f.Qbit.Untagged.SeedDays, f.Qbit.Untagged.Ratio = c.QbitMaxSeedDays, c.QbitMaxRatio
 	f.Qbit.Long.Tag, f.Qbit.Long.SeedDays, f.Qbit.Long.Ratio = c.QbitLongTag, c.QbitLongDays, c.QbitLongRatio
 	f.Qbit.Short.Tag, f.Qbit.Short.SeedHours, f.Qbit.Short.Ratio = c.QbitShortTag, c.QbitShortHours, c.QbitShortRatio
-	f.Ntfy = link{l.Ntfy}
+	f.Ntfy = ntfySettings{l.Ntfy, c.NotifyMovies, c.NotifyEpisodes, c.NotifyQueued, c.NotifyDeleted, c.NotifyErrors}
 	f.Debug = c.Debug
 	return f
 }

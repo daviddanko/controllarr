@@ -19,7 +19,7 @@ import (
 
 type setting struct {
 	Key, Label, Help string
-	Part             string                          // cleanup | seerr | plex | qbit | prowlarr | general
+	Part             string                          // cleanup | seerr | plex | qbit | prowlarr | notify | links | general
 	Kind             string                          // number | text | list | times | bool
 	Unit             string                          // shown after the box
 	Row, Lead        string                          // fields sharing a Row sit on one line; Lead goes before the box ("or")
@@ -164,6 +164,13 @@ func linkSetting(key, label, help, env string, field func(l *configLinks) *strin
 		}}
 }
 
+// notifySetting is one kind of ntfy message, on or off.
+func notifySetting(key, label, help string, field func(c *Config) *bool) setting {
+	return setting{Key: key, Label: label, Help: help, Part: "notify", Kind: "bool",
+		get: func(c *Config) string { return strconv.FormatBool(*field(c)) },
+		set: func(c *Config, v string) error { *field(c) = v == "true"; return nil }}
+}
+
 // inRow puts s on one line with the other fields of that row.
 func inRow(s setting, row, lead string) setting { s.Row, s.Lead = row, lead; return s }
 
@@ -261,10 +268,6 @@ var settingsList = []setting{
 			}
 			return nil
 		}},
-	{Key: "plex.transcode_alerts", Label: "Transcode alerts", Help: "A ntfy message when a stream transcodes video.",
-		Part: "plex", Kind: "bool",
-		get: func(c *Config) string { return strconv.FormatBool(c.PlexTranscodeNotify) },
-		set: func(c *Config, v string) error { c.PlexTranscodeNotify = v == "true"; return nil }},
 
 	// qBittorrent
 	{Key: "qbittorrent.interval_hours", Label: "Check torrents every", Part: "qbit", Kind: "number", Unit: "hours",
@@ -311,6 +314,20 @@ var settingsList = []setting{
 			return err
 		}},
 
+	// Notifications
+	notifySetting("ntfy.movie_upgrades", "Movie upgrades", "Radarr replaced a movie with a better file.",
+		func(c *Config) *bool { return &c.NotifyMovies }),
+	notifySetting("ntfy.episode_upgrades", "Episode upgrades", "Sonarr replaced an episode with a better file.",
+		func(c *Config) *bool { return &c.NotifyEpisodes }),
+	notifySetting("plex.transcode_alerts", "Transcodes", "A stream starts or stops transcoding video.",
+		func(c *Config) *bool { return &c.PlexTranscodeNotify }),
+	notifySetting("ntfy.cleanup_queued", "Added to Cleanup", "What each daily check added, and when it goes.",
+		func(c *Config) *bool { return &c.NotifyQueued }),
+	notifySetting("ntfy.cleanup_deleted", "Deleted by Cleanup", "What was deleted, and the space freed.",
+		func(c *Config) *bool { return &c.NotifyDeleted }),
+	notifySetting("ntfy.errors", "Errors", "Anything that fails, and when a lost connection is back.",
+		func(c *Config) *bool { return &c.NotifyErrors }),
+
 	// Connections
 	linkSetting("sonarr.url", "Sonarr", "e.g. http://sonarr:8989", "SONARR_API_KEY", func(l *configLinks) *string { return &l.Sonarr }),
 	linkSetting("sonarr.public_url", "Sonarr in the browser", "For calendar links, if different.", "", func(l *configLinks) *string { return &l.SonarrPublic }),
@@ -330,10 +347,23 @@ var settingsList = []setting{
 }
 
 // settingShown says whether a setting means something here: its part is set
-// up, and for transcode alerts, ntfy is too.
+// up, and for a notification, both ntfy and the part it's about are.
 func settingShown(c *Config, s setting) bool {
-	if s.Key == "plex.transcode_alerts" && c.NtfyURL == "" {
-		return false
+	if s.Part == "notify" {
+		if c.NtfyURL == "" {
+			return false
+		}
+		switch s.Key {
+		case "ntfy.movie_upgrades":
+			return c.RadarrURL != ""
+		case "ntfy.episode_upgrades":
+			return c.SonarrURL != ""
+		case "plex.transcode_alerts":
+			return c.PlexURL != "" && c.PlexToken != ""
+		case "ntfy.cleanup_queued", "ntfy.cleanup_deleted":
+			return cleanupOn
+		}
+		return true
 	}
 	switch s.Part {
 	case "cleanup":

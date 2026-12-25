@@ -20,7 +20,7 @@
 `GET /enable-prowlarr` turns on every Prowlarr indexer for a few minutes (default 5), then leaves only your always-on ones. Calling it again resets the timer.
 
 ### Radarr / Sonarr — upgrade notifications
-Webhooks at `/radarr-webhook` and `/sonarr-webhook`. Upgrades send an ntfy push; fresh downloads don't.
+Webhooks at `/radarr-webhook` and `/sonarr-webhook`. Upgrades can send an ntfy push; fresh downloads don't.
 
 ### Seerr — new-episode emails
 Seerr emails a requester only when their season first arrives. For the users in `seerr.episode_emails`, controllarr emails each new episode of shows they requested, sent as Seerr (its sender and SMTP settings) and respecting their *Request Available* notification setting. Imports are batched 10 minutes into one email; failures retry every 30 minutes. Needs Seerr, Sonarr and the Sonarr webhook.
@@ -29,7 +29,7 @@ Seerr emails a requester only when their season first arrives. For the users in 
 `/calendar` (also `/`): a month-style grid of upcoming Sonarr episodes and Radarr digital releases, with posters, premiere/finale colours and a ✓ for what's already downloaded. Point at a title (or tap it) for its plot, scores, cast and languages; a show's cast and Rotten Tomatoes score need Seerr. Becomes a day list on phones. Works with either app or both.
 
 ### Plex — session kills and transcode alerts
-At set times, stops streams for chosen users with a message explaining why. `GET /plex/sessions` lists streams and `POST /plex/stop?session=<id>` stops one. An ntfy push goes out when a stream starts transcoding video.
+At set times, stops streams for chosen users with a message explaining why. `GET /plex/sessions` lists streams and `POST /plex/stop?session=<id>` stops one. An ntfy push can go out when a stream starts transcoding video.
 
 ### Plex — watch history
 A lightweight Tautulli replacement. Each finished stream is appended to `/config/history/plays.jsonl`; `/history` shows what's playing now and every play by day, with posters, progress, stream type and filters. `?format=json` returns the raw records.
@@ -42,7 +42,7 @@ Two fixed collections, movies and TV seasons, with one household's rules built i
 - **Requested again since the last watch?** It stays.
 - **Grace period:** qualifying items are queued 30 days (movies) or 15 days (seasons), with "N DAYS LEFT" on their Plex poster.
 
-It runs daily at `cleanup.time`. Deleting removes movies from Radarr, and season files from Sonarr (an ended show leaves once nothing is left), marks them deleted in Seerr and rescans Plex. At most 10 a run, with one ntfy summary.
+It runs daily at `cleanup.time`. Deleting removes movies from Radarr, and season files from Sonarr (an ended show leaves once nothing is left), marks them deleted in Seerr and rescans Plex. At most 10 a run.
 
 `/cleanup` shows each collection and what goes when. Hover a poster for every rule check, **Keep** it for good, or delete it now. **Test media** explains any title in the library.
 
@@ -52,6 +52,9 @@ It runs daily at `cleanup.time`. Deleting removes movies from Radarr, and season
 
 ### qBittorrent — replaces qbit_manage
 Every few hours, applies share limits and removes torrents past their ratio or seed time, or whose tracker says unregistered. Tag a torrent `long` (90 days) or `short` (60 hours) for other limits. `POST /qbit/tag` runs it now. (If you want more than that, use [qbit_manage](https://github.com/StuffAnThings/qbit_manage).)
+
+### Notifications — ntfy
+Set `ntfy.url`, then pick what you get under **Notifications** on `/settings`: movie upgrades, episode upgrades, transcodes and errors (on by default), what Cleanup added or deleted (off by default).
 
 ### Settings, pages and logs
 `/settings` changes nearly everything live and writes it back to `settings.json`; secrets stay in the env. `/calendar`, `/history`, `/cleanup`, `/logs` and `/settings` share a sidebar (a tab bar on phones). There's no login, so keep it on your LAN or behind your reverse proxy.
@@ -123,7 +126,14 @@ On first start controllarr writes `/config/settings.json` with these defaults. F
     "long":     { "tag": "long", "seed_days": 90, "ratio": -1 },
     "short":    { "tag": "short", "seed_hours": 60, "ratio": 1 }
   },
-  "ntfy":  { "url": "https://ntfy.example.com/your-topic" },
+  "ntfy": {
+    "url": "https://ntfy.example.com/your-topic",
+    "movie_upgrades": true,
+    "episode_upgrades": true,
+    "cleanup_queued": false,
+    "cleanup_deleted": false,
+    "errors": true
+  },
   "debug": false
 }
 ```
@@ -142,7 +152,8 @@ On first start controllarr writes `/config/settings.json` with these defaults. F
 | `cleanup.always_user` | Their requests leave on schedule, watched or not |
 | `cleanup.new_seasons_for` | Users whose shows get new seasons by themselves |
 | `qbittorrent.*` | Limits per tag; `-1` = no limit. `short` wins over `long` |
-| `ntfy.url` | Full topic URL for every push, plus every logged error |
+| `ntfy.url` | Full topic URL for every push |
+| `ntfy.*`, `plex.transcode_alerts` | Which pushes are sent; `errors` covers every logged error and restored connections |
 | `debug` | Log every step, not just changes |
 
 ### Radarr / Sonarr webhooks

@@ -372,6 +372,7 @@ func cleanupApply(run *cleanupRun, start time.Time) []cleanupDue {
 		}
 	}
 	added, removed := 0, 0
+	var queued []string // for ntfy
 	for _, col := range cleanupCols {
 		items := snap.items(col)
 		evals := map[string]evalResult{}
@@ -394,11 +395,12 @@ func cleanupApply(run *cleanupRun, start time.Time) []cleanupDue {
 				e := &cleanupEntry{Added: start, Title: it.Label()}
 				entries[it.Key] = e
 				added++
-				logCleanup("Cleanup: %s queued in %s, %s", it.Label(), col.Name, dueText(e, col))
+				logCleanup("Cleanup: %s was added to %s — %s", it.Label(), col.Name, dueText(e, col))
+				queued = append(queued, fmt.Sprintf("%s was added to %s, %s", it.Label(), col.Name, dueText(e, col)))
 			case !ev.Match && e != nil && !e.Manual && !ev.Transient:
 				delete(entries, it.Key)
 				removed++
-				logCleanup("Cleanup: %s left %s, no longer matches", it.Label(), col.Name)
+				logCleanup("Cleanup: %s was removed from %s — no longer matches", it.Label(), col.Name)
 			}
 			if e := entries[it.Key]; e != nil {
 				e.Title = it.Label()
@@ -408,14 +410,15 @@ func cleanupApply(run *cleanupRun, start time.Time) []cleanupDue {
 			if !present[k] {
 				delete(entries, k)
 				removed++
-				logCleanup("Cleanup: %s left %s, gone from Plex", e.Title, col.Name)
+				logCleanup("Cleanup: %s was removed from %s — gone from Plex", e.Title, col.Name)
 			}
 		}
 		for _, e := range entries {
 			if !e.Due && !start.Before(dueAt(e, col)) {
 				e.Due = true
 				if conf().CleanupDelete {
-					logCleanup("Cleanup: %s in %s is due", e.Title, col.Name)
+					// the "deleted" line follows
+					logCleanupDebug("Cleanup: %s in %s is due", e.Title, col.Name)
 				} else {
 					logCleanup("Cleanup: %s in %s is due — shadow mode, not deleted", e.Title, col.Name)
 				}
@@ -423,6 +426,9 @@ func cleanupApply(run *cleanupRun, start time.Time) []cleanupDue {
 		}
 	}
 	cleanupSaveState()
+	if len(queued) > 0 && conf().NtfyURL != "" && conf().NotifyQueued {
+		notifyCleanup(strings.Join(queued, "\n"))
+	}
 	done := logCleanupDebug
 	if added+removed > 0 {
 		done = logCleanup
@@ -536,13 +542,13 @@ func handleCleanupAction(w http.ResponseWriter, r *http.Request) {
 			delete(cleanupState.Excluded, key)
 			cleanupSaveState()
 			col := cleanupCol(colID)
-			logCleanup("Cleanup: %s queued in %s by hand, %s", title, col.Name, dueText(e, col))
+			logCleanup("Cleanup: %s was added to %s by hand — %s", title, col.Name, dueText(e, col))
 		}
 		cleanupMu.Unlock()
 	case "drop":
 		cleanupMu.Lock()
 		if entries := cleanupState.Collections[colID]; entries != nil && entries[key] != nil && entries[key].Manual {
-			logCleanup("Cleanup: %s taken out of %s by hand", entries[key].Title, cleanupCol(colID).Name)
+			logCleanup("Cleanup: %s was removed from %s by hand", entries[key].Title, cleanupCol(colID).Name)
 			delete(entries, key)
 			cleanupSaveState()
 		}

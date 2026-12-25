@@ -67,6 +67,10 @@ func handleRadarrWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 
 	logRadarr("Radarr: upgrade detected — %s", msg)
+	if !conf().NotifyMovies {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	if conf().NtfyURL == "" {
 		logError("Radarr: ntfy.url not set — skipping notification")
 		w.WriteHeader(http.StatusNoContent)

@@ -89,7 +89,7 @@ func (s *cleanupSnapshot) find(key string) *cleanupItem {
 }
 
 // cleanupDeleteDue deletes what is due, at most cleanupMaxDeletesPerRun, and
-// sends one ntfy message for the lot. Called without cleanupMu held.
+// sends one ntfy message for the lot (if that's on). Called without cleanupMu held.
 func cleanupDeleteDue(due []cleanupDue) {
 	if len(due) > cleanupMaxDeletesPerRun {
 		logCleanup("Cleanup: %d are due — deleting the %d oldest now, the rest on the next run", len(due), cleanupMaxDeletesPerRun)
@@ -105,13 +105,9 @@ func cleanupDeleteDue(due []cleanupDue) {
 		names = append(names, d.it.Label())
 		freed += d.it.Size
 	}
-	if len(names) > 0 && conf().NtfyURL != "" {
+	if len(names) > 0 && conf().NtfyURL != "" && conf().NotifyDeleted {
 		msg := fmt.Sprintf("Deleted %s, %s: %s", plural(len(names), "item"), humanSize(freed), strings.Join(names, ", "))
-		go func() {
-			if err := sendNtfy("Cleanup", msg); err != nil {
-				logError("Cleanup: ERROR sending ntfy notification — %v", err)
-			}
-		}()
+		notifyCleanup(msg)
 	}
 }
 
@@ -229,13 +225,9 @@ func cleanupDeleteShow(showKey string) string {
 	cleanupSaveState()
 	cleanupMu.Unlock()
 	logCleanup("Cleanup: deleted the whole show %s — %s, %s freed (Delete show on the page)", name, plural(len(seasons), "season"), humanSize(size))
-	if conf().NtfyURL != "" {
+	if conf().NtfyURL != "" && conf().NotifyDeleted {
 		msg := fmt.Sprintf("Deleted the whole show %s: %s, %s", name, plural(len(seasons), "season"), humanSize(size))
-		go func() {
-			if err := sendNtfy("Cleanup", msg); err != nil {
-				logError("Cleanup: ERROR sending ntfy notification — %v", err)
-			}
-		}()
+		notifyCleanup(msg)
 	}
 	plexCleanBundlesSoon()
 	return fmt.Sprintf("Deleted %s, the whole show (%s).", name, humanSize(size))

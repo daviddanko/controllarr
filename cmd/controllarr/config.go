@@ -36,7 +36,12 @@ type Config struct {
 	PlexTranscodeNotify bool
 	PlexHistory         bool
 
-	NtfyURL string
+	NtfyURL        string
+	NotifyMovies   bool // Radarr upgrades
+	NotifyEpisodes bool // Sonarr upgrades
+	NotifyQueued   bool // Cleanup put something in a collection
+	NotifyDeleted  bool // Cleanup deleted something
+	NotifyErrors   bool // logged errors, and connections that came back
 
 	// Sonarr / Radarr — calendar page
 	SonarrURL       string

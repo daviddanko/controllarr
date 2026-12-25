@@ -72,6 +72,10 @@ func handleSonarrWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 
 	logSonarr("Sonarr: upgrade detected — %s", msg)
+	if !conf().NotifyEpisodes {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	if conf().NtfyURL == "" {
 		logError("Sonarr: ntfy.url not set — skipping notification")
 		w.WriteHeader(http.StatusNoContent)

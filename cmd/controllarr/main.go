@@ -111,12 +111,26 @@ func main() {
 	}
 
 	if conf().NtfyURL != "" {
-		uses := []string{"Radarr/Sonarr upgrades"}
+		var uses []string
+		if conf().NotifyMovies {
+			uses = append(uses, "movie upgrades")
+		}
+		if conf().NotifyEpisodes {
+			uses = append(uses, "episode upgrades")
+		}
 		if conf().PlexURL != "" && conf().PlexToken != "" && conf().PlexTranscodeNotify {
 			uses = append(uses, "Plex transcodes")
 		}
-		uses = append(uses, "errors")
-		logNtfy("ntfy: OK — %s → %s", strings.Join(uses, ", "), conf().NtfyURL)
+		if conf().NotifyQueued {
+			uses = append(uses, "added to Cleanup")
+		}
+		if conf().NotifyDeleted {
+			uses = append(uses, "deleted by Cleanup")
+		}
+		if conf().NotifyErrors {
+			uses = append(uses, "errors")
+		}
+		logNtfy("ntfy: OK — %s → %s", orNone(strings.Join(uses, ", ")), conf().NtfyURL)
 	} else {
 		logNtfy("ntfy: ntfy.url not set — notifications off")
 	}
