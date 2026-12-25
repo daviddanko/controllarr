@@ -155,15 +155,6 @@ func loadConfig() Config {
 	}
 
 	startLinks = c.Links
-
-	// the defaults, for the page's "Default: … Use it"
-	var dc Config
-	defaultSettingsFile().apply(&dc)
-	settingsMu.Lock()
-	for _, s := range settingsList {
-		settingsDefaults[s.Key] = s.get(&dc)
-	}
-	settingsMu.Unlock()
 	return c
 }
 

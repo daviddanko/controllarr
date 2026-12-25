@@ -29,11 +29,10 @@ type setting struct {
 }
 
 var (
-	settingsMu       sync.Mutex // guards the file and settingsDefaults
-	settingsPath     string
-	settingsDefaults = map[string]string{} // each setting's default, as get() shows it
-	settingsBumpMu   sync.Mutex
-	settingsBump     = make(chan struct{})
+	settingsMu     sync.Mutex // guards the file
+	settingsPath   string
+	settingsBumpMu sync.Mutex
+	settingsBump   = make(chan struct{})
 )
 
 // settingsChanged is closed when settings are saved; take a fresh one after.
@@ -277,9 +276,9 @@ var settingsList = []setting{
 			c.QbitInterval = time.Duration(f * float64(time.Hour))
 			return err
 		}},
-	inRow(numSetting("qbit", "qbittorrent.untagged.seed_days", "Untagged: seed days", "", "days", false,
+	inRow(numSetting("qbit", "qbittorrent.untagged.seed_days", "Normal: seed days", "", "days", false,
 		func(c *Config) *float64 { return &c.QbitMaxSeedDays }), "Untagged", ""),
-	inRow(numSetting("qbit", "qbittorrent.untagged.ratio", "Untagged: ratio", "", "ratio", false,
+	inRow(numSetting("qbit", "qbittorrent.untagged.ratio", "Normal: ratio", "", "ratio", false,
 		func(c *Config) *float64 { return &c.QbitMaxRatio }), "Untagged", "or"),
 	inRow(textSetting("qbit", "qbittorrent.long.tag", "Long: tag", "", func(c *Config) *string { return &c.QbitLongTag }), "Long", ""),
 	inRow(numSetting("qbit", "qbittorrent.long.seed_days", "Long: seed days", "", "days", true,

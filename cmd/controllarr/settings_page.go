@@ -11,13 +11,12 @@ import (
 // One form, a card per part, each in the colour that part has on the Logs
 // page (Cleanup coral, Seerr purple, Plex yellow, qBittorrent teal, Prowlarr rose,
 // Notifications ntfy's green). No
-// accent of its own. A value off its default says so, with a button that puts
-// the default back in the box.
+// accent of its own.
 
 type stField struct {
 	Key, Label, Help, Kind, Unit, Lead string
-	Value, Default, Err, Note          string
-	Changed, On                        bool
+	Value, Err, Note                   string
+	On                                 bool
 }
 
 // stRow is one line of a card: a single setting, or several that belong
@@ -35,7 +34,7 @@ type stPart struct {
 
 // What a row of several settings is called on the page.
 var settingsRows = map[string]struct{ Label, Help string }{
-	"Untagged": {"Untagged torrents", "Removed at whichever comes first."},
+	"Untagged": {"Normal torrents", "Without a tag from below. Removed at whichever comes first."},
 	"Long":     {"Long seeding", "-1: no limit."},
 	"Short":    {"Short seeding", "-1: no limit."},
 }
@@ -109,14 +108,13 @@ func handleSettings(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			f := stField{Key: s.Key, Label: s.Label, Help: s.Help, Kind: s.Kind, Unit: s.Unit, Lead: s.Lead,
-				Value: s.get(c), Default: settingsDefaults[s.Key], Err: errs[s.Key]}
+				Value: s.get(c), Err: errs[s.Key]}
 			if s.note != nil {
 				f.Note = s.note(c)
 			}
 			if v, ok := values[s.Key]; ok {
 				f.Value = v
 			}
-			f.Changed = f.Value != f.Default
 			f.On = f.Value == "true"
 			if n := len(part.Rows); s.Row != "" && n > 0 && part.Rows[n-1].Multi && part.Rows[n-1].Label == settingsRows[s.Row].Label {
 				part.Rows[n-1].Fields = append(part.Rows[n-1].Fields, f)
@@ -343,13 +341,12 @@ code { font-size: .74rem; color: var(--text-dim); }
 {{range .Rows}}{{$multi := .Multi}}<div class="field{{range .Fields}}{{if .Err}} bad{{end}}{{end}}{{if .Multi}} multi{{end}}">
   <label{{if not .Multi}} for="{{(index .Fields 0).Key}}"{{end}}>{{.Label}}{{if .Help}}<span class="help">{{.Help}}</span>{{end}}</label>
   <div class="box">
-  {{range .Fields}}{{if .Lead}}<span class="lead">{{.Lead}}</span>{{end}}{{if eq .Kind "bool"}}<input type="hidden" name="{{.Key}}" value="false"><span class="sw"><input type="checkbox" id="{{.Key}}" name="{{.Key}}" value="true" {{if .On}}checked{{end}} data-default="{{.Default}}"><span></span></span>
-  {{else if eq .Kind "seerrusers"}}<span class="fx pick" data-pick><span class="chips"></span><button type="button" class="padd" aria-haspopup="listbox">Choose</button><input type="text" id="{{.Key}}" name="{{.Key}}" value="{{.Value}}" data-default="{{.Default}}" hidden autocomplete="off" spellcheck="false" placeholder="Names, comma-separated"><span class="pmenu" role="listbox" aria-multiselectable="true" hidden></span></span>
-  {{else}}<span class="fx{{if eq .Kind "text"}} tag{{end}}"><input type="text" id="{{.Key}}" name="{{.Key}}" value="{{.Value}}" data-default="{{.Default}}" {{if eq .Kind "number"}}inputmode="decimal"{{else if eq .Kind "link"}}inputmode="url"{{end}} autocomplete="off" spellcheck="false"{{if $multi}} aria-label="{{.Label}}"{{end}}>{{if .Unit}}<label class="unit" for="{{.Key}}">{{.Unit}}</label>{{else if $multi}}<label class="unit" for="{{.Key}}">tag</label>{{end}}</span>{{end}}{{end}}
+  {{range .Fields}}{{if .Lead}}<span class="lead">{{.Lead}}</span>{{end}}{{if eq .Kind "bool"}}<input type="hidden" name="{{.Key}}" value="false"><span class="sw"><input type="checkbox" id="{{.Key}}" name="{{.Key}}" value="true" {{if .On}}checked{{end}} data-field><span></span></span>
+  {{else if eq .Kind "seerrusers"}}<span class="fx pick" data-pick><span class="chips"></span><button type="button" class="padd" aria-haspopup="listbox">Choose</button><input type="text" id="{{.Key}}" name="{{.Key}}" value="{{.Value}}" data-field hidden autocomplete="off" spellcheck="false" placeholder="Names, comma-separated"><span class="pmenu" role="listbox" aria-multiselectable="true" hidden></span></span>
+  {{else}}<span class="fx{{if eq .Kind "text"}} tag{{end}}"><input type="text" id="{{.Key}}" name="{{.Key}}" value="{{.Value}}" data-field {{if eq .Kind "number"}}inputmode="decimal"{{else if eq .Kind "link"}}inputmode="url"{{end}} autocomplete="off" spellcheck="false"{{if $multi}} aria-label="{{.Label}}"{{end}}>{{if .Unit}}<label class="unit" for="{{.Key}}">{{.Unit}}</label>{{else if $multi}}<label class="unit" for="{{.Key}}">tag</label>{{end}}</span>{{end}}{{end}}
   </div>
   {{range .Fields}}{{if .Note}}<div class="msg def">{{.Note}}</div>{{end}}{{end}}
   {{range .Fields}}{{if .Err}}<div class="msg err">{{if $multi}}{{.Label}}: {{end}}{{.Err}}</div>{{end}}{{end}}
-  {{range .Fields}}{{if or .Default (eq .Kind "bool")}}<div class="msg def" data-for="{{.Key}}" {{if not .Changed}}hidden{{end}}>Default: {{if eq .Kind "bool"}}{{if eq .Default "true"}}on{{else}}off{{end}}{{else if .Default}}{{.Default}}{{if $multi}} {{if .Unit}}{{.Unit}}{{else}}tag{{end}}{{end}}{{else}}empty{{end}} <button type="button" data-reset="{{.Key}}">Use it</button></div>{{end}}{{end}}
   {{range .Fields}}{{if eq .Key "cleanup.days_left_posters"}}{{if $.Purged}}<div class="msg def">{{$.Purged}}</div>{{else if $.Overlays}}<div class="msg def">{{$.Overlays}} Plex poster{{if gt $.Overlays 1}}s show{{else}} shows{{end}} days left now. <button type="submit" form="purge">Purge posters</button></div>{{end}}{{end}}{{end}}
 </div>
 {{end}}</div></section>
@@ -367,14 +364,12 @@ code { font-size: .74rem; color: var(--text-dim); }
   var f = document.getElementById("f"), sv = document.getElementById("sv"), st = document.getElementById("st");
   function val(el) { return el.type === "checkbox" ? String(el.checked) : el.value.trim(); }
   var start = {};
-  var els = f.querySelectorAll("[data-default]");
+  var els = f.querySelectorAll("[data-field]");
   els.forEach(function (el) { start[el.name] = val(el); });
   function update() {
     var dirty = 0;
     els.forEach(function (el) {
       if (val(el) !== start[el.name]) dirty++;
-      var d = f.querySelector('.msg.def[data-for="' + el.name + '"]');
-      if (d) d.hidden = val(el) === el.dataset.default;
     });
     sv.disabled = dirty === 0 && !f.querySelector(".field.bad");
     if (dirty) { st.className = "st"; st.textContent = dirty === 1 ? "1 unsaved change" : dirty + " unsaved changes"; }
@@ -385,13 +380,6 @@ code { font-size: .74rem; color: var(--text-dim); }
   if (shown && !st.classList.contains("bad") && !f.querySelector(".field.bad")) setTimeout(function () { shown = false; update(); }, 2500);
   f.addEventListener("input", update);
   f.addEventListener("change", update);
-  f.querySelectorAll("[data-reset]").forEach(function (b) {
-    b.addEventListener("click", function () {
-      var el = document.getElementById(b.dataset.reset);
-      if (el.type === "checkbox") el.checked = el.dataset.default === "true"; else el.value = el.dataset.default;
-      el.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-  });
   update();
 
   // Seerr-user pickers: the box keeps the names, comma-separated; chips show

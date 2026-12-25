@@ -15,14 +15,13 @@ import (
 func testSettingsEnv(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	oldCfg, oldPath, oldLog, oldDef := *conf(), settingsPath, logFilePath, settingsDefaults
+	oldCfg, oldPath, oldLog := *conf(), settingsPath, logFilePath
 	t.Cleanup(func() {
 		setConf(oldCfg)
-		settingsPath, logFilePath, settingsDefaults = oldPath, oldLog, oldDef
+		settingsPath, logFilePath = oldPath, oldLog
 	})
 	logFilePath = filepath.Join(dir, "controllarr.log")
 	settingsPath = filepath.Join(dir, "settings.json")
-	settingsDefaults = map[string]string{}
 	var c Config
 	defaultSettingsFile().apply(&c)
 	c.DefaultIndexerNames, c.EnableDuration = []string{"a", "b"}, 300*time.Second

@@ -134,11 +134,11 @@ func TestOverlayPurge(t *testing.T) {
 
 	old := *conf()
 	oldDir, oldState, oldCols, oldOv, oldOn := cleanupDir, cleanupState, cleanupCols, overlayState, cleanupOn
-	oldPath, oldDef := settingsPath, settingsDefaults
+	oldPath := settingsPath
 	t.Cleanup(func() {
 		setConf(old)
 		cleanupDir, cleanupState, cleanupCols, overlayState, cleanupOn = oldDir, oldState, oldCols, oldOv, oldOn
-		settingsPath, settingsDefaults = oldPath, oldDef
+		settingsPath = oldPath
 	})
 	c := old
 	c.PlexURL, c.PlexToken, c.NtfyURL, c.CleanupOverlays = srv.URL, "p", "", true
@@ -146,7 +146,6 @@ func TestOverlayPurge(t *testing.T) {
 	cleanupOn = true
 	cleanupDir = t.TempDir()
 	settingsPath = cleanupDir + "/settings.json"
-	settingsDefaults = map[string]string{"cleanup.days_left_posters": "true"}
 	os.MkdirAll(overlayDir(), 0755)
 	overlayState = map[string]*overlayEntry{}
 	col := &cleanupCollection{ID: "movies", Name: "Movies", DeleteAfterDays: 30}
