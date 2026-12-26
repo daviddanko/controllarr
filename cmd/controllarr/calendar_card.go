@@ -144,6 +144,10 @@ var cardSubtitles = []string{"Hungarian", "Slovak", "English"}
 
 type cardRow struct{ Label, Value string }
 
+// cardEpisode is "2x01", its title and its badge kind (see sonarrBadge), which
+// colours the code as on the calendar.
+type cardEpisode struct{ Code, Title, Kind string }
+
 func imdbLink(id string) string {
 	if !strings.HasPrefix(id, "tt") {
 		return ""
@@ -166,8 +170,8 @@ type detailsCard struct {
 	Tomatoes     string // "86%"
 	IMDbLink     string
 	TomatoesLink string
-	Episodes     []cardRow // "2x01" and its title
-	More         int       // episodes left off a long list
+	Episodes     []cardEpisode
+	More         int // episodes left off a long list
 	Overview     string
 	Rows         []cardRow
 	App          string // "Radarr" | "Sonarr"
@@ -276,6 +280,7 @@ type sonarrCardEpisode struct {
 	Title         string   `json:"title"`
 	SeasonNumber  int      `json:"seasonNumber"`
 	EpisodeNumber int      `json:"episodeNumber"`
+	FinaleType    string   `json:"finaleType"`
 	Overview      string   `json:"overview"`
 	Runtime       int      `json:"runtime"`
 	EpisodeFile   *arrFile `json:"episodeFile"`
@@ -450,7 +455,8 @@ func buildShowCard(eps []sonarrCardEpisode, x showExtras, now time.Time) details
 	var files []*arrFile
 	for i, e := range eps {
 		if i < cardEpisodes {
-			c.Episodes = append(c.Episodes, cardRow{fmt.Sprintf("%dx%02d", e.SeasonNumber, e.EpisodeNumber), e.Title})
+			_, kind := sonarrBadge(sonarrCalEpisode{SeasonNumber: e.SeasonNumber, EpisodeNumber: e.EpisodeNumber, FinaleType: e.FinaleType})
+			c.Episodes = append(c.Episodes, cardEpisode{fmt.Sprintf("%dx%02d", e.SeasonNumber, e.EpisodeNumber), e.Title, kind})
 		} else {
 			c.More++
 		}
@@ -616,7 +622,7 @@ var cardTmpl = template.Must(template.New("card").Parse(`<div class="mc-t">{{.Ti
 {{range .People}}<button type="button" data-user="{{.ID}}" aria-pressed="{{.On}}"{{if .Note}} data-note="{{.Name}}: {{.Note}}"{{end}}>{{.Name}}</button>{{end}}
 <div class="mc-in" role="status"></div></div></details>{{end}}
 {{if or .IMDb .Tomatoes}}<div class="mc-r">{{if .IMDb}}<a{{if .IMDbLink}} href="{{.IMDbLink}}"{{end}} target="_blank" rel="noopener noreferrer"><b class="imdb">IMDb</b>{{.IMDb}}</a>{{end}}{{if .Tomatoes}}<a href="{{.TomatoesLink}}" target="_blank" rel="noopener noreferrer"><span role="img" aria-label="Rotten Tomatoes">🍅</span>{{.Tomatoes}}</a>{{end}}</div>{{end}}
-{{if .Episodes}}<div class="mc-e">{{range .Episodes}}<div><b>{{.Label}}</b>{{.Value}}</div>{{end}}{{if .More}}<div class="more">+{{.More}} more</div>{{end}}</div>{{end}}
+{{if .Episodes}}<div class="mc-e">{{range .Episodes}}<div><b{{if .Kind}} class="{{.Kind}}"{{end}}>{{.Code}}</b>{{.Title}}</div>{{end}}{{if .More}}<div class="more">+{{.More}} more</div>{{end}}</div>{{end}}
 {{if .Overview}}<p class="mc-o">{{.Overview}}</p>{{end}}
 {{if .Rows}}<dl>{{range .Rows}}<dt>{{.Label}}</dt><dd>{{.Value}}</dd>{{end}}</dl>{{end}}
 {{if .Link}}<a class="mc-l" href="{{.Link}}" target="_blank" rel="noopener noreferrer">Open in {{.App}}</a>{{end}}
@@ -641,6 +647,8 @@ const cardCSS = `
 .mc-r .imdb { background: #f5c518; color: #14161c; border-radius: 4px; padding: 0 .3rem; font-size: .64rem; font-weight: 800; line-height: 1.6; }
 .mc-e { margin-top: .55rem; font-weight: 600; }
 .mc-e b { color: var(--ep-mid); font-weight: 700; margin-right: .5rem; font-variant-numeric: tabular-nums; }
+.mc-e b.premiere { color: var(--ep-pre); }
+.mc-e b.finale { color: var(--ep-fin); }
 .mc-e .more { color: var(--text-faint); font-weight: 500; }
 .mc-o {
   margin: .65rem 0 0; color: var(--text-dim);

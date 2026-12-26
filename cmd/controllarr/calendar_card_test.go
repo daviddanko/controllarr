@@ -94,7 +94,7 @@ func TestShowCard(t *testing.T) {
 	series := `"series":{"title":"Some Show (2026)","year":2026,"overview":"Show plot.","runtime":50,"genres":["Drama"],"network":"HBO","imdbId":"tt123","titleSlug":"some-show","tmdbId":99,"ratings":{"votes":5,"value":8.14}}`
 	ep1 := `{"title":"Pilot","seasonNumber":1,"episodeNumber":1,"airDateUtc":"2026-01-02T20:00:00Z","overview":"Episode plot.",` + series +
 		`,"episodeFile":{"dateAdded":"2026-01-02T22:00:00Z","quality":{"quality":{"name":"WEBDL-1080p"}},"mediaInfo":{"audioLanguages":"eng","subtitles":"slo"}}}`
-	ep2 := `{"title":"Second","seasonNumber":1,"episodeNumber":2,"airDateUtc":"2026-01-02T21:00:00Z","overview":"Other plot.",` + series + `}`
+	ep2 := `{"title":"Second","seasonNumber":1,"episodeNumber":2,"finaleType":"season","airDateUtc":"2026-01-02T21:00:00Z","overview":"Other plot.",` + series + `}`
 	sonarr := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		if r.URL.Path != "/api/v3/episode" || q.Get("includeSeries") != "true" || q.Get("includeEpisodeFile") != "true" {
@@ -148,7 +148,7 @@ func TestShowCard(t *testing.T) {
 		[]string{"Aired", "Cast", "🍅", "Show plot.", "episodes"})
 	c.SeerrURL, c.SeerrAPIKey = seerr.URL, "k"
 	setConf(c)
-	check("eps=1,2", []string{"91%", "https://www.rottentomatoes.com/tv/some_show", "The Creator", "First Actor, Second Actor", "Pilot", "Second", "Show plot.", "1 of 2 episodes"}, []string{"Episode plot."})
+	check("eps=1,2", []string{`<b class="premiere">1x01</b>Pilot`, `<b class="finale">1x02</b>Second`, "91%", "https://www.rottentomatoes.com/tv/some_show", "The Creator", "First Actor, Second Actor", "Pilot", "Second", "Show plot.", "1 of 2 episodes"}, []string{"Episode plot."})
 
 	for q, code := range map[string]int{"eps=3": 502, "eps=1,x": 400, "eps=": 400, "": 400} {
 		if w := getCard(q); w.Code != code {
