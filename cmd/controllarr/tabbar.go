@@ -287,8 +287,17 @@ func faviconLink(page string) string {
 }
 
 func faviconURL(page string) string {
-	return "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(dialSVG(page, `viewBox="11 11 70 78"`)))
+	svg := strings.Replace(dialSVG(page, `viewBox="7 11 78 78"`), "</defs>", "</defs>"+tileLook, 1)
+	return "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(svg))
 }
+
+// tileLook turns the tab icon into the iOS icon (assets/icon.png: green to blue
+// on white, with a margin) when it is drawn 60 screen pixels or bigger. Firefox and Zen use the SVG
+// for their new-tab tiles too, whatever apple-touch-icon says, and stretch it
+// over the whole tile; so the icon must also be square, or its ends are cut off.
+const tileLook = `<linearGradient id="tile" x1="0" y1="12" x2="0" y2="88" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#64ff8f"/><stop offset=".5" stop-color="#16cbe5"/><stop offset=".75" stop-color="#08b2ff"/></linearGradient>` +
+	`<style>rect{display:none}@media(min-width:60px){rect{display:inline}g{fill:url(#tile);stroke:url(#tile);transform:translate(46px,50px) scale(.8) translate(-46px,-50px)}}</style>` +
+	`<rect x="7" y="11" width="78" height="78" fill="#fff"/>`
 
 // pageIconsJSON is every page's tab icon for pageNav, keyed by path.
 func pageIconsJSON() string {
