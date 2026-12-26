@@ -25,6 +25,8 @@ Webhooks at `/radarr-webhook` and `/sonarr-webhook`. Upgrades can send an ntfy p
 ### Seerr — new-episode emails
 Seerr emails a requester only when their season first arrives. For the users in `seerr.episode_emails`, controllarr emails each new episode of shows they requested, sent as Seerr (its sender and SMTP settings) and respecting their *Request Available* notification setting. Imports are batched 10 minutes into one email; failures retry every 30 minutes. Needs Seerr, Sonarr and the Sonarr webhook.
 
+**Also interested:** Seerr only tells the requester. Tick other Seerr users on a title's card in the calendar and they're emailed too: when the movie arrives, or for every new episode of the show. Movies need the Radarr webhook. Cleanup doesn't wait for them.
+
 ### Calendar
 `/calendar` (also `/`): a month-style grid of upcoming Sonarr episodes and Radarr digital releases, with posters, premiere/finale colours and a ✓ for what's already downloaded. Point at a title (or tap it) for its plot, scores, cast and languages; a show's cast and Rotten Tomatoes score need Seerr. Becomes a day list on phones. Works with either app or both.
 
@@ -59,7 +61,7 @@ Set `ntfy.url`, then pick what you get under **Notifications** on `/settings`: m
 ### Settings, pages and logs
 `/settings` changes nearly everything live and writes it back to `settings.json`; secrets stay in the env. `/calendar`, `/history`, `/cleanup`, `/logs` and `/settings` share a sidebar (a tab bar on phones). There's no login, so keep it on your LAN or behind your reverse proxy.
 
-Everything lives in `/config`: `controllarr.log` (30 days, also at `/logs`), `settings.json`, `cleanup/` and `history/`.
+Everything lives in `/config`: `controllarr.log` (30 days, also at `/logs`), `settings.json`, `interested.json`, `episode-emails.json`, `cleanup/` and `history/`.
 
 ---
 

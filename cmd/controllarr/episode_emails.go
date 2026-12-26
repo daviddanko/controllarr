@@ -20,6 +20,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -46,6 +47,9 @@ import (
 //   - the first files of a season the user requested are left out: that's
 //     the moment Seerr sends its own email;
 //   - each episode is emailed to each user once (kept in episode-emails.json).
+//
+// Users ticked as "Also interested" on a title's card get them too, first
+// episodes included, and an email when a movie arrives: see interested.go.
 
 const (
 	epEmailDelay    = 10 * time.Minute // after the last import
@@ -74,7 +78,8 @@ func (e epImport) code() string { return fmt.Sprintf("S%02dE%02d", e.Season, e.E
 
 type epEmailState struct {
 	Pending []epImport           `json:"pending"`
-	Sent    map[string]time.Time `json:"sent"` // "<seerr user id>:<tvdb>:<season>:<episode>"
+	Movies  []movieImport        `json:"movies,omitempty"` // for who is also interested
+	Sent    map[string]time.Time `json:"sent"`             // "<seerr user id>:<tvdb>:<season>:<episode>"
 }
 
 var (
@@ -92,7 +97,7 @@ func epSentKey(userID int, e epImport) string {
 }
 
 func episodeEmailsOn(c *Config) bool {
-	return len(c.SeerrEpisodeEmails) > 0 && c.SeerrURL != "" && c.SeerrAPIKey != "" && c.SonarrURL != "" && c.SonarrAPIKey != ""
+	return (len(c.SeerrEpisodeEmails) > 0 || anyInterested()) && c.SeerrURL != "" && c.SeerrAPIKey != "" && c.SonarrURL != "" && c.SonarrAPIKey != ""
 }
 
 // setupEpisodeEmails loads what's queued and sent, and sends the queue that
@@ -134,7 +139,7 @@ func setupEpisodeEmails() {
 		}
 	}
 	epMu.Lock()
-	if len(epState.Pending) > 0 {
+	if len(epState.Pending)+len(epState.Movies) > 0 {
 		epSchedule(time.Minute)
 	}
 	epMu.Unlock()
@@ -222,18 +227,19 @@ type epRecipient struct {
 	ID          int
 	Name, Email string
 	Seasons     map[int]bool // the seasons they requested
+	Interested  bool         // ticked on the card, not a requester in seerr.episode_emails
 }
 
 func flushEpisodeEmails() {
 	epMu.Lock()
-	batch := epState.Pending
-	epState.Pending = nil
+	batch, movies := epState.Pending, epState.Movies
+	epState.Pending, epState.Movies = nil, nil
 	sent := map[string]bool{}
 	for k := range epState.Sent {
 		sent[k] = true
 	}
 	epMu.Unlock()
-	if len(batch) == 0 {
+	if len(batch)+len(movies) == 0 {
 		return
 	}
 
@@ -249,19 +255,32 @@ func flushEpisodeEmails() {
 	}
 	done := map[string]time.Time{}
 
-	if !episodeEmailsOn(conf()) {
+	if len(batch) == 0 {
+		// only movies
+	} else if !episodeEmailsOn(conf()) {
 		logSeerrDebug("Seerr email: new-episode emails are off now — %s dropped", plural(len(batch), "queued episode"))
 	} else if err := sendEpisodeEmails(batch, sent, done, again); err != nil {
 		logError("Seerr email: ERROR sending new-episode emails — %v (trying again in %s)", err, formatDuration(epEmailRetry))
 		again(batch, err.Error())
 	}
+	var retryMovies []movieImport
+	if len(movies) > 0 && conf().SeerrURL != "" && conf().SeerrAPIKey != "" {
+		retryMovies = sendMovieEmails(movies, sent, done)
+	}
 
 	epMu.Lock()
+	// imports that came in while sending have set the timer already
+	idle := len(epState.Pending)+len(epState.Movies) == 0
 	for k, t := range done {
 		epState.Sent[k] = t
 	}
 	epState.Pending = append(retry, epState.Pending...)
-	if len(retry) > 0 && (epTimer == nil || len(epState.Pending) == len(retry)) {
+	for _, m := range retryMovies {
+		if !slices.ContainsFunc(epState.Movies, func(n movieImport) bool { return n.TmdbID == m.TmdbID }) {
+			epState.Movies = append(epState.Movies, m)
+		}
+	}
+	if len(retry)+len(retryMovies) > 0 && (epTimer == nil || idle) {
 		epSchedule(epEmailRetry)
 	}
 	epSave()
@@ -305,8 +324,14 @@ func sendEpisodeEmails(batch []epImport, sent map[string]bool, done map[string]t
 		})
 		name := eps[0].Series
 		recips := epRecipients(requests, tvdb, eps[0].TmdbID, users)
+		recips, err := addInterested(recips, requests, tvdb, eps[0].TmdbID)
+		if err != nil {
+			logError("Seerr email: ERROR reading Seerr's users for %s — %v (trying again in %s)", name, err, formatDuration(epEmailRetry))
+			again(eps, err.Error())
+			continue
+		}
 		if len(recips) == 0 {
-			logSeerrDebug("Seerr email: %s %s — nobody in seerr.episode_emails requested it", name, epCodes(eps))
+			logSeerrDebug("Seerr email: %s %s — nobody in seerr.episode_emails requested it, nobody else is interested", name, epCodes(eps))
 			continue
 		}
 		// which episodes of each season Sonarr has, to tell the season's first
@@ -582,15 +607,19 @@ func seerrTVShow(tmdb int, requests []seerrTVReq, tvdb int) (*seerrShow, error) 
 	if err := seerrGet(fmt.Sprintf("/tv/%d", tmdb), &tv); err != nil {
 		return nil, err
 	}
-	s := &seerrShow{Name: tv.Name, TmdbID: tmdb}
-	if len(tv.FirstAirDate) >= 4 {
-		s.Year = tv.FirstAirDate[:4]
+	return newSeerrShow(tmdb, tv.Name, tv.FirstAirDate, tv.PosterPath), nil
+}
+
+func newSeerrShow(tmdb int, name, date, poster string) *seerrShow {
+	s := &seerrShow{Name: name, TmdbID: tmdb}
+	if len(date) >= 4 {
+		s.Year = date[:4]
 	}
-	if tv.PosterPath != "" {
-		s.Poster = "https://image.tmdb.org/t/p/w600_and_h900_bestv2" + tv.PosterPath
-		s.PosterJPEG = fetchEmailPoster("https://image.tmdb.org/t/p/w342" + tv.PosterPath)
+	if poster != "" {
+		s.Poster = "https://image.tmdb.org/t/p/w600_and_h900_bestv2" + poster
+		s.PosterJPEG = fetchEmailPoster("https://image.tmdb.org/t/p/w342" + poster)
 	}
-	return s, nil
+	return s
 }
 
 // fetchEmailPoster gets a poster to attach (a JPEG under 1 MB); nil if it can't.
@@ -745,8 +774,7 @@ func epTitle(e epImport) string {
 }
 
 func buildEpisodeEmail(m *seerrMail, show *seerrShow, u epRecipient, eps []epImport) epEmail {
-	v := epEmailView{Show: show.Name, Year: show.Year,
-		Footer: fmt.Sprintf("You get this because you requested %s on %s.", show.Name, m.appTitle)}
+	var v epEmailView
 	if len(eps) == 1 {
 		v.Label = "New episode"
 		v.Intro = fmt.Sprintf("A new episode of %s is ready to watch.", show.Name)
@@ -756,7 +784,24 @@ func buildEpisodeEmail(m *seerrMail, show *seerrShow, u epRecipient, eps []epImp
 		v.Intro = fmt.Sprintf("%d new episodes of %s are ready to watch.", len(eps), show.Name)
 		v.Subject = fmt.Sprintf("%d new episodes of %s", len(eps), show.Name)
 	}
-	v.Preheader = v.Intro
+	for i, e := range eps {
+		if i == epEmailMaxShown && len(eps) > epEmailMaxShown+1 {
+			v.Episodes = append(v.Episodes, epEmailEpisode{"", fmt.Sprintf("and %d more", len(eps)-i)})
+			break
+		}
+		v.Episodes = append(v.Episodes, epEmailEpisode{e.code(), epTitle(e)})
+	}
+	return finishEmail(m, show, u, v)
+}
+
+// finishEmail adds what every email has (greeting, title, poster, footer) and
+// draws it.
+func finishEmail(m *seerrMail, show *seerrShow, u epRecipient, v epEmailView) epEmail {
+	v.Show, v.Year, v.Preheader = show.Name, show.Year, v.Intro
+	v.Footer = fmt.Sprintf("You get this because you requested %s on %s.", show.Name, m.appTitle)
+	if u.Interested {
+		v.Footer = fmt.Sprintf("You get this because you're marked as interested in %s.", show.Name)
+	}
 	if u.Name != "" && u.Name != u.Email {
 		v.Greeting = u.Name
 	}
@@ -767,13 +812,6 @@ func buildEpisodeEmail(m *seerrMail, show *seerrShow, u epRecipient, eps []epImp
 		v.ImageURL, inline = template.URL("cid:"+epPosterCID), show.PosterJPEG
 	default:
 		v.ImageURL = template.URL(show.Poster)
-	}
-	for i, e := range eps {
-		if i == epEmailMaxShown && len(eps) > epEmailMaxShown+1 {
-			v.Episodes = append(v.Episodes, epEmailEpisode{"", fmt.Sprintf("and %d more", len(eps)-i)})
-			break
-		}
-		v.Episodes = append(v.Episodes, epEmailEpisode{e.code(), epTitle(e)})
 	}
 	var html bytes.Buffer
 	episodeEmailTmpl.Execute(&html, v)
@@ -925,6 +963,7 @@ func (a plainAuth) Next(_ []byte, more bool) ([]byte, error) {
 // ── /settings/seerr-users: the picker's list ──────────────────────────────────
 
 type seerrUserChoice struct {
+	ID    int    `json:"id"`
 	Value string `json:"value"` // what the setting keeps: the name the cleanup lists match too
 	Name  string `json:"name"`  // Seerr's display name
 	Sub   string `json:"sub"`   // the username, when it isn't the display name
@@ -948,7 +987,7 @@ func seerrUserChoices() ([]seerrUserChoice, error) {
 	}
 	out := []seerrUserChoice{}
 	for _, u := range page.Results {
-		c := seerrUserChoice{Name: u.name()}
+		c := seerrUserChoice{ID: u.ID, Name: u.name()}
 		for _, n := range []string{u.PlexUsername, u.JellyfinUsername, u.Username, u.DisplayName} {
 			if n != "" {
 				c.Value = n

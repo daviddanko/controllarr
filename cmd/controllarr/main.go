@@ -43,6 +43,7 @@ func main() {
 	logSettingsProblems()
 	setupHistory()
 	setupCleanup()
+	setupInterest()
 	setupEpisodeEmails()
 
 	// Startup checks run in the background with a few silent retries (see
@@ -152,6 +153,7 @@ func main() {
 	http.HandleFunc("/manifest.webmanifest", handleManifest)
 	http.HandleFunc("/calendar/poster", handleCalendarPoster)
 	http.HandleFunc("/calendar/card", handleCalendarCard)
+	http.HandleFunc("/calendar/interested", handleInterested)
 	http.HandleFunc("/calendar", handleCalendar)
 	http.HandleFunc("/logs", handleLogs)
 	http.HandleFunc("/history", handleHistory)

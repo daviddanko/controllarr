@@ -13,8 +13,9 @@ type RadarrWebhookPayload struct {
 	EventType string `json:"eventType"`
 	IsUpgrade bool   `json:"isUpgrade"`
 	Movie     struct {
-		Title string `json:"title"`
-		Year  int    `json:"year"`
+		Title  string `json:"title"`
+		Year   int    `json:"year"`
+		TmdbID int    `json:"tmdbId"`
 	} `json:"movie"`
 	MovieFile struct {
 		Quality   string           `json:"quality"`
@@ -54,6 +55,9 @@ func handleRadarrWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !payload.IsUpgrade {
+		if payload.EventType == "Download" {
+			queueMovieEmails(payload)
+		}
 		logArrDebug("Radarr: webhook %s for %s — not an upgrade, nothing to send", payload.EventType, payload.Movie.Title)
 		w.WriteHeader(http.StatusNoContent)
 		return

@@ -172,6 +172,8 @@ type detailsCard struct {
 	Rows         []cardRow
 	App          string // "Radarr" | "Sonarr"
 	Link         string
+	Key          string       // who is also interested: see interested.go
+	People       []cardPerson // nobody: not shown
 }
 
 // row adds a line, unless there is nothing to say.
@@ -286,6 +288,7 @@ type sonarrCardEpisode struct {
 		Network   string       `json:"network"`
 		TitleSlug string       `json:"titleSlug"`
 		TmdbID    int          `json:"tmdbId"`
+		TvdbID    int          `json:"tvdbId"`
 		ImdbID    string       `json:"imdbId"`
 		Ratings   radarrRating `json:"ratings"`
 	} `json:"series"`
@@ -562,11 +565,17 @@ func handleCalendarCard(w http.ResponseWriter, r *http.Request) {
 		var credits []radarrCredit
 		if m, credits, err = getMovie(movie); err == nil {
 			card = buildMovieCard(m, credits, moviePage(m.TmdbID), time.Now())
+			if m.MovieFile == nil && m.TmdbID != 0 { // once it's here there's nothing left to tell
+				card.addInterest(interestMovie(m.TmdbID))
+			}
 		}
 	case movie == "" && len(eps) <= 100 && !slices.ContainsFunc(eps, func(s string) bool { return !isAllDigits(s) }) && conf().SonarrURL != "":
 		var list []sonarrCardEpisode
 		if list, err = getEpisodes(eps); err == nil {
 			card = buildShowCard(list, getExtras(list[0].Series.TmdbID), time.Now())
+			if id := list[0].Series.TvdbID; id != 0 {
+				card.addInterest(interestShow(id))
+			}
 		}
 	default:
 		http.Error(w, "bad request", http.StatusBadRequest)
@@ -586,6 +595,7 @@ func handleCalendarCard(w http.ResponseWriter, r *http.Request) {
 
 // prewarmCards fetches the slow parts ahead, one title at a time, so a card opens at once.
 func prewarmCards(entries []calEntry) {
+	cardUsers()
 	done := map[int]bool{}
 	for _, e := range entries {
 		switch {
@@ -606,6 +616,9 @@ var cardTmpl = template.Must(template.New("card").Parse(`<div class="mc-t">{{.Ti
 {{if .Episodes}}<div class="mc-e">{{range .Episodes}}<div><b>{{.Label}}</b>{{.Value}}</div>{{end}}{{if .More}}<div class="more">+{{.More}} more</div>{{end}}</div>{{end}}
 {{if .Overview}}<p class="mc-o">{{.Overview}}</p>{{end}}
 {{if .Rows}}<dl>{{range .Rows}}<dt>{{.Label}}</dt><dd>{{.Value}}</dd>{{end}}</dl>{{end}}
+{{if .People}}<div class="mc-i" data-key="{{.Key}}" data-title="{{.Title}}"><div class="mc-ih">Also interested</div>
+{{range .People}}<button type="button" data-user="{{.ID}}" aria-pressed="{{.On}}"{{if .Note}} data-note="{{.Name}}: {{.Note}}"{{end}}>{{.Name}}</button>{{end}}
+<div class="mc-in" role="status"></div></div>{{end}}
 {{if .Link}}<a class="mc-l" href="{{.Link}}" target="_blank" rel="noopener noreferrer">Open in {{.App}}</a>{{end}}
 `))
 
@@ -636,6 +649,20 @@ const cardCSS = `
 #mcard dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .2rem .8rem; align-items: baseline; margin: .9rem 0 0; }
 #mcard dt { font-size: .64rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--text-faint); }
 #mcard dd { margin: 0; }
+/* who else wants to hear about it: tick a name */
+.mc-i { margin-top: .9rem; display: flex; flex-wrap: wrap; gap: .35rem; }
+.mc-ih { width: 100%; font-size: .64rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--text-faint); }
+.mc-i button {
+  font: inherit; font-size: .74rem; font-weight: 600; line-height: 1.4; cursor: pointer; color: var(--text-dim);
+  background: transparent; border: 1px solid #2c313c; border-radius: 999px; padding: .15rem .6rem;
+  transition: background .15s, border-color .15s, color .15s;
+}
+.mc-i button:hover { border-color: rgba(129, 140, 248, .6); }
+.mc-i button[aria-pressed="true"] { color: #c7cbff; background: rgba(129, 140, 248, .18); border-color: rgba(129, 140, 248, .55); }
+.mc-i button:disabled { opacity: .5; }
+.mc-in { width: 100%; color: var(--text-faint); font-size: .72rem; white-space: pre-line; }
+.mc-in:empty { display: none; }
+#mcard.tap .mc-i button { padding: .4rem .8rem; }
 /* with a mouse the poster itself is the link; a tap opens the card, so it carries one */
 .mc-l { display: none; }
 #mcard.tap .mc-l {
@@ -694,6 +721,7 @@ const cardJS = `<script>
     }).then(function (html) {
       if (cur !== a) return; // moved on meanwhile
       card.innerHTML = html;
+      notes();
       card.classList.toggle('tap', tap);
       place(a);
       card.classList.add('on');
@@ -703,6 +731,31 @@ const cardJS = `<script>
       if (tap && a.href) window.open(a.href, '_blank', 'noopener'); // no details: do what the tap did before
     });
   }
+  // Also interested: a name is saved as it's ticked; under the names, who of those ticked gets no email and why
+  function notes(err) {
+    var box = card.querySelector('.mc-in');
+    if (!box) return;
+    var out = err ? [err] : [];
+    card.querySelectorAll('.mc-i button[aria-pressed="true"][data-note]').forEach(function (b) { out.push(b.dataset.note); });
+    box.textContent = out.join('\n');
+  }
+  card.addEventListener('click', function (e) {
+    var b = e.target.closest('.mc-i button');
+    if (!b) return;
+    var box = b.closest('.mc-i'), on = b.getAttribute('aria-pressed') !== 'true';
+    b.disabled = true;
+    fetch('/calendar/interested', { method: 'POST', body: new URLSearchParams({
+      key: box.dataset.key, title: box.dataset.title, user: b.dataset.user, on: on ? '1' : '0' }) }).then(function (res) {
+      if (!res.ok) throw 0;
+      b.setAttribute('aria-pressed', on);
+      return '';
+    }).catch(function () { return "Couldn't save it, try again"; }).then(function (err) {
+      b.disabled = false;
+      if (!card.contains(b)) return; // another title's card by now
+      notes(err);
+      if (cur) place(cur);
+    });
+  });
   items.forEach(function (a) {
     a.addEventListener('pointerenter', function (e) { if (e.pointerType !== 'touch') show(a, false); });
     a.addEventListener('pointerleave', function (e) { if (e.pointerType !== 'touch' && cur === a) leave(); });
