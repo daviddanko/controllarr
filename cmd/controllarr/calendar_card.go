@@ -612,13 +612,13 @@ func prewarmCards(entries []calEntry) {
 
 var cardTmpl = template.Must(template.New("card").Parse(`<div class="mc-t">{{.Title}}</div>
 {{if .Meta}}<div class="mc-m">{{.Meta}}</div>{{end}}
+{{if .People}}<details class="mc-i" data-key="{{.Key}}" data-title="{{.Title}}"><summary aria-label="Also interested" title="Also interested"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0" fill="none"/></svg></summary><div class="mc-ip"><div class="mc-ih">Also interested</div>
+{{range .People}}<button type="button" data-user="{{.ID}}" aria-pressed="{{.On}}"{{if .Note}} data-note="{{.Name}}: {{.Note}}"{{end}}>{{.Name}}</button>{{end}}
+<div class="mc-in" role="status"></div></div></details>{{end}}
 {{if or .IMDb .Tomatoes}}<div class="mc-r">{{if .IMDb}}<a{{if .IMDbLink}} href="{{.IMDbLink}}"{{end}} target="_blank" rel="noopener noreferrer"><b class="imdb">IMDb</b>{{.IMDb}}</a>{{end}}{{if .Tomatoes}}<a href="{{.TomatoesLink}}" target="_blank" rel="noopener noreferrer"><span role="img" aria-label="Rotten Tomatoes">🍅</span>{{.Tomatoes}}</a>{{end}}</div>{{end}}
 {{if .Episodes}}<div class="mc-e">{{range .Episodes}}<div><b>{{.Label}}</b>{{.Value}}</div>{{end}}{{if .More}}<div class="more">+{{.More}} more</div>{{end}}</div>{{end}}
 {{if .Overview}}<p class="mc-o">{{.Overview}}</p>{{end}}
 {{if .Rows}}<dl>{{range .Rows}}<dt>{{.Label}}</dt><dd>{{.Value}}</dd>{{end}}</dl>{{end}}
-{{if .People}}<details class="mc-i" data-key="{{.Key}}" data-title="{{.Title}}"><summary>Also interested<span></span></summary><div class="mc-ip">
-{{range .People}}<button type="button" data-user="{{.ID}}" aria-pressed="{{.On}}"{{if .Note}} data-note="{{.Name}}: {{.Note}}"{{end}}>{{.Name}}</button>{{end}}
-<div class="mc-in" role="status"></div></div></details>{{end}}
 {{if .Link}}<a class="mc-l" href="{{.Link}}" target="_blank" rel="noopener noreferrer">Open in {{.App}}</a>{{end}}
 `))
 
@@ -649,16 +649,20 @@ const cardCSS = `
 #mcard dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .2rem .8rem; align-items: baseline; margin: .9rem 0 0; }
 #mcard dt { font-size: .64rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--text-faint); }
 #mcard dd { margin: 0; }
-/* who else wants to hear about it: one quiet line that says who is ticked, and opens to the names */
-.mc-i { margin-top: .8rem; }
-.mc-i summary { display: inline-block; list-style: none; cursor: pointer; font-size: .72rem; color: var(--text-faint); transition: color .15s; }
+/* who else wants to hear about it: a bell in the corner, lit when someone is ticked, that opens to the names */
+#mcard:has(.mc-i) .mc-t, #mcard:has(.mc-i) .mc-m { padding-right: 1.6rem; }
+.mc-i summary {
+  position: absolute; top: .35rem; right: .4rem; padding: .4rem; border-radius: 8px;
+  list-style: none; cursor: pointer; color: var(--text-faint); opacity: .7; transition: color .15s, opacity .15s;
+}
 .mc-i summary::-webkit-details-marker { display: none; }
-.mc-i summary::before { content: "+"; display: inline-block; width: .85rem; font-weight: 700; }
-.mc-i[open] summary::before { content: "–"; }
-.mc-i summary:hover { color: var(--text); }
-.mc-i summary span { color: #c7cbff; }
-.mc-ip { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .45rem; }
-#mcard.tap .mc-i summary { padding: .35rem .5rem .35rem 0; }
+.mc-i summary svg { display: block; }
+.mc-i summary:hover, .mc-i[open] summary { color: var(--text); opacity: 1; }
+.mc-i.lit summary { color: #818cf8; opacity: 1; }
+.mc-i.lit summary svg { fill: currentColor; }
+.mc-ip { display: flex; flex-wrap: wrap; gap: .35rem; margin: .6rem 0 .75rem; }
+.mc-ih { width: 100%; font-size: .64rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--text-faint); }
+#mcard.tap .mc-i summary { padding: .7rem; top: .05rem; right: .1rem; }
 .mc-i button {
   font: inherit; font-size: .74rem; font-weight: 600; line-height: 1.4; cursor: pointer; color: var(--text-dim);
   background: transparent; border: 1px solid #2c313c; border-radius: 999px; padding: .15rem .6rem;
@@ -738,14 +742,17 @@ const cardJS = `<script>
       if (tap && a.href) window.open(a.href, '_blank', 'noopener'); // no details: do what the tap did before
     });
   }
-  // Also interested: a name is saved as it's ticked; the closed line names
-  // who is ticked, and under the names is who of them gets no email and why
+  // Also interested: a name is saved as it's ticked; the bell lights up
+  // and names who is ticked when pointed at, and under the names is who of them gets no email and why
   function notes(err) {
     var box = card.querySelector('.mc-in');
     if (!box) return;
     var out = err ? [err] : [], names = [];
     card.querySelectorAll('.mc-i button[aria-pressed="true"]').forEach(function (b) { names.push(b.textContent); });
-    card.querySelector('.mc-i summary span').textContent = names.length ? ': ' + names.join(', ') : '';
+    var bell = card.querySelector('.mc-i summary');
+    bell.title = 'Also interested' + (names.length ? ': ' + names.join(', ') : '');
+    bell.setAttribute('aria-label', bell.title);
+    bell.parentNode.classList.toggle('lit', names.length > 0);
     card.querySelectorAll('.mc-i button[aria-pressed="true"][data-note]').forEach(function (b) { out.push(b.dataset.note); });
     box.textContent = out.join('\n');
   }
