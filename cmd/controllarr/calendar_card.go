@@ -616,9 +616,9 @@ var cardTmpl = template.Must(template.New("card").Parse(`<div class="mc-t">{{.Ti
 {{if .Episodes}}<div class="mc-e">{{range .Episodes}}<div><b>{{.Label}}</b>{{.Value}}</div>{{end}}{{if .More}}<div class="more">+{{.More}} more</div>{{end}}</div>{{end}}
 {{if .Overview}}<p class="mc-o">{{.Overview}}</p>{{end}}
 {{if .Rows}}<dl>{{range .Rows}}<dt>{{.Label}}</dt><dd>{{.Value}}</dd>{{end}}</dl>{{end}}
-{{if .People}}<div class="mc-i" data-key="{{.Key}}" data-title="{{.Title}}"><div class="mc-ih">Also interested</div>
+{{if .People}}<details class="mc-i" data-key="{{.Key}}" data-title="{{.Title}}"><summary>Also interested<span></span></summary><div class="mc-ip">
 {{range .People}}<button type="button" data-user="{{.ID}}" aria-pressed="{{.On}}"{{if .Note}} data-note="{{.Name}}: {{.Note}}"{{end}}>{{.Name}}</button>{{end}}
-<div class="mc-in" role="status"></div></div>{{end}}
+<div class="mc-in" role="status"></div></div></details>{{end}}
 {{if .Link}}<a class="mc-l" href="{{.Link}}" target="_blank" rel="noopener noreferrer">Open in {{.App}}</a>{{end}}
 `))
 
@@ -649,9 +649,16 @@ const cardCSS = `
 #mcard dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .2rem .8rem; align-items: baseline; margin: .9rem 0 0; }
 #mcard dt { font-size: .64rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--text-faint); }
 #mcard dd { margin: 0; }
-/* who else wants to hear about it: tick a name */
-.mc-i { margin-top: .9rem; display: flex; flex-wrap: wrap; gap: .35rem; }
-.mc-ih { width: 100%; font-size: .64rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--text-faint); }
+/* who else wants to hear about it: one quiet line that says who is ticked, and opens to the names */
+.mc-i { margin-top: .8rem; }
+.mc-i summary { display: inline-block; list-style: none; cursor: pointer; font-size: .72rem; color: var(--text-faint); transition: color .15s; }
+.mc-i summary::-webkit-details-marker { display: none; }
+.mc-i summary::before { content: "+"; display: inline-block; width: .85rem; font-weight: 700; }
+.mc-i[open] summary::before { content: "–"; }
+.mc-i summary:hover { color: var(--text); }
+.mc-i summary span { color: #c7cbff; }
+.mc-ip { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .45rem; }
+#mcard.tap .mc-i summary { padding: .35rem .5rem .35rem 0; }
 .mc-i button {
   font: inherit; font-size: .74rem; font-weight: 600; line-height: 1.4; cursor: pointer; color: var(--text-dim);
   background: transparent; border: 1px solid #2c313c; border-radius: 999px; padding: .15rem .6rem;
@@ -731,14 +738,18 @@ const cardJS = `<script>
       if (tap && a.href) window.open(a.href, '_blank', 'noopener'); // no details: do what the tap did before
     });
   }
-  // Also interested: a name is saved as it's ticked; under the names, who of those ticked gets no email and why
+  // Also interested: a name is saved as it's ticked; the closed line names
+  // who is ticked, and under the names is who of them gets no email and why
   function notes(err) {
     var box = card.querySelector('.mc-in');
     if (!box) return;
-    var out = err ? [err] : [];
+    var out = err ? [err] : [], names = [];
+    card.querySelectorAll('.mc-i button[aria-pressed="true"]').forEach(function (b) { names.push(b.textContent); });
+    card.querySelector('.mc-i summary span').textContent = names.length ? ': ' + names.join(', ') : '';
     card.querySelectorAll('.mc-i button[aria-pressed="true"][data-note]').forEach(function (b) { out.push(b.dataset.note); });
     box.textContent = out.join('\n');
   }
+  card.addEventListener('toggle', function () { if (cur) place(cur); }, true); // it grew or shrank
   card.addEventListener('click', function (e) {
     var b = e.target.closest('.mc-i button');
     if (!b) return;
