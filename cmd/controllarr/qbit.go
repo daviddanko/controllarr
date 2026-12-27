@@ -160,8 +160,14 @@ func qbitApplyLimits(torrents []QbitTorrent) (int, error) {
 		}
 	}
 
+	// a changed limit retags everything: one line then, the names in debug
+	logName := logQbit
+	if len(taggedNames) > 3 {
+		logQbit("qBit: tagged %s", plural(len(taggedNames), "torrent"))
+		logName = logQbitDebug
+	}
 	for _, name := range taggedNames {
-		logQbit("qBit: tagged %q", name)
+		logName("qBit: tagged %q", name)
 	}
 	return len(taggedNames), nil
 }

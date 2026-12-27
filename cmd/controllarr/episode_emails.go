@@ -369,7 +369,7 @@ func sendEpisodeEmails(batch []epImport, sent map[string]bool, done map[string]t
 				mine = append(mine, e)
 			}
 			if len(mine) == 0 {
-				logSeerr("Seerr email: not sent to %s — %s %s: the first episodes of a season they requested, Seerr sends its own email for those", u.Name, name, epCodes(eps))
+				logSeerrDebug("Seerr email: not sent to %s — %s %s: the first episodes of a season they requested, Seerr sends its own email for those", u.Name, name, epCodes(eps))
 				continue
 			}
 			ok, seen := prefs[u.ID]

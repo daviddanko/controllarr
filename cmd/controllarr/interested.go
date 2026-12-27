@@ -320,7 +320,7 @@ func sendMovieEmails(batch []movieImport, sent map[string]bool, done map[string]
 				continue
 			}
 			if requesters[id] {
-				logSeerr("Seerr email: not sent to %s — %s: they requested it, Seerr sends its own email", u.name(), m.Title)
+				logSeerrDebug("Seerr email: not sent to %s — %s: they requested it, Seerr sends its own email", u.name(), m.Title)
 				continue
 			}
 			if ok, err := seerrWantsAvailableEmails(id); err != nil {
