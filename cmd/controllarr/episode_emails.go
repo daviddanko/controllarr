@@ -979,6 +979,8 @@ type seerrUserChoice struct {
 	Name  string `json:"name"`  // Seerr's display name
 	Sub   string `json:"sub"`   // the username, when it isn't the display name
 	Note  string `json:"note"`  // why they'd get no email, if so
+	// the note is about Request Available emails, which the reminders don't need
+	ArrivalsOnly bool `json:"arrivals_only"`
 }
 
 // seerrUserChoices are Seerr's users, for the picker on /settings.
@@ -1018,7 +1020,7 @@ func seerrUserChoices() ([]seerrUserChoice, error) {
 			c.Note = "No email address in Seerr"
 		default:
 			if ok, err := seerrWantsAvailableEmails(u.ID); err == nil && !ok {
-				c.Note = "Request Available emails are off in their Seerr settings"
+				c.Note, c.ArrivalsOnly = "Request Available emails are off in their Seerr settings", true
 			}
 		}
 		out = append(out, c)

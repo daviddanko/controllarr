@@ -30,8 +30,9 @@ import (
 // got in each movie and episode. The cleanup's shared user has no Plex account
 // of their own and is looked up on the shared account.
 //
-// Sent like the new-episode emails: as Seerr, and only to users who have
-// Request Available emails on there.
+// Sent as Seerr, like the new-episode emails, but whatever the user's Request
+// Available setting there: that one is about arrivals, which some get from Plex
+// instead, and being in seerr.reminder_emails is what asks for these.
 
 const (
 	reminderHour     = 12
@@ -420,12 +421,6 @@ func sendReminder(mailer *seerrMail, name string, requests []seerrTVReq, account
 	}
 	if len(titles) == 0 {
 		logSeerrDebug("Seerr email: no reminder for %s — nothing they requested is due one", u.name())
-		return nil
-	}
-	if ok, err := seerrWantsAvailableEmails(u.ID); err != nil {
-		return err
-	} else if !ok {
-		logSeerr("Seerr email: no reminder for %s — they have Request Available emails off in Seerr", u.name())
 		return nil
 	}
 	if _, err := mail.ParseAddress(u.Email); err != nil {

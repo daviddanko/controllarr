@@ -417,7 +417,7 @@ code { font-size: .74rem; color: var(--text-dim); }
         b.type = "button"; b.setAttribute("role", "option"); b.setAttribute("aria-selected", on);
         b.appendChild(el("span", "ck", "✓"));
         if (u.sub) t.appendChild(el("small", "", u.sub));
-        if (u.note) t.appendChild(el("small", "warn", u.note));
+        if (u.note && !(u.arrivals_only && input.name === "seerr.reminder_emails")) t.appendChild(el("small", "warn", u.note));
         b.appendChild(t);
         b.addEventListener("click", function (e) {
           e.stopPropagation();
