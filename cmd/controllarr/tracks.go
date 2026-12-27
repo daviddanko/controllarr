@@ -81,6 +81,7 @@ type tkStream struct {
 	Selected bool   `json:"selected"`
 	Codec    string `json:"codec"`
 	Lang     string `json:"languageCode"`
+	LangName string `json:"language"` // in the language itself: "magyar"
 	Title    string `json:"title"`
 	Display  string `json:"displayTitle"`
 	Extended string `json:"extendedDisplayTitle"`
@@ -133,9 +134,13 @@ const (
 	streamSub   = 3
 )
 
+// label is the track as Plex shows it, with the language in English.
 func (s tkStream) label() string {
 	for _, l := range []string{s.Extended, s.Display, s.Title} {
 		if l != "" {
+			if en := langByCode[s.Lang]; en != "" && s.LangName != "" {
+				l = strings.ReplaceAll(l, s.LangName, en)
+			}
 			return l
 		}
 	}
@@ -316,7 +321,7 @@ func newTrackKeeper(path string) *trackKeeper {
 		err = json.Unmarshal(raw, &k.shows)
 	}
 	if err != nil && !os.IsNotExist(err) {
-		logError("Plex tracks: ERROR reading %s — %v (starting it afresh)", path, err)
+		logError("Plex: ERROR reading %s — %v (starting it afresh)", path, err)
 		k.shows = nil
 	}
 	if k.shows == nil {
@@ -342,7 +347,7 @@ func (k *trackKeeper) save() {
 		err = os.Rename(tmp, k.path)
 	}
 	if err != nil {
-		logError("Plex tracks: ERROR writing %s — %v", k.path, err)
+		logError("Plex: ERROR writing %s — %v", k.path, err)
 	}
 }
 
@@ -477,7 +482,7 @@ func (k *trackKeeper) onPlaying(p plexPlaying, now time.Time) {
 	if s.user == "" {
 		live, found, err := streamInfo(key, s.ratingKey)
 		if err != nil || !found || live.User.ID == "" {
-			logPlexDebug("Plex tracks: don't know yet who stream %s is — %v", key, err)
+			logPlexDebug("Plex: don't know yet who stream %s is — %v", key, err)
 			return // the next word on it tries again
 		}
 		s.user, s.name, s.other = string(live.User.ID), live.User.Title, live.Type != "episode"
@@ -520,7 +525,7 @@ func (k *trackKeeper) checkQuiet(now time.Time) {
 func (k *trackKeeper) checkStream(s *playing) bool {
 	eps, err := k.items(s.user, "/library/metadata/"+s.ratingKey)
 	if err != nil || len(eps) == 0 {
-		logPlexDebug("Plex tracks: couldn't read what %s is playing — %v", s.name, err)
+		logPlexDebug("Plex: couldn't read what %s is playing — %v", s.name, err)
 		return false
 	}
 	e := eps[0]
@@ -549,7 +554,7 @@ func (k *trackKeeper) checkStream(s *playing) bool {
 	s.tracks = now
 	if e.Season == 0 || (!audio && !sub) { // specials are on their own
 		if first {
-			logPlexDebug("Plex tracks: following %s — %s S%02dE%02d", s.name, e.Show, e.Season, e.Episode)
+			logPlexDebug("Plex: following %s — %s S%02dE%02d", s.name, e.Show, e.Season, e.Episode)
 		}
 		return true
 	}
@@ -593,7 +598,7 @@ func (k *trackKeeper) checkStream(s *playing) bool {
 	here.File = cur.File
 	known.Set[from.ID] = here
 	k.save()
-	logPlex("Plex tracks: %s chose %s in %s S%02dE%02d", s.name, strings.Join(chose, " and "), e.Show, e.Season, e.Episode)
+	logPlex("Plex: %s chose %s in %s S%02dE%02d", s.name, strings.Join(chose, " and "), e.Show, e.Season, e.Episode)
 	k.due[syncJob{s.user, e.showID()}] = time.Now().Add(k.settle)
 	return true
 }
@@ -613,7 +618,7 @@ func (k *trackKeeper) syncShow(job syncJob) error {
 	}
 	all, err := k.items(job.user, "/library/metadata/"+t.RatingKey+"/allLeaves")
 	if gone(err) {
-		logPlexDebug("Plex tracks: %s isn't there for %s now", t.Show, k.name(job.user))
+		logPlexDebug("Plex: %s isn't there for %s now", t.Show, k.name(job.user))
 		return nil
 	}
 	if err != nil {
@@ -722,9 +727,9 @@ func (k *trackKeeper) syncShow(job syncJob) error {
 		if l, ok := given[streamSub]; ok {
 			to = append(to, "subtitles "+l)
 		}
-		logPlex("Plex tracks: %s — changed %s to %s for %s", t.Show, plural(changed, "later episode"), strings.Join(to, " and "), k.name(job.user))
+		logPlex("Plex: %s — changed %s to %s for %s", t.Show, plural(changed, "later episode"), strings.Join(to, " and "), k.name(job.user))
 	} else {
-		logPlexDebug("Plex tracks: %s — nothing to change for %s", t.Show, k.name(job.user))
+		logPlexDebug("Plex: %s — nothing to change for %s", t.Show, k.name(job.user))
 	}
 	return nil
 }
@@ -777,7 +782,7 @@ func (k *trackKeeper) runDue(now time.Time) {
 		}
 		delete(k.changed, id)
 		if err := k.onChanged(id); err != nil {
-			logPlexDebug("Plex tracks: couldn't read episode %s — %v", id, err)
+			logPlexDebug("Plex: couldn't read episode %s — %v", id, err)
 			k.changed[id] = now.Add(tracksRetry)
 		}
 	}
@@ -787,7 +792,7 @@ func (k *trackKeeper) runDue(now time.Time) {
 		}
 		delete(k.due, job)
 		if err := k.syncShow(job); err != nil {
-			logPlex("Plex tracks: couldn't set %s for %s — %v. Trying again in %s", k.shows[job.user][job.show].Show, k.name(job.user), err, formatDuration(tracksRetry))
+			logPlex("Plex: couldn't set %s for %s — %v. Trying again in %s", k.shows[job.user][job.show].Show, k.name(job.user), err, formatDuration(tracksRetry))
 			k.due[job] = now.Add(tracksRetry)
 		}
 	}
@@ -851,7 +856,7 @@ func startTrackKeeper(events <-chan plexEvent) {
 		saved := settingsChanged()
 		if !conf().PlexTracks {
 			if k != nil {
-				logPlex("Plex tracks: off")
+				logPlex("Plex: remembering audio and subtitles is off")
 				k = nil
 			}
 			select {
@@ -862,7 +867,7 @@ func startTrackKeeper(events <-chan plexEvent) {
 		}
 		if k == nil {
 			k = newTrackKeeper(path)
-			logPlex("Plex tracks: on")
+			logPlex("Plex: remembering audio and subtitles is on")
 		}
 		var due <-chan time.Time
 		if plexLive.Load() { // without Plex there's nothing to do

@@ -427,3 +427,19 @@ func TestParsePlexEvent(t *testing.T) {
 		t.Fatalf("ping: %+v", got)
 	}
 }
+
+func TestTrackLabelInEnglish(t *testing.T) {
+	for _, c := range []struct {
+		s    tkStream
+		want string
+	}{
+		{tkStream{Lang: "hun", LangName: "magyar", Extended: "magyar (EAC3 5.1)"}, "Hungarian (EAC3 5.1)"},
+		{tkStream{Lang: "hun", LangName: "magyar", Title: "Forced", Extended: "Forced (magyar SRT)"}, "Forced (Hungarian SRT)"},
+		{tkStream{Lang: "eng", LangName: "English", Extended: "English (SRT)"}, "English (SRT)"},
+		{tkStream{Lang: "xxx", LangName: "abc", Extended: "abc (SRT)"}, "abc (SRT)"},
+	} {
+		if got := c.s.label(); got != c.want {
+			t.Errorf("label() = %q, want %q", got, c.want)
+		}
+	}
+}
