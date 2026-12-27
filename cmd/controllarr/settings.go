@@ -268,6 +268,12 @@ var settingsList = []setting{
 			return nil
 		}},
 
+	{Key: "plex.remember_tracks", Label: "Remember audio and subtitles",
+		Help: "Change a track in an episode and that show's later episodes get it too, for each Plex user. Stop Plex-Auto-Languages first.",
+		Part: "plex", Kind: "bool",
+		get: func(c *Config) string { return strconv.FormatBool(c.PlexTracks) },
+		set: func(c *Config, v string) error { c.PlexTracks = v == "true"; return nil }},
+
 	// qBittorrent
 	{Key: "qbittorrent.interval_hours", Label: "Check torrents every", Part: "qbit", Kind: "number", Unit: "hours",
 		get: func(c *Config) string { return hours(c.QbitInterval) },

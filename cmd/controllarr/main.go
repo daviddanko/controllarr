@@ -91,6 +91,7 @@ func main() {
 		if conf().NtfyURL != "" || conf().PlexHistory {
 			go startSessionWatcher()
 		}
+		go startTrackKeeper()
 	}
 
 	// ── qBittorrent connection check ──────────────────────────────────────────

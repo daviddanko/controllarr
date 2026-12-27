@@ -35,6 +35,7 @@ type Config struct {
 
 	PlexTranscodeNotify bool
 	PlexHistory         bool
+	PlexTracks          bool // remember audio and subtitle choices (tracks.go)
 
 	NtfyURL        string
 	NotifyMovies   bool // Radarr upgrades

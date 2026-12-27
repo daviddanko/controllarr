@@ -33,6 +33,9 @@ Seerr emails a requester only when their season first arrives. For the users in 
 ### Plex — session kills and transcode alerts
 At set times, stops streams for chosen users with a message explaining why. `GET /plex/sessions` lists streams and `POST /plex/stop?session=<id>` stops one. An ntfy push can go out when a stream starts transcoding video.
 
+### Plex — remembered audio and subtitles
+Replaces [Plex-Auto-Languages](https://github.com/JourneyDocker/Plex-Auto-Languages). Change the audio or subtitles while watching an episode, and the show's later episodes (new ones too) get the same, separately for each Plex user. Only your own change counts: an episode without that track gets the closest one, and yours once it's there. Off by default: turn on `plex.remember_tracks`, and stop Plex-Auto-Languages first.
+
 ### Plex — watch history
 A lightweight Tautulli replacement. Each finished stream is appended to `/config/history/plays.jsonl`; `/history` shows what's playing now and every play by day, with posters, progress, stream type and filters. `?format=json` returns the raw records.
 
@@ -61,7 +64,7 @@ Set `ntfy.url`, then pick what you get under **Notifications** on `/settings`: m
 ### Settings, pages and logs
 `/settings` changes nearly everything live and writes it back to `settings.json`; secrets stay in the env. `/calendar`, `/history`, `/cleanup`, `/logs` and `/settings` share a sidebar (a tab bar on phones). There's no login, so keep it on your LAN or behind your reverse proxy.
 
-Everything lives in `/config`: `controllarr.log` (30 days, also at `/logs`), `settings.json`, `interested.json`, `episode-emails.json`, `cleanup/` and `history/`.
+Everything lives in `/config`: `controllarr.log` (30 days, also at `/logs`), `settings.json`, `interested.json`, `episode-emails.json`, `tracks.json`, `cleanup/` and `history/`.
 
 ---
 
@@ -106,7 +109,8 @@ On first start controllarr writes `/config/settings.json` with these defaults. F
     "stop_users": ["user1", "user2"],
     "stop_message": "Session stopped by an automatic task. Resume playback if you're not asleep.",
     "transcode_alerts": true,
-    "history": true
+    "history": true,
+    "remember_tracks": false
   },
   "cleanup": {
     "time": "01:00",
@@ -148,6 +152,7 @@ On first start controllarr writes `/config/settings.json` with these defaults. F
 | `prowlarr.indexers_always_on` | Indexers kept on between searches |
 | `seerr.episode_emails` | Users who get new-episode emails |
 | `plex.stop_times`, `plex.stop_users` | When, and whose, streams are stopped |
+| `plex.remember_tracks` | Later episodes get the audio and subtitles you pick |
 | `cleanup.delete` | `false` = shadow mode |
 | `cleanup.*_age_days`, `cleanup.*_delay_days` | When items qualify, and how long they stay queued |
 | `cleanup.owner`, `cleanup.shared_user` | A Seerr user who watches on the owner's Plex profile: their requests count as watched once the owner watched them |

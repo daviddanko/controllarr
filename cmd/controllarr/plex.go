@@ -17,6 +17,16 @@ type PlexSessions struct {
 	} `json:"MediaContainer"`
 }
 
+// plexID is an id Plex sends as a string or a number, depending on where.
+type plexID string
+
+func (id *plexID) UnmarshalJSON(b []byte) error {
+	if s := strings.Trim(string(b), `"`); s != "null" {
+		*id = plexID(s)
+	}
+	return nil
+}
+
 type PlexSession struct {
 	SessionKey       string `json:"sessionKey"`
 	RatingKey        string `json:"ratingKey"` // the movie or episode being played
@@ -30,6 +40,7 @@ type PlexSession struct {
 	Duration         int64  `json:"duration"`   // ms
 	Library          string `json:"librarySectionTitle"`
 	User             struct {
+		ID    plexID `json:"id"` // 1 = the owner
 		Title string `json:"title"`
 	} `json:"User"`
 	Player struct {

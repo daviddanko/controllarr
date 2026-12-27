@@ -67,6 +67,7 @@ type plexSettings struct {
 	StopMessage     string   `json:"stop_message"`
 	TranscodeAlerts bool     `json:"transcode_alerts"`
 	History         bool     `json:"history"`
+	RememberTracks  bool     `json:"remember_tracks"`
 }
 
 type cleanupSettings struct {
@@ -207,6 +208,7 @@ func (f settingsFile) apply(c *Config) error {
 		bad("plex.stop_message", errors.New("can't be empty"))
 	}
 	c.PlexTranscodeNotify, c.PlexHistory = f.Plex.TranscodeAlerts, f.Plex.History
+	c.PlexTracks = f.Plex.RememberTracks
 
 	if ts, err := parseTimes(f.Cleanup.Time); err != nil {
 		bad("cleanup.time", err)
@@ -300,7 +302,7 @@ func settingsFromConfig(c *Config) settingsFile {
 	for _, t := range c.PlexStopTimes {
 		times = append(times, fmt.Sprintf("%02d:%02d", t.hour, t.min))
 	}
-	f.Plex = plexSettings{l.Plex, times, append([]string{}, c.PlexStopUsers...), c.PlexStopMsg, c.PlexTranscodeNotify, c.PlexHistory}
+	f.Plex = plexSettings{l.Plex, times, append([]string{}, c.PlexStopUsers...), c.PlexStopMsg, c.PlexTranscodeNotify, c.PlexHistory, c.PlexTracks}
 	r := c.CleanupRules
 	f.Cleanup = cleanupSettings{fmtTimes([]timeOfDay{c.CleanupTime}), c.CleanupDelete, c.CleanupOverlays,
 		r.MovieAgeDays, r.MovieDelay, r.SeasonAgeDays, r.SeasonDelay, r.Owner, r.SharedUser, r.AlwaysUser, append([]string{}, c.CleanupNewSeasonsFor...)}
