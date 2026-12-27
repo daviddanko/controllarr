@@ -238,6 +238,11 @@ var settingsList = []setting{
 		Part: "seerr", Kind: "seerrusers",
 		get: func(c *Config) string { return strings.Join(c.SeerrEpisodeEmails, ", ") },
 		set: func(c *Config, v string) error { c.SeerrEpisodeEmails = splitList(v); return nil }},
+	{Key: "seerr.reminder_emails", Label: "Weekly reminders for",
+		Help: "Fridays at 17:00: an email with what they requested and haven't started. Nobody: off.",
+		Part: "seerr", Kind: "seerrusers",
+		get: func(c *Config) string { return strings.Join(c.SeerrReminderEmails, ", ") },
+		set: func(c *Config, v string) error { c.SeerrReminderEmails = splitList(v); return nil }},
 
 	// Plex
 	{Key: "plex.stop_times", Label: "Stop streams at", Help: "Comma-separated, e.g. 23:00, 01:30. Empty: never.",
@@ -373,7 +378,10 @@ func settingShown(c *Config, s setting) bool {
 	switch s.Part {
 	case "cleanup":
 		return cleanupOn
-	case "seerr": // new-episode emails: Seerr and Sonarr
+	case "seerr": // reminders: Seerr and Plex; new-episode emails: Seerr and Sonarr
+		if s.Key == "seerr.reminder_emails" {
+			return c.SeerrURL != "" && c.PlexURL != "" && c.PlexToken != ""
+		}
 		return c.SeerrURL != "" && c.SonarrURL != ""
 	case "plex":
 		return c.PlexURL != "" && c.PlexToken != ""

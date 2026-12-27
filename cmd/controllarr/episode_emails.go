@@ -450,8 +450,9 @@ func epCodes(eps []epImport) string {
 // ── Seerr ─────────────────────────────────────────────────────────────────────
 
 type seerrTVReq struct {
-	Status int  `json:"status"`
-	Is4k   bool `json:"is4k"`
+	Type   string `json:"type"` // movie | tv
+	Status int    `json:"status"`
+	Is4k   bool   `json:"is4k"`
 	Media  struct {
 		TmdbID int `json:"tmdbId"`
 		TvdbID int `json:"tvdbId"`
@@ -491,7 +492,10 @@ func (u seerrUser) name() string {
 	return fmt.Sprintf("user %d", u.ID)
 }
 
-func seerrTVRequests() ([]seerrTVReq, error) {
+func seerrTVRequests() ([]seerrTVReq, error) { return seerrFullRequests("&mediaType=tv") }
+
+// seerrFullRequests is every request, or those the extra query leaves.
+func seerrFullRequests(query string) ([]seerrTVReq, error) {
 	var all []seerrTVReq
 	const take = 100
 	for skip := 0; ; skip += take {
@@ -502,7 +506,7 @@ func seerrTVRequests() ([]seerrTVReq, error) {
 			} `json:"pageInfo"`
 			Results []seerrTVReq `json:"results"`
 		}
-		if err := seerrGet(fmt.Sprintf("/request?take=%d&skip=%d&filter=all&mediaType=tv", take, skip), &page); err != nil {
+		if err := seerrGet(fmt.Sprintf("/request?take=%d&skip=%d&filter=all%s", take, skip, query), &page); err != nil {
 			return nil, err
 		}
 		if page.PageInfo == nil {
@@ -761,7 +765,12 @@ type epEmailView struct {
 
 type epEmail struct {
 	Subject, HTML, Text string
-	Poster              []byte // JPEG, attached inline as cid:epPosterCID
+	Images              []emailImage // attached inline
+}
+
+type emailImage struct {
+	CID  string // the HTML shows it as cid:<CID>
+	JPEG []byte
 }
 
 const epPosterCID = "poster@controllarr"
@@ -805,11 +814,11 @@ func finishEmail(m *seerrMail, show *seerrShow, u epRecipient, v epEmailView) ep
 	if u.Name != "" && u.Name != u.Email {
 		v.Greeting = u.Name
 	}
-	var inline []byte
+	var inline []emailImage
 	switch {
 	case !m.embedPoster:
 	case len(show.PosterJPEG) > 0:
-		v.ImageURL, inline = template.URL("cid:"+epPosterCID), show.PosterJPEG
+		v.ImageURL, inline = template.URL("cid:"+epPosterCID), []emailImage{{epPosterCID, show.PosterJPEG}}
 	default:
 		v.ImageURL = template.URL(show.Poster)
 	}
@@ -825,7 +834,7 @@ func finishEmail(m *seerrMail, show *seerrShow, u epRecipient, v epEmailView) ep
 		fmt.Fprintf(&text, "%s %s\n", x.Code, x.Title)
 	}
 	fmt.Fprintf(&text, "\n%s\n", v.Footer)
-	return epEmail{Subject: v.Subject, HTML: html.String(), Text: text.String(), Poster: inline}
+	return epEmail{Subject: v.Subject, HTML: html.String(), Text: text.String(), Images: inline}
 }
 
 // send builds the MIME message (text and HTML, like Seerr's) and sends it.
@@ -850,20 +859,22 @@ func (m *seerrMail) send(to string, e epEmail) error {
 	fmt.Fprintf(&b, "--%s\r\n", boundary)
 	qp("text/plain", e.Text)
 	fmt.Fprintf(&b, "--%s\r\n", boundary)
-	if len(e.Poster) == 0 {
+	if len(e.Images) == 0 {
 		qp("text/html", e.HTML)
 	} else {
-		// the HTML with its poster: multipart/related, the image by Content-ID
+		// the HTML with its posters: multipart/related, each image by Content-ID
 		rel := randHex(12)
 		fmt.Fprintf(&b, "Content-Type: multipart/related; boundary=\"%s\"\r\n\r\n--%s\r\n", rel, rel)
 		qp("text/html", e.HTML)
-		fmt.Fprintf(&b, "--%s\r\nContent-Type: image/jpeg; name=\"poster.jpg\"\r\nContent-Transfer-Encoding: base64\r\nContent-ID: <%s>\r\nContent-Disposition: inline; filename=\"poster.jpg\"\r\n\r\n", rel, epPosterCID)
-		enc := base64.StdEncoding.EncodeToString(e.Poster)
-		for len(enc) > 76 {
-			b.WriteString(enc[:76] + "\r\n")
-			enc = enc[76:]
+		for _, img := range e.Images {
+			fmt.Fprintf(&b, "--%s\r\nContent-Type: image/jpeg; name=\"poster.jpg\"\r\nContent-Transfer-Encoding: base64\r\nContent-ID: <%s>\r\nContent-Disposition: inline; filename=\"poster.jpg\"\r\n\r\n", rel, img.CID)
+			enc := base64.StdEncoding.EncodeToString(img.JPEG)
+			for len(enc) > 76 {
+				b.WriteString(enc[:76] + "\r\n")
+				enc = enc[76:]
+			}
+			b.WriteString(enc + "\r\n")
 		}
-		b.WriteString(enc + "\r\n")
 		fmt.Fprintf(&b, "--%s--\r\n", rel)
 	}
 	fmt.Fprintf(&b, "--%s--\r\n", boundary)
