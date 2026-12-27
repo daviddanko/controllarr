@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-func TestReminderSlotAndDue(t *testing.T) {
+func TestReminderDue(t *testing.T) {
 	at := func(s string) time.Time {
 		v, err := time.ParseInLocation("2006-01-02 15:04", s, time.Local)
 		if err != nil {
@@ -17,46 +17,56 @@ func TestReminderSlotAndDue(t *testing.T) {
 		}
 		return v
 	}
-	// 2027-01-01 is a Friday
-	for now, want := range map[string]string{
-		"2027-01-01 16:59": "2026-12-25 17:00", "2027-01-01 17:00": "2027-01-01 17:00",
-		"2027-01-02 09:00": "2027-01-01 17:00", "2026-12-31 23:00": "2026-12-25 17:00"} {
-		if got := reminderSlot(at(now)); !got.Equal(at(want)) {
-			t.Errorf("%s: slot %s, want %s", now, got, want)
+	for _, c := range []struct {
+		added, from, to string
+		want            bool
+	}{
+		{"2026-12-23 13:51", "2026-12-30 12:00", "2026-12-31 12:00", true}, // afternoon: the next midday
+		{"2026-12-23 13:51", "2026-12-29 12:00", "2026-12-30 23:00", false},
+		{"2026-12-23 03:00", "2026-12-29 12:00", "2026-12-30 12:00", true}, // at night: that day's
+		{"2026-12-23 12:00", "2026-12-29 12:00", "2026-12-30 12:00", true},
+		{"2026-12-23 13:51", "2026-12-31 12:00", "2027-01-06 12:00", false}, // sent already
+		{"2026-12-23 13:51", "2027-01-06 12:00", "2027-01-07 12:00", true},  // a week on
+		{"2026-12-23 13:51", "2026-12-30 12:00", "2027-01-02 09:00", true},  // was down for it
+	} {
+		if got := reminderDue(at(c.added), at(c.from), at(c.to)); got != c.want {
+			t.Errorf("%+v: %v", c, got)
 		}
 	}
-	st := reminderState{"gone": at("2026-12-25 17:00")}
+	st := reminderState{"gone": at("2026-12-25 12:00")}
 	if due := st.due([]string{"Ann"}, at("2026-12-26 10:00")); len(due) != 0 || len(st) != 1 {
 		t.Errorf("just added: due %v, state %v", due, st)
 	}
-	if due := st.due([]string{"Ann"}, at("2027-01-01 17:00")); !slices.Equal(due, []string{"Ann"}) {
-		t.Errorf("at the slot: due %v", due)
-	}
-	if due := st.due([]string{"Ann"}, at("2027-01-03 10:00")); len(due) != 0 { // down all along: skipped
-		t.Errorf("long after: due %v", due)
-	}
-	if due := st.due([]string{"Ann"}, at("2027-01-08 17:30")); len(due) != 1 {
-		t.Errorf("the next week: due %v", due)
+	if due := st.due([]string{"Ann"}, at("2026-12-26 12:00")); !slices.Equal(due, []string{"Ann"}) {
+		t.Errorf("at midday: due %v", due)
 	}
 }
 
-func TestWaitingSeasons(t *testing.T) {
+func TestWaitingEpisodes(t *testing.T) {
 	now := time.Now()
 	ago := func(days int) int64 { return now.AddDate(0, 0, -days).Unix() }
-	both := map[int]bool{1: true, 2: true}
+	ep := func(s, e, added, viewed int) remindItem {
+		i := remindItem{Season: s, Episode: e, AddedAt: ago(added)}
+		if viewed > 0 {
+			i.ViewCount, i.LastViewedAt = 1, ago(viewed)
+		}
+		return i
+	}
+	partly := remindItem{Season: 1, Episode: 1, AddedAt: ago(20), ViewOffset: 300000, LastViewedAt: ago(3)}
 	for name, c := range map[string]struct {
-		eps  []remindItem
-		want []int
+		eps   []remindItem
+		want  string
+		added int
 	}{
-		"untouched":         {[]remindItem{{Season: 1, AddedAt: ago(20)}, {Season: 2, AddedAt: ago(20)}, {Season: 3, AddedAt: ago(20)}}, []int{1, 2}},
-		"five minutes in":   {[]remindItem{{Season: 1, AddedAt: ago(20), ViewOffset: 300000, LastViewedAt: ago(3)}, {Season: 2, AddedAt: ago(20)}}, nil},
-		"on the season 1":   {[]remindItem{{Season: 1, AddedAt: ago(20), ViewCount: 1, LastViewedAt: ago(9)}, {Season: 2, AddedAt: ago(20)}}, nil},
-		"season 1 long ago": {[]remindItem{{Season: 1, AddedAt: ago(400), ViewCount: 1, LastViewedAt: ago(300)}, {Season: 2, AddedAt: ago(20)}}, []int{2}},
-		"arrived this week": {[]remindItem{{Season: 1, AddedAt: ago(3)}}, nil},
-		"weekly episodes":   {[]remindItem{{Season: 1, AddedAt: ago(15)}, {Season: 1, AddedAt: ago(1)}}, []int{1}},
+		"untouched":          {[]remindItem{ep(1, 1, 20, 0), ep(2, 1, 20, 0), ep(3, 1, 20, 0)}, "Season 1, Season 2", 20},
+		"five minutes in":    {[]remindItem{partly, ep(1, 2, 20, 0), ep(2, 1, 20, 0)}, "", 0},
+		"in the middle":      {[]remindItem{ep(1, 1, 20, 9), ep(1, 2, 20, 0), ep(2, 1, 20, 0)}, "", 0},
+		"season 1 long ago":  {[]remindItem{ep(1, 1, 400, 300), ep(2, 1, 20, 0)}, "Season 2", 20},
+		"up to date, then 2": {[]remindItem{ep(1, 1, 20, 12), ep(1, 4, 20, 11), ep(1, 6, 9, 0), ep(1, 5, 10, 0)}, "S01E05–E06", 10},
 	} {
-		if got, _ := waitingSeasons(c.eps, both, now); !slices.Equal(got, c.want) {
-			t.Errorf("%s: %v, want %v", name, got, c.want)
+		got, added := waitingEpisodes(c.eps, map[int]bool{1: true, 2: true})
+		if got != c.want || got != "" && added.Unix() != ago(c.added) {
+			t.Errorf("%s: %q %v, want %q", name, got, added, c.want)
 		}
 	}
 }
@@ -86,16 +96,17 @@ func TestWaitingTitlesAndEmail(t *testing.T) {
 		case "/library/metadata/hidden":
 			return nil, plexStatusError(404)
 		case "/library/metadata/s1/allLeaves":
-			return []remindItem{{Season: 1, AddedAt: old + 60}}, nil
+			return []remindItem{{Season: 1, Episode: 1, AddedAt: old + 60}}, nil
 		}
 		t.Errorf("unexpected %s", path)
 		return nil, nil
 	}
-	titles, err := waitingTitles(requests, 2, lib, get, now)
+	from := now.AddDate(0, 0, -7)
+	titles, err := waitingTitles(requests, 2, lib, get, from, now)
 	if err != nil || len(titles) != 2 || !titles[0].TV || titles[1].Tmdb != 1 {
 		t.Fatalf("%+v, %v", titles, err)
 	}
-	if _, err := waitingTitles(requests, 2, lib, func(string) ([]remindItem, error) { return nil, fmt.Errorf("down") }, now); err == nil {
+	if _, err := waitingTitles(requests, 2, lib, func(string) ([]remindItem, error) { return nil, fmt.Errorf("down") }, from, now); err == nil {
 		t.Error("Plex down: no error")
 	}
 
