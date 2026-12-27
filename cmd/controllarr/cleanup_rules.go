@@ -101,12 +101,12 @@ func boolean(b bool) *customSpec {
 func cleanupCollections(s cleanupRuleSettings) []*cleanupCollection {
 	movies := &cleanupCollection{ID: "movies", Name: "Movies", DeleteAfterDays: s.MovieDelay, Action: "delete"}
 	movies.sections = append(movies.sections, ruleSection{
-		Label: "Requester watched it",
+		Label: "Watched by the requester",
 		Rules: []ruleSpec{cond("", "Plex.seenBy", "CONTAINS_ALL", "Seerr.addUser", nil)},
 	})
 	if s.Owner != "" && s.SharedUser != "" {
 		movies.sections = append(movies.sections, ruleSection{
-			Label: s.SharedUser + " requested, " + s.Owner + " watched it", Op: "OR",
+			Label: "Requested by " + s.SharedUser + ", watched by " + s.Owner, Op: "OR",
 			Rules: []ruleSpec{
 				cond("", "Plex.seenBy", "CONTAINS_PARTIAL", "", text(s.Owner)),
 				cond("AND", "Seerr.addUser", "EQUALS", "", text(s.SharedUser)),
@@ -115,7 +115,7 @@ func cleanupCollections(s cleanupRuleSettings) []*cleanupCollection {
 	}
 	movies.sections = append(movies.sections,
 		ruleSection{
-			Label: "Here " + strconv.Itoa(s.MovieAgeDays) + "+ days", Op: "OR",
+			Label: "On the server " + strconv.Itoa(s.MovieAgeDays) + "+ days", Op: "OR",
 			Rules: []ruleSpec{cond("", "Plex.addDate", "BEFORE", "", days(s.MovieAgeDays))},
 		},
 		ruleSection{
@@ -140,16 +140,16 @@ func cleanupCollections(s cleanupRuleSettings) []*cleanupCollection {
 					cond("", "Plex.lastViewedAt", "BEFORE", "", days(s.SeasonAgeDays)),
 					cond("AND", "Plex.sw_viewedEpisodes", "NOT_EQUALS", "", num(0)),
 				}},
-			{Label: "Never watched, out " + strconv.Itoa(s.SeasonAgeDays) + "+ days", Op: "OR",
+			{Label: "Never watched, on the server " + strconv.Itoa(s.SeasonAgeDays) + "+ days", Op: "OR",
 				Rules: []ruleSpec{
 					cond("", "Plex.sw_viewedEpisodes", "EQUALS", "", num(0)),
 					cond("AND", "Plex.sw_lastEpisodeAddedAt", "BEFORE", "", days(s.SeasonAgeDays)),
 				}},
-			{Label: "Requester watched it all", Op: "OR",
+			{Label: "All watched by the requester", Op: "OR",
 				Rules: []ruleSpec{cond("", "Plex.sw_allEpisodesSeenBySinceAdded", "CONTAINS_ALL", "Seerr.addUser", nil)}},
 		}
 		if s.Owner != "" && s.SharedUser != "" {
-			secs = append(secs, ruleSection{Label: s.SharedUser + " requested, " + s.Owner + " watched it all", Op: "OR",
+			secs = append(secs, ruleSection{Label: "Requested by " + s.SharedUser + ", all watched by " + s.Owner, Op: "OR",
 				Rules: []ruleSpec{
 					cond("", "Plex.sw_allEpisodesSeenBy", "CONTAINS_PARTIAL", "", text(s.Owner)),
 					cond("AND", "Seerr.addUser", "EQUALS", "", text(s.SharedUser)),
@@ -189,7 +189,7 @@ func cleanupCollections(s cleanupRuleSettings) []*cleanupCollection {
 	}
 	last.Rules = append(last.Rules, cond("OR", "Sonarr.status", "EQUALS", "", text("ended")))
 	if s.AlwaysUser != "" {
-		last.Label = "Show ended or still running, or " + s.AlwaysUser + " requested"
+		last.Label = "Show ended or still running, or requested by " + s.AlwaysUser
 		last.Rules = append(last.Rules, cond("OR", "Seerr.addUser", "EQUALS", "", text(s.AlwaysUser)))
 	}
 	tv.sections = append(tv.sections, last)
