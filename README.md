@@ -44,7 +44,7 @@ A lightweight Tautulli replacement. Each finished stream is appended to `/config
 ### Cleanup — replaces Maintainerr
 Two fixed collections, movies and TV seasons, with one household's rules built in rather than a rule editor (if you want your own rules, use [Maintainerr](https://github.com/Maintainerr/Maintainerr)):
 
-- **Watched by everyone who requested it?** It goes.
+- **Watched by whoever requested it?** It goes.
 - **Nobody watched it?** It goes later: movies after 30 days on the server, seasons 15 days after their last episode.
 - **Requested again since the last watch?** It stays.
 - **Grace period:** qualifying items are queued 30 days (movies) or 15 days (seasons), with "N DAYS LEFT" on their Plex poster.

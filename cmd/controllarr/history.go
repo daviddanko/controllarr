@@ -1310,7 +1310,7 @@ a.media:hover { color: var(--accent); }
   background: rgba(255, 209, 102, .1); border: 1px solid rgba(255, 209, 102, .45); color: var(--accent); font-weight: 600; font-size: .88rem;
 }
 .focus a { text-decoration: none; font-size: 1.1rem; line-height: 1; padding: 0 .3rem; color: var(--accent); }
-.title { color: var(--text-dim); }
+.title { color: var(--text-dim); font-size: .9em; }
 .title::before { content: "·"; margin: 0 .4rem; color: var(--text-faint); }
 /* Details wrap as a flex row with fixed gaps, so a tag or pill that wraps
    starts flush left with even space above and below it. */
