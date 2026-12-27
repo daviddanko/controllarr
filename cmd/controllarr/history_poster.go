@@ -67,7 +67,7 @@ func setupPosterStore() {
 		}
 		os.WriteFile(stamp, []byte(posterVersion+"\n"), 0644)
 		if len(old) > 0 {
-			logPlex("Plex history: %s cleared, fetched again as they're needed", plural(len(old), "saved poster"))
+			logPlexDebug("Plex history: %s cleared, fetched again as they're needed", plural(len(old), "saved poster"))
 		}
 	}
 }

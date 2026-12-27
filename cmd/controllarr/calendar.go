@@ -664,7 +664,7 @@ func startCalendarReconnect(service string) {
 	failCount := 1 // the failure that triggered this loop
 	for attempt := 0; ; attempt++ {
 		wait := reconnectDelay(attempt)
-		logArrStatus("%s: retrying in %s...", service, formatDuration(wait))
+		logArrDebug("%s: retrying in %s...", service, formatDuration(wait))
 		time.Sleep(wait)
 		if err := probeCalendarService(service); err != nil {
 			failCount++

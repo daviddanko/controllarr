@@ -262,7 +262,7 @@ func startPlexReconnect() {
 	alerted := false
 	for attempt := 0; ; attempt++ {
 		wait := reconnectDelay(attempt)
-		logPlex("Plex: retrying in %s...", formatDuration(wait))
+		logPlexDebug("Plex: retrying in %s...", formatDuration(wait))
 		time.Sleep(wait)
 		if sessions, err := getPlexSessions(); err != nil {
 			failCount++
@@ -405,7 +405,7 @@ func handlePlexSessions(w http.ResponseWriter, r *http.Request) {
 	if who == "" {
 		who = "all users"
 	}
-	logPlex("Plex: manual stop — listed %s for %s", plural(len(opts), "stream"), who)
+	logPlexDebug("Plex: manual stop — listed %s for %s", plural(len(opts), "stream"), who)
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(opts)
 }

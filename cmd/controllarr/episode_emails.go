@@ -258,7 +258,7 @@ func flushEpisodeEmails() {
 	if len(batch) == 0 {
 		// only movies
 	} else if !episodeEmailsOn(conf()) {
-		logSeerrDebug("Seerr email: new-episode emails are off now — %s dropped", plural(len(batch), "queued episode"))
+		logSeerr("Seerr email: new-episode emails are off now — %s dropped", plural(len(batch), "queued episode"))
 	} else if err := sendEpisodeEmails(batch, sent, done, again); err != nil {
 		logError("Seerr email: ERROR sending new-episode emails — %v (trying again in %s)", err, formatDuration(epEmailRetry))
 		again(batch, err.Error())

@@ -318,7 +318,7 @@ func startProwlarrReconnect() {
 	alerted := false
 	for attempt := 0; ; attempt++ {
 		wait := reconnectDelay(attempt)
-		logProwlarr("Prowlarr: retrying in %s...", formatDuration(wait))
+		logProwlarrDebug("Prowlarr: retrying in %s...", formatDuration(wait))
 		time.Sleep(wait)
 		if indexers, err := getIndexers(); err != nil {
 			failCount++

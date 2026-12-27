@@ -296,9 +296,6 @@ func runQbitMaintenance() (qbitRunResult, error) {
 		logQbitDebug("qBit: nothing to tag or remove")
 		return res, nil
 	}
-	if len(errored) > 0 {
-		logQbit("qBit: ERROR removing — %s", strings.Join(errored, ", "))
-	}
 	return res, nil
 }
 
@@ -327,7 +324,7 @@ func startQbitReconnect() {
 	alerted := false
 	for attempt := 0; ; attempt++ {
 		wait := reconnectDelay(attempt)
-		logQbit("qBit: retrying in %s...", formatDuration(wait))
+		logQbitDebug("qBit: retrying in %s...", formatDuration(wait))
 		time.Sleep(wait)
 		if body, err := qbitRequest("/api/v2/torrents/info"); err != nil {
 			failCount++
