@@ -269,7 +269,7 @@ func startPlexReconnect() {
 			logPlex("Plex: retry failed — %v", err)
 			if !alerted && failCount >= alertAfterFailures {
 				alerted = true
-				notifyError(fmt.Sprintf("Plex: connection to %s FAILED — %v", conf().PlexURL, err))
+				notifyError(fmt.Sprintf("Plex: failed — %s: %v", conf().PlexURL, err))
 			}
 		} else {
 			logPlex("Plex: connected — %s | users: %s | schedule: %s",
@@ -283,7 +283,7 @@ func startPlexReconnect() {
 					return strings.Join(ts, ", ")
 				}())
 			if alerted {
-				notifyRecovered(fmt.Sprintf("Plex: connection to %s restored", conf().PlexURL))
+				notifyRecovered(fmt.Sprintf("Plex: connected — %s", conf().PlexURL))
 			}
 			go startPlexScheduler()
 			return

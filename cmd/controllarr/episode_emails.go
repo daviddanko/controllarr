@@ -127,15 +127,15 @@ func setupEpisodeEmails() {
 				m, err := epStartupMailer()
 				switch {
 				case err != nil:
-					logError("Seerr email: ERROR %v", err)
+					logError("Seerr email: failed — %v", err)
 				case m == nil:
-					logError("Seerr email: email is off in Seerr — no new-episode emails")
+					logError("Seerr email: off — email is off in Seerr, no new-episode emails")
 				default:
-					logSeerr("Seerr email: ready")
+					logSeerr("Seerr email: on")
 				}
 			}()
 		} else {
-			logError("Seerr email: seerr.episode_emails is set but needs seerr.url and sonarr.url (and their API keys) — no new-episode emails")
+			logError("Seerr email: not configured — seerr.episode_emails needs seerr.url and sonarr.url (and their API keys), no new-episode emails")
 		}
 	}
 	epMu.Lock()

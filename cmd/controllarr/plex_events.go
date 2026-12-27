@@ -210,7 +210,7 @@ func startPlexEvents() {
 		err := readPlexEvents(ctx, func(e plexEvent) {
 			if e.up {
 				if failed {
-					logPlex("Plex: live events are back")
+					logPlex("Plex events: connected")
 				}
 				failed = false
 			}
@@ -221,7 +221,7 @@ func startPlexEvents() {
 			continue
 		}
 		if !failed { // said once
-			logPlex("Plex: live events stopped — %v. Trying again every %s", err, formatDuration(plexRetry))
+			logPlex("Plex events: failed — %v (trying again every %s)", err, formatDuration(plexRetry))
 		}
 		failed = true
 		time.Sleep(plexRetry)

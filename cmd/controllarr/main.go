@@ -34,9 +34,9 @@ func main() {
 	http.DefaultClient.Timeout = 30 * time.Second
 	logSeparator()
 	if version == "dev" {
-		logInfo("Starting Controllarr...")
+		logInfo("Controllarr: starting")
 	} else {
-		logInfo("Starting Controllarr %s...", version)
+		logInfo("Controllarr: starting — %s", version)
 	}
 
 	setConf(loadConfig())
@@ -48,23 +48,23 @@ func main() {
 
 	// Startup checks run in the background with a few silent retries (see
 	// startupProbe) so a host reboot, where neighbours come up after us, does
-	// not log a spurious FAILED. Only a failure that survives those retries is
+	// not log a spurious failure. Only a failure that survives those retries is
 	// logged and handed to the reconnect loop.
 
 	// ── Prowlarr connection check ─────────────────────────────────────────────
 	if conf().ProwlarrURL == "" {
-		logProwlarr("Prowlarr: prowlarr.url not set — off")
+		logProwlarr("Prowlarr: not configured — prowlarr.url not set")
 	} else {
 		go func() {
 			var indexers []IndexerResponse
 			err := startupProbe(func() (e error) { indexers, e = getIndexers(); return })
 			if err != nil {
-				logProwlarr("Prowlarr: connection to %s FAILED — %v", conf().ProwlarrURL, err)
+				logProwlarr("Prowlarr: failed — %s: %v", conf().ProwlarrURL, err)
 				startProwlarrReconnect()
 				return
 			}
 			prowlarrOK.Store(true)
-			logProwlarr("Prowlarr: OK — found %s | default: %s | window: %s",
+			logProwlarr("Prowlarr: connected — %s | default: %s | window: %s",
 				plural(len(indexers), "indexer"), strings.Join(conf().DefaultIndexerNames, ", "), formatDuration(conf().EnableDuration))
 			restoreIfLeftOn(indexers)
 		}()
@@ -76,7 +76,7 @@ func main() {
 			var sessions []PlexSession
 			err := startupProbe(func() (e error) { sessions, e = getPlexSessions(); return })
 			if err != nil {
-				logPlex("Plex: connection to %s FAILED — %v", conf().PlexURL, err)
+				logPlex("Plex: failed — %s: %v", conf().PlexURL, err)
 				startPlexReconnect()
 				return
 			}
@@ -84,7 +84,7 @@ func main() {
 			for _, t := range conf().PlexStopTimes {
 				ts = append(ts, fmt.Sprintf("%02d:%02d", t.hour, t.min))
 			}
-			logPlex("Plex: OK — %s | users: %s | schedule: %s",
+			logPlex("Plex: connected — %s | users: %s | schedule: %s",
 				plural(len(sessions), "active session"), orNone(strings.Join(conf().PlexStopUsers, ", ")), orNone(strings.Join(ts, ", ")))
 			startPlexScheduler()
 		}()
@@ -101,13 +101,13 @@ func main() {
 			var body []byte
 			err := startupProbe(func() (e error) { body, e = qbitRequest("/api/v2/torrents/info"); return })
 			if err != nil {
-				logQbit("qBit: connection to %s FAILED — %v", conf().QbitURL, err)
+				logQbit("qBit: failed — %s: %v", conf().QbitURL, err)
 				startQbitReconnect()
 				return
 			}
 			var torrents []QbitTorrent
 			json.Unmarshal(body, &torrents)
-			logQbit("qBit: OK — %s | cleanup interval: %s | max seed time: %.0fd | max ratio: %.1f",
+			logQbit("qBit: connected — %s | cleanup interval: %s | max seed time: %.0fd | max ratio: %.1f",
 				plural(len(torrents), "torrent"), formatDuration(conf().QbitInterval), conf().QbitMaxSeedDays, conf().QbitMaxRatio)
 			startQbitScheduler()
 		}()
@@ -133,9 +133,9 @@ func main() {
 		if conf().NotifyErrors {
 			uses = append(uses, "errors")
 		}
-		logNtfy("ntfy: OK — %s → %s", orNone(strings.Join(uses, ", ")), conf().NtfyURL)
+		logNtfy("ntfy: on — %s | %s", orNone(strings.Join(uses, ", ")), conf().NtfyURL)
 	} else {
-		logNtfy("ntfy: ntfy.url not set — notifications off")
+		logNtfy("ntfy: not configured — ntfy.url not set")
 	}
 
 	logCalendarStartup()
@@ -168,7 +168,7 @@ func main() {
 	http.HandleFunc("/cleanup/", handleCleanupAction)
 	http.HandleFunc("/", handleCalendar)
 
-	logInfo("Controllarr is listening on port %s", triggerPort)
+	logInfo("Controllarr: listening — port %s", triggerPort)
 	if err := http.ListenAndServe(":"+triggerPort, logRequests(http.DefaultServeMux)); err != nil {
 		log.Fatalf("HTTP server error: %v", err)
 	}

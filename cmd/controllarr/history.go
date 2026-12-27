@@ -262,7 +262,7 @@ func saveRecord(r playRecord) {
 	if time.Duration(r.PlayedSec)*time.Second < historyMinPlayed {
 		return
 	}
-	logPlexDebug("Plex: history — %s watched %s on %s (%s, %d%%)",
+	logPlexDebug("Plex history: %s watched %s on %s (%s, %d%%)",
 		r.User, r.Media, r.Player, fmtPlayTime(r.PlayedSec*1000), r.Progress)
 	if historyPath == "" {
 		return
@@ -270,7 +270,7 @@ func saveRecord(r playRecord) {
 	line, _ := json.Marshal(r)
 	f, err := os.OpenFile(historyPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
 	if err != nil {
-		logError("Plex: ERROR writing history — %v", err)
+		logError("Plex history: ERROR writing — %v", err)
 		return
 	}
 	defer f.Close()
@@ -317,18 +317,18 @@ func setupHistory() {
 		return
 	}
 	if logFilePath == "" {
-		logPlex("Plex: history — nothing mounted at /config, plays are not saved")
+		logPlex("Plex history: off — nothing mounted at /config, plays are not saved")
 		return
 	}
 	// the plays and their posters sit in their own folder in /config
 	dir := filepath.Join(filepath.Dir(logFilePath), "history")
 	if err := os.MkdirAll(dir, 0755); err != nil {
-		logError("Plex: history — ERROR creating %s — %v, plays are not saved", dir, err)
+		logError("Plex history: ERROR creating %s — %v (plays are not saved)", dir, err)
 		return
 	}
 	historyPath = filepath.Join(dir, "plays.jsonl")
 	setupPosterStore()
-	logPlex("Plex: history OK")
+	logPlex("Plex history: on")
 }
 
 // ── /history page ─────────────────────────────────────────────────────────────
@@ -789,7 +789,7 @@ const (
 func handleHistory(w http.ResponseWriter, r *http.Request) {
 	recs, err := readHistory()
 	if err != nil {
-		logError("Plex: ERROR reading history — %v", err)
+		logError("Plex history: ERROR reading — %v", err)
 		http.Error(w, "could not read history", http.StatusInternalServerError)
 		return
 	}
@@ -1108,7 +1108,7 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 		Truncated: truncated, MoreURL: template.URL("/history?" + more.Encode()), More: moreN, Rows: rowsNav, Focus: focus, FocusURL: focusClear,
 		Disabled: conf().PlexURL == "" || conf().PlexToken == "" || !conf().PlexHistory,
 	}); err != nil && !clientGone(err) {
-		logError("Plex: ERROR rendering history page — %v", err)
+		logError("Plex history: ERROR rendering page — %v", err)
 	}
 }
 

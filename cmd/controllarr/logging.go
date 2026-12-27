@@ -86,6 +86,11 @@ func logSonarr(format string, args ...interface{}) {
 	log.Printf(colorCyan+format+colorReset, args...)
 }
 
+// logArrStatus is for lines that name Radarr or Sonarr in their arguments.
+func logArrStatus(format string, args ...interface{}) {
+	log.Printf(colorCyan+format+colorReset, args...)
+}
+
 func logSeerr(format string, args ...interface{}) {
 	log.Printf(colorPurple+format+colorReset, args...)
 }

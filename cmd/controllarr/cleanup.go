@@ -165,15 +165,15 @@ func cleanupCol(id string) *cleanupCollection {
 func setupCleanup() {
 	cleanupCols = cleanupCollections(conf().CleanupRules)
 	if conf().SeerrURL == "" {
-		logCleanup("Cleanup: seerr.url not set — off")
+		logCleanup("Cleanup: not configured — seerr.url not set")
 		return
 	}
 	if conf().PlexURL == "" || conf().PlexToken == "" || conf().SonarrURL == "" {
-		logError("Cleanup: needs plex.url (and PLEX_TOKEN) and sonarr.url as well as seerr.url — off")
+		logError("Cleanup: not configured — needs plex.url (and PLEX_TOKEN) and sonarr.url as well as seerr.url")
 		return
 	}
 	if conf().CleanupDelete && conf().RadarrURL == "" {
-		logError("Cleanup: cleanup.delete is on but radarr.url isn't set, and movies are deleted through Radarr — off")
+		logError("Cleanup: not configured — cleanup.delete is on but radarr.url isn't set, and movies are deleted through Radarr")
 		return
 	}
 	// everything Cleanup keeps sits in its own folder in /config
@@ -189,11 +189,11 @@ func setupCleanup() {
 	cleanupLoadLast()
 	cleanupOn = true
 	setupOverlays()
-	mode := "shadow mode"
+	mode := "shadow mode | "
 	if conf().CleanupDelete {
-		mode = "on"
+		mode = ""
 	}
-	logCleanup("Cleanup: %s | daily at %s", mode, fmtTimes([]timeOfDay{conf().CleanupTime}))
+	logCleanup("Cleanup: on — %sdaily at %s", mode, fmtTimes([]timeOfDay{conf().CleanupTime}))
 	go cleanupLoop()
 }
 
@@ -346,7 +346,7 @@ func runCleanup() {
 	snap, err := takeCleanupSnapshot(start)
 	if err != nil {
 		run.Err = err.Error()
-		logError("Cleanup: run FAILED, collections left as they were — %v", err)
+		logError("Cleanup: ERROR during run — %v (collections left as they were)", err)
 		overlayKick() // the days left still go down by one
 		return
 	}

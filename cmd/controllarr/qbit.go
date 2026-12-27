@@ -297,7 +297,7 @@ func runQbitMaintenance() (qbitRunResult, error) {
 		return res, nil
 	}
 	if len(errored) > 0 {
-		logQbit("qBit: FAILED to remove — %s", strings.Join(errored, ", "))
+		logQbit("qBit: ERROR removing — %s", strings.Join(errored, ", "))
 	}
 	return res, nil
 }
@@ -334,7 +334,7 @@ func startQbitReconnect() {
 			logQbit("qBit: retry failed — %v", err)
 			if !alerted && failCount >= alertAfterFailures {
 				alerted = true
-				notifyError(fmt.Sprintf("qBit: connection to %s FAILED — %v", conf().QbitURL, err))
+				notifyError(fmt.Sprintf("qBit: failed — %s: %v", conf().QbitURL, err))
 			}
 		} else {
 			var torrents []QbitTorrent
@@ -342,7 +342,7 @@ func startQbitReconnect() {
 			logQbit("qBit: connected — %s | cleanup interval: %s | max seed time: %.0fd | max ratio: %.1f",
 				plural(len(torrents), "torrent"), formatDuration(conf().QbitInterval), conf().QbitMaxSeedDays, conf().QbitMaxRatio)
 			if alerted {
-				notifyRecovered(fmt.Sprintf("qBit: connection to %s restored", conf().QbitURL))
+				notifyRecovered(fmt.Sprintf("qBit: connected — %s", conf().QbitURL))
 			}
 			go startQbitScheduler()
 			return
@@ -364,7 +364,7 @@ func handleQbitTag(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := runQbitMaintenance()
 	if err != nil {
-		logError("qBit: manual run FAILED — %v", err)
+		logError("qBit: ERROR during manual run — %v", err)
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}

@@ -861,7 +861,7 @@ func startTrackKeeper(events <-chan plexEvent) {
 		saved := settingsChanged()
 		if !conf().PlexTracks {
 			if k != nil {
-				logPlex("Plex: audio/subtitle sync disabled")
+				logPlex("Plex track sync: off")
 				k = nil
 			}
 			select {
@@ -872,7 +872,7 @@ func startTrackKeeper(events <-chan plexEvent) {
 		}
 		if k == nil {
 			k = newTrackKeeper(path)
-			logPlex("Plex: audio/subtitle sync enabled")
+			logPlex("Plex track sync: on — audio, subtitles")
 		}
 		var due <-chan time.Time
 		if plexLive.Load() { // without Plex there's nothing to do

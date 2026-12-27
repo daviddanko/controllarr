@@ -622,7 +622,7 @@ func calReport(service string, err error) {
 	if err != nil {
 		if calServiceOK[service] {
 			calServiceOK[service] = false
-			logCalendar("Calendar: %s FAILED — %v", service, err)
+			logArrStatus("%s: failed — %s: %v", service, calServiceURL(service), err)
 		}
 		if !calReconnecting[service] {
 			calReconnecting[service] = true
@@ -632,12 +632,19 @@ func calReport(service string, err error) {
 	}
 	if !calServiceOK[service] {
 		calServiceOK[service] = true
-		logCalendar("Calendar: %s connection restored", service)
+		logArrStatus("%s: connected — %s", service, calServiceURL(service))
 		if calAlerted[service] {
 			calAlerted[service] = false
-			notifyRecovered(fmt.Sprintf("Calendar: %s connection restored", service))
+			notifyRecovered(fmt.Sprintf("%s: connected — %s", service, calServiceURL(service)))
 		}
 	}
+}
+
+func calServiceURL(service string) string {
+	if service == "Radarr" {
+		return conf().RadarrURL
+	}
+	return conf().SonarrURL
 }
 
 func probeCalendarService(service string) error {
@@ -657,18 +664,18 @@ func startCalendarReconnect(service string) {
 	failCount := 1 // the failure that triggered this loop
 	for attempt := 0; ; attempt++ {
 		wait := reconnectDelay(attempt)
-		logCalendar("Calendar: %s retrying in %s...", service, formatDuration(wait))
+		logArrStatus("%s: retrying in %s...", service, formatDuration(wait))
 		time.Sleep(wait)
 		if err := probeCalendarService(service); err != nil {
 			failCount++
-			logCalendar("Calendar: %s retry failed — %v", service, err)
+			logArrStatus("%s: retry failed — %v", service, err)
 			if failCount >= alertAfterFailures {
 				calStateMu.Lock()
 				alreadyAlerted := calAlerted[service]
 				calAlerted[service] = true
 				calStateMu.Unlock()
 				if !alreadyAlerted {
-					notifyError(fmt.Sprintf("Calendar: %s FAILED — %v", service, err))
+					notifyError(fmt.Sprintf("%s: failed — %s: %v", service, calServiceURL(service), err))
 				}
 			}
 			continue
@@ -680,9 +687,9 @@ func startCalendarReconnect(service string) {
 		calAlerted[service] = false
 		calReconnecting[service] = false
 		calStateMu.Unlock()
-		logCalendar("Calendar: %s connection restored", service)
+		logArrStatus("%s: connected — %s", service, calServiceURL(service))
 		if wasDown && alerted {
-			notifyRecovered(fmt.Sprintf("Calendar: %s connection restored", service))
+			notifyRecovered(fmt.Sprintf("%s: connected — %s", service, calServiceURL(service)))
 		}
 		return
 	}
@@ -695,23 +702,19 @@ func logCalendarStartup() {
 		return
 	}
 	go func() {
-		var ok []string
 		if conf().SonarrURL != "" {
 			if err := startupProbe(func() error { return probeCalendarService("Sonarr") }); err != nil {
 				calReport("Sonarr", err)
 			} else {
-				ok = append(ok, "Sonarr → "+conf().SonarrURL)
+				logArrStatus("Sonarr: connected — %s", conf().SonarrURL)
 			}
 		}
 		if conf().RadarrURL != "" {
 			if err := startupProbe(func() error { return probeCalendarService("Radarr") }); err != nil {
 				calReport("Radarr", err)
 			} else {
-				ok = append(ok, "Radarr → "+conf().RadarrURL)
+				logArrStatus("Radarr: connected — %s", conf().RadarrURL)
 			}
-		}
-		if len(ok) > 0 {
-			logCalendar("Calendar: OK — %s", strings.Join(ok, ", "))
 		}
 	}()
 }

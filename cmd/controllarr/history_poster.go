@@ -55,7 +55,7 @@ func setupPosterStore() {
 	}
 	dir := filepath.Join(filepath.Dir(historyPath), "posters")
 	if err := os.MkdirAll(dir, 0755); err != nil {
-		logPlex("Plex: history — posters kept in memory only (%v)", err)
+		logPlex("Plex history: posters kept in memory only (%v)", err)
 		return
 	}
 	posterDir = dir
@@ -67,7 +67,7 @@ func setupPosterStore() {
 		}
 		os.WriteFile(stamp, []byte(posterVersion+"\n"), 0644)
 		if len(old) > 0 {
-			logPlex("Plex: history — %s cleared, fetched again as they're needed", plural(len(old), "saved poster"))
+			logPlex("Plex history: %s cleared, fetched again as they're needed", plural(len(old), "saved poster"))
 		}
 	}
 }
@@ -333,7 +333,7 @@ func handleHistoryPoster(w http.ResponseWriter, r *http.Request) {
 					posterSave(ck, found)
 					img, ok = found, true
 				} else {
-					logPlexDebug("Plex: history — no poster for %s: %v", ck, err)
+					logPlexDebug("Plex history: no poster for %s: %v", ck, err)
 					posterMemMu.Lock()
 					posterMiss[ck] = time.Now()
 					posterMemMu.Unlock()

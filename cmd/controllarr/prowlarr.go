@@ -141,7 +141,7 @@ func enableAllIndexers() error {
 		logProwlarrDebug("Prowlarr: already on: %s", strings.Join(alreadyOn, ", "))
 	}
 	if len(errored) > 0 {
-		summary += fmt.Sprintf(" | FAILED: %s", strings.Join(errored, ", "))
+		summary += fmt.Sprintf(" | failed: %s", strings.Join(errored, ", "))
 	}
 	logProwlarr("%s", summary)
 	return nil
@@ -162,7 +162,7 @@ func restoreDefaultIndexersOnce() error {
 			}
 		}
 		if !found {
-			logProwlarr("Prowlarr: WARNING default indexer %q not found", name)
+			logProwlarr("Prowlarr: ERROR finding default indexer %q", name)
 		}
 	}
 	type result struct {
@@ -215,7 +215,7 @@ func restoreDefaultIndexersOnce() error {
 	}
 	logProwlarrDebug("Prowlarr: turned off: %s | kept on: %s", joinOrNone(disabled), joinOrNone(keptOn))
 	if len(errored) > 0 {
-		summary += fmt.Sprintf(" | FAILED: %s", strings.Join(errored, ", "))
+		summary += fmt.Sprintf(" | failed: %s", strings.Join(errored, ", "))
 	}
 	logProwlarr("%s", summary)
 	if len(errored) > 0 {
@@ -325,15 +325,15 @@ func startProwlarrReconnect() {
 			logProwlarr("Prowlarr: retry failed — %v", err)
 			if !alerted && failCount >= alertAfterFailures {
 				alerted = true
-				notifyError(fmt.Sprintf("Prowlarr: connection to %s FAILED — %v", conf().ProwlarrURL, err))
+				notifyError(fmt.Sprintf("Prowlarr: failed — %s: %v", conf().ProwlarrURL, err))
 			}
 		} else {
 			prowlarrOK.Store(true)
-			logProwlarr("Prowlarr: connected — found %s | default: %s | window: %s",
+			logProwlarr("Prowlarr: connected — %s | default: %s | window: %s",
 				plural(len(indexers), "indexer"), strings.Join(conf().DefaultIndexerNames, ", "), formatDuration(conf().EnableDuration))
 			restoreIfLeftOn(indexers)
 			if alerted {
-				notifyRecovered(fmt.Sprintf("Prowlarr: connection to %s restored", conf().ProwlarrURL))
+				notifyRecovered(fmt.Sprintf("Prowlarr: connected — %s", conf().ProwlarrURL))
 			}
 			return
 		}
