@@ -531,6 +531,7 @@ func sendReminder(mailer *seerrMail, name string, requests []seerrTVReq, account
 	if err := epSendMail(mailer, u.Email, msg); err != nil {
 		return err
 	}
+	keepSentReminder(u.name(), titles, now)
 	var list []string
 	for i, s := range shows {
 		if titles[i].TV {

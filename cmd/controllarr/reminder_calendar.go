@@ -1,7 +1,10 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -16,7 +19,8 @@ import (
 // tapping it) says which titles and for whom. Each title has its next reminder
 // only, not the weekly ones after it. What users haven't started takes a Plex
 // read per title, so it's looked up every hour rather than for each page; the
-// email itself looks again when it's sent.
+// email itself looks again when it's sent. Once it's out the envelope stays on
+// its day, in green, with what was in the email (kept in reminders-sent.json).
 
 const forecastEvery = time.Hour
 
@@ -99,7 +103,53 @@ func addReminderCodes(list []comingReminder) {
 var (
 	comingMu        sync.Mutex
 	comingReminders []comingReminder
+	sentReminders   []comingReminder // At: when it went out
+	sentRemindPath  string
 )
+
+func setupSentReminders() {
+	path := filepath.Join("config", "reminders-sent.json")
+	if logFilePath != "" {
+		path = filepath.Join(filepath.Dir(logFilePath), "reminders-sent.json")
+	}
+	var list []comingReminder
+	if raw, err := os.ReadFile(path); err == nil {
+		if err := json.Unmarshal(raw, &list); err != nil {
+			logError("Calendar: ERROR reading %s — %v (starting it afresh)", path, err)
+			list = nil
+		}
+	} else if !os.IsNotExist(err) {
+		logError("Calendar: ERROR reading %s — %v", path, err)
+	}
+	comingMu.Lock()
+	sentReminders, sentRemindPath = list, path
+	comingMu.Unlock()
+}
+
+// keepSentReminder remembers an email that went out, for the calendar.
+func keepSentReminder(user string, titles []remindTitle, at time.Time) {
+	var add []comingReminder
+	for _, t := range titles {
+		add = append(add, comingReminder{At: at, User: user, Title: t})
+	}
+	addReminderCodes(add)
+	comingMu.Lock()
+	defer comingMu.Unlock()
+	kept := slices.DeleteFunc(slices.Clone(sentReminders), func(c comingReminder) bool { return at.Sub(c.At) > epSentKeepFor })
+	sentReminders = append(kept, add...)
+	if sentRemindPath == "" {
+		return
+	}
+	raw, _ := json.MarshalIndent(sentReminders, "", "  ")
+	tmp := sentRemindPath + ".tmp"
+	err := os.WriteFile(tmp, raw, 0644)
+	if err == nil {
+		err = os.Rename(tmp, sentRemindPath)
+	}
+	if err != nil {
+		logError("Calendar: ERROR writing %s — %v", sentRemindPath, err)
+	}
+}
 
 func startReminderForecast() {
 	for {
@@ -164,6 +214,7 @@ func forecastReminders(now time.Time) ([]comingReminder, error) {
 // reminderDay is what one day's envelope tells.
 type reminderDay struct {
 	When      string // "Thu 31 Dec, 12:00"
+	Sent      bool   // all of it went out
 	TV, Movie bool   // for the Shows/Movies filter
 	Rows      []reminderRow
 }
@@ -176,26 +227,25 @@ type reminderRow struct {
 	Users string
 }
 
-// remindersByDay are the reminders still to come, by day ("2006-01-02").
+// remindersByDay are the reminders sent and still to come, by day ("2006-01-02").
 func remindersByDay(now time.Time) map[string]*reminderDay {
 	comingMu.Lock()
-	list := comingReminders
+	coming, sent := comingReminders, sentReminders
 	comingMu.Unlock()
-	return groupReminders(list, now)
+	return groupReminders(coming, sent, now)
 }
 
-func groupReminders(list []comingReminder, now time.Time) map[string]*reminderDay {
+func groupReminders(coming, sent []comingReminder, now time.Time) map[string]*reminderDay {
 	days := map[string]*reminderDay{}
-	for _, c := range list {
-		if !c.At.After(now) {
-			continue // sent, and not looked up again yet
-		}
-		key := c.At.Format("2006-01-02")
+	add := func(c comingReminder, sent bool) {
+		at := c.At.In(now.Location())
+		key := at.Format("2006-01-02")
 		d := days[key]
 		if d == nil {
-			d = &reminderDay{When: c.At.Format("Mon 2 Jan, 15:04")}
+			d = &reminderDay{When: at.Format("Mon 2 Jan, 15:04"), Sent: true}
 			days[key] = d
 		}
+		d.Sent = d.Sent && sent
 		row := reminderRow{TV: c.Title.TV, Name: c.Title.Name, Users: c.User}
 		if row.TV {
 			row.What, row.Codes = c.Title.What, c.Codes
@@ -210,6 +260,14 @@ func groupReminders(list []comingReminder, now time.Time) map[string]*reminderDa
 			d.Rows = append(d.Rows, row)
 		}
 	}
+	for _, c := range sent {
+		add(c, true)
+	}
+	for _, c := range coming {
+		if c.At.After(now) { // or else it's sent, and not looked up again yet
+			add(c, false)
+		}
+	}
 	for _, d := range days {
 		slices.SortStableFunc(d.Rows, func(a, b reminderRow) int { return strings.Compare(a.Name, b.Name) })
 	}
@@ -217,22 +275,21 @@ func groupReminders(list []comingReminder, now time.Time) map[string]*reminderDa
 }
 
 // reminderHTML sits in the day's heading; the template is what the card shows.
-const reminderHTML = `<button type="button" class="rem" aria-label="Reminder, {{.When}}"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7.5l6.8 4.8a3 3 0 0 0 3.4 0l6.8-4.8"/></svg><template><div class="mc-t">Reminder</div><div class="mc-m">{{.When}}</div>
-<div class="rm-l">{{range .Rows}}<div class="{{if .TV}}tv{{else}}movie{{end}}"><b>{{.Name}}</b>{{range $i, $c := .Codes}}{{if $i}},{{end}} <span class="rm-c"><span class="{{.FirstKind}}">{{.First}}</span>{{if .Last}}<span class="rdash">–</span><span class="{{.LastKind}}">{{.Last}}</span>{{end}}</span>{{end}}<small>{{.Users}}</small></div>{{end}}</div></template></button>`
+const reminderHTML = `<button type="button" class="rem{{if .Sent}} sent{{end}}" aria-label="Reminder{{if .Sent}} sent{{end}}, {{.When}}"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7.5l6.8 4.8a3 3 0 0 0 3.4 0l6.8-4.8"/></svg><template><div class="rm-l">{{range .Rows}}<div class="{{if .TV}}tv{{else}}movie{{end}}"><b>{{.Name}}</b>{{range $i, $c := .Codes}}{{if $i}},{{end}} <span class="rm-c"><span class="{{.FirstKind}}">{{.First}}</span>{{if .Last}}<span class="rdash">–</span><span class="{{.LastKind}}">{{.Last}}</span>{{end}}</span>{{end}}<small>{{.Users}}</small></div>{{end}}</div></template></button>`
 
 const reminderCSS = `
-/* a day reminder emails go out: a dim envelope at the end of its heading */
+/* a day reminder emails go out: a dim envelope at the end of its heading, green once they did */
 .rem {
   display: block; flex: none; align-self: center; margin: -.4rem -.3rem -.4rem auto; padding: .4rem;
   background: none; border: 0; border-radius: 8px; color: #818cf8; opacity: .6; cursor: pointer;
   -webkit-tap-highlight-color: transparent; transition: opacity .15s ease;
 }
+.rem.sent { color: var(--done); }
 .rem:hover, .rem:focus-visible { opacity: 1; }
 .rem svg { display: block; }
 /* invisible, not gone: Today's pill next to it on phones keeps its place */
 html[data-f="tv"] .cell:not(.rem-tv) .rem, html[data-f="movie"] .cell:not(.rem-movie) .rem { visibility: hidden; }
 html[data-f="tv"] .rm-l .movie, html[data-f="movie"] .rm-l .tv { display: none; }
-.rm-l { margin-top: .55rem; }
 .rm-l > div + div { margin-top: .4rem; }
 .rm-l b { font-weight: 600; }
 .rm-l .rm-c { white-space: nowrap; color: var(--ep-mid); font-size: .66rem; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: .02em; }

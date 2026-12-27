@@ -427,7 +427,7 @@ type calCell struct {
 	HasTV       bool // lets the Shows/Movies filter hide days that only carry the other kind
 	HasMovie    bool
 	Items       []calItemView
-	Reminders   *reminderDay // reminder emails that go out this day
+	Reminders   *reminderDay // reminder emails that go out, or went out, this day
 }
 
 // calWeek is one grid row. Before marks the rolling view's past weeks: only the
@@ -1152,7 +1152,7 @@ a.item:hover .cap-t { color: #fff; }
   var grid = document.querySelector('.cal-grid');
   var c = grid && grid.querySelector('.cell.today, .cell.has-items:not(.past)');
   if (!c) { root.classList.remove('fold'); return; } // nothing upcoming here: show it all
-  if (!grid.querySelector('.cell.past.has-items')) { root.classList.remove('fold'); return; }
+  if (!grid.querySelector('.cell.past.has-items, .cell.past.has-rem')) { root.classList.remove('fold'); return; }
   var y0 = 0;
   function unfold() {
     var top = c.getBoundingClientRect().top;

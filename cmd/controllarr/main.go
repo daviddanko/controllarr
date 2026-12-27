@@ -45,6 +45,7 @@ func main() {
 	setupCleanup()
 	setupInterest()
 	setupEpisodeEmails()
+	setupSentReminders()
 	go startReminders()
 	go startReminderForecast()
 
