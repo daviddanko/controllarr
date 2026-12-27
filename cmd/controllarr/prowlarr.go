@@ -133,19 +133,22 @@ func enableAllIndexers() error {
 		}
 	}
 
-	summary := fmt.Sprintf("Enabled: %s", joinOrNone(enabled))
+	summary := fmt.Sprintf("Prowlarr: %s on for %s", plural(len(enabled), "indexer"), formatDuration(conf().EnableDuration))
+	if len(enabled) > 0 {
+		summary += ": " + strings.Join(enabled, ", ")
+	}
 	if len(alreadyOn) > 0 {
-		summary += fmt.Sprintf(" | Skipped (already on): %s", strings.Join(alreadyOn, ", "))
+		logProwlarrDebug("Prowlarr: already on: %s", strings.Join(alreadyOn, ", "))
 	}
 	if len(errored) > 0 {
 		summary += fmt.Sprintf(" | FAILED: %s", strings.Join(errored, ", "))
 	}
-	logProwlarr(summary)
+	logProwlarr("%s", summary)
 	return nil
 }
 
 func restoreDefaultIndexersOnce() error {
-	logProwlarr("Prowlarr: restoring default indexers...")
+	logProwlarrDebug("Prowlarr: restoring default indexers...")
 	indexers, err := getIndexers()
 	if err != nil {
 		return fmt.Errorf("fetch indexers: %w", err)
@@ -206,14 +209,15 @@ func restoreDefaultIndexersOnce() error {
 		}
 	}
 
-	summary := fmt.Sprintf("Disabled: %s", joinOrNone(disabled))
-	if len(keptOn) > 0 {
-		summary += fmt.Sprintf(" | Kept enabled: %s", strings.Join(keptOn, ", "))
+	summary := fmt.Sprintf("Prowlarr: %s off again", plural(len(disabled), "indexer"))
+	if len(errored) == 0 {
+		summary += ", defaults restored"
 	}
+	logProwlarrDebug("Prowlarr: turned off: %s | kept on: %s", joinOrNone(disabled), joinOrNone(keptOn))
 	if len(errored) > 0 {
 		summary += fmt.Sprintf(" | FAILED: %s", strings.Join(errored, ", "))
 	}
-	logProwlarr(summary)
+	logProwlarr("%s", summary)
 	if len(errored) > 0 {
 		return fmt.Errorf("failed to disable: %s", strings.Join(errored, ", "))
 	}
@@ -264,7 +268,7 @@ func prowlarrSyncApps() {
 		logError("Prowlarr: ERROR syncing apps — status %d", resp.StatusCode)
 		return
 	}
-	logProwlarr("Prowlarr: apps synced")
+	logProwlarrDebug("Prowlarr: apps synced")
 }
 
 func triggerEnable() {
@@ -279,7 +283,7 @@ func triggerEnable() {
 		logProwlarr("Prowlarr: not connected — skipping indexer enable")
 		return
 	}
-	logProwlarr("Prowlarr: triggered — enabling all indexers...")
+	logProwlarrDebug("Prowlarr: triggered — enabling all indexers...")
 	var enableErr error
 	withRetry("Prowlarr: enable", logProwlarr, func() error {
 		enableErr = enableAllIndexers()
@@ -290,7 +294,6 @@ func triggerEnable() {
 	}
 	prowlarrSyncApps()
 	active = true
-	logProwlarr("Prowlarr: done — restoring defaults in %s", formatDuration(conf().EnableDuration))
 	timer = time.AfterFunc(conf().EnableDuration, func() {
 		mu.Lock()
 		defer mu.Unlock()

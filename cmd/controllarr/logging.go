@@ -64,6 +64,7 @@ func logDebug(color, format string, args ...interface{}) {
 }
 
 func logInfoDebug(format string, args ...interface{})     { logDebug(colorBlue, format, args...) }
+func logProwlarrDebug(format string, args ...interface{}) { logDebug(colorRose, format, args...) }
 func logQbitDebug(format string, args ...interface{})     { logDebug(colorTeal, format, args...) }
 func logPlexDebug(format string, args ...interface{})     { logDebug(colorGold, format, args...) }
 func logCleanupDebug(format string, args ...interface{})  { logDebug(colorCoral, format, args...) }
