@@ -861,7 +861,7 @@ func startTrackKeeper(events <-chan plexEvent) {
 		saved := settingsChanged()
 		if !conf().PlexTracks {
 			if k != nil {
-				logPlex("Plex: remembered tracks off")
+				logPlex("Plex: audio/subtitle sync disabled")
 				k = nil
 			}
 			select {
@@ -872,13 +872,7 @@ func startTrackKeeper(events <-chan plexEvent) {
 		}
 		if k == nil {
 			k = newTrackKeeper(path)
-			shows := map[string]bool{} // each once, however many users
-			for _, u := range k.shows {
-				for id := range u {
-					shows[id] = true
-				}
-			}
-			logPlex("Plex: remembered tracks on — %s saved", plural(len(shows), "show"))
+			logPlex("Plex: audio/subtitle sync enabled")
 		}
 		var due <-chan time.Time
 		if plexLive.Load() { // without Plex there's nothing to do
