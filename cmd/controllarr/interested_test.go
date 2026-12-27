@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -160,5 +161,32 @@ func TestInterestedSaved(t *testing.T) {
 		if code := tick(t, bad[0], bad[1], "1"); code != http.StatusBadRequest {
 			t.Errorf("%v: %d", bad, code)
 		}
+	}
+}
+
+func TestInterestedSince(t *testing.T) {
+	interestSetup(t)
+	oldLog := logFilePath
+	logFilePath = filepath.Join(t.TempDir(), "x.log")
+	defer func() { logFilePath = oldLog }()
+	path := filepath.Join(filepath.Dir(logFilePath), "interested.json")
+	// saved before the dates were kept
+	if err := os.WriteFile(path, []byte(`{"tv:100": {"title": "T", "users": [3]}}`), 0644); err != nil {
+		t.Fatal(err)
+	}
+	setupInterest()
+	first := interestsOf(3)["tv:100"]
+	if first.IsZero() {
+		t.Fatal("no date for an old tick")
+	}
+	setupInterest() // a restart
+	tick(t, "tv:100", "3", "1")
+	tick(t, "tv:100", "2", "1")
+	if got := interestsOf(3)["tv:100"]; !got.Equal(first) {
+		t.Errorf("date moved: %v, was %v", got, first)
+	}
+	tick(t, "tv:100", "3", "0")
+	if got := interestsOf(3); len(got) != 0 {
+		t.Errorf("unticked: %v", got)
 	}
 }

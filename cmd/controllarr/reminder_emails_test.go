@@ -64,7 +64,7 @@ func TestWaitingEpisodes(t *testing.T) {
 		"season 1 long ago":  {[]remindItem{ep(1, 1, 400, 300), ep(2, 1, 20, 0)}, "Season 2", 20},
 		"up to date, then 2": {[]remindItem{ep(1, 1, 20, 12), ep(1, 4, 20, 11), ep(1, 6, 9, 0), ep(1, 5, 10, 0)}, "S01E05–E06", 10},
 	} {
-		got, added := waitingEpisodes(c.eps, map[int]bool{1: true, 2: true})
+		got, added := waitingEpisodes(c.eps, map[int]bool{1: true, 2: true}, time.Time{})
 		if got != c.want || got != "" && added.Unix() != ago(c.added) {
 			t.Errorf("%s: %q %v, want %q", name, got, added, c.want)
 		}
@@ -102,11 +102,11 @@ func TestWaitingTitlesAndEmail(t *testing.T) {
 		return nil, nil
 	}
 	from := now.AddDate(0, 0, -7)
-	titles, err := waitingTitles(requests, 2, lib, get, from, now)
+	titles, err := waitingTitles(requests, 2, nil, lib, get, from, now)
 	if err != nil || len(titles) != 2 || !titles[0].TV || titles[1].Tmdb != 1 {
 		t.Fatalf("%+v, %v", titles, err)
 	}
-	if _, err := waitingTitles(requests, 2, lib, func(string) ([]remindItem, error) { return nil, fmt.Errorf("down") }, from, now); err == nil {
+	if _, err := waitingTitles(requests, 2, nil, lib, func(string) ([]remindItem, error) { return nil, fmt.Errorf("down") }, from, now); err == nil {
 		t.Error("Plex down: no error")
 	}
 
@@ -136,5 +136,41 @@ func TestRemindAccount(t *testing.T) {
 	}
 	if want := []string{"1", "77", ""}; !reflect.DeepEqual(got, want) {
 		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestWaitingTitlesTicked(t *testing.T) {
+	now := time.Now()
+	ago := func(days int) time.Time { return now.AddDate(0, 0, -days) }
+	lib := remindLibrary{"movie:1": {"m1"}, "movie:2": {"m2"}, "tv:7": {"s1"}, "tvdb:70": {"s1"}}
+	items := map[string][]remindItem{
+		"/library/metadata/m1": {{Title: "New", AddedAt: ago(10).Unix()}},
+		"/library/metadata/m2": {{Title: "Old", AddedAt: ago(30).Unix()}},
+		"/library/metadata/s1/allLeaves": {{Show: "Show", Season: 1, Episode: 1, AddedAt: ago(30).Unix()},
+			{Show: "Show", Season: 1, Episode: 2, AddedAt: ago(9).Unix()}, {Show: "Show", Season: 1, Episode: 3, AddedAt: ago(8).Unix()}},
+	}
+	get := func(path string) ([]remindItem, error) { return items[path], nil }
+	ticked := map[string]time.Time{"movie:1": ago(20), "movie:2": ago(20), "movie:3": ago(20), "tv:70": ago(20), "tv:99": ago(20)}
+	names := func(requests []seerrTVReq) (out []string) {
+		titles, err := waitingTitles(requests, 2, ticked, lib, get, ago(7), now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, x := range titles {
+			out = append(out, fmt.Sprintf("%s %d %s %v", x.Name, x.Tmdb, x.What, x.Interested))
+		}
+		return out
+	}
+	if got, want := names(nil), []string{"Show 7 S01E02–E03 true", "New 1 Movie true"}; !slices.Equal(got, want) {
+		t.Errorf("ticked: %q, want %q", got, want)
+	}
+	// requested as well: once, with what was there before the tick
+	r := seerrTVReq{Type: "tv", Status: 2, RequestedBy: seerrUser{ID: 2}}
+	r.Media.TmdbID, r.Media.TvdbID = 7, 70
+	r.Seasons = append(r.Seasons, struct {
+		SeasonNumber int `json:"seasonNumber"`
+	}{1})
+	if got := names([]seerrTVReq{r}); len(got) != 2 || !slices.Contains(got, "Show 7 Season 1 false") {
+		t.Errorf("ticked and requested: %q", got)
 	}
 }

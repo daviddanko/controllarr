@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/mail"
 	"os"
@@ -20,12 +21,15 @@ import (
 // title's card in the calendar, other Seerr users can be ticked as interested
 // too: they're emailed when the movie arrives, or about every new episode of
 // the show, through the same queue as the new-episode emails (see
-// episode_emails.go). It's about emails only: Cleanup doesn't look at it, so
+// episode_emails.go). With weekly reminders on, they're reminded of what arrived
+// since they were ticked. It's about emails only: Cleanup doesn't look at it, so
 // it never waits for them to watch anything.
 
 type interestEntry struct {
 	Title string `json:"title"`
 	Users []int  `json:"users"` // Seerr user ids
+	// when each was ticked: reminders leave out what was there before
+	Since map[int]time.Time `json:"since,omitempty"`
 }
 
 var (
@@ -54,14 +58,52 @@ func setupInterest() {
 		logError("Seerr email: ERROR reading %s — %v (starting it afresh)", interestPath, err)
 		return
 	}
+	undated := false
 	for k, e := range m {
 		if e == nil {
 			delete(m, k)
+			continue
+		}
+		for _, id := range e.Users {
+			if e.Since[id].IsZero() { // ticked before this was kept: from now on
+				if e.Since == nil {
+					e.Since = map[int]time.Time{}
+				}
+				e.Since[id], undated = time.Now(), true
+			}
 		}
 	}
 	interestMu.Lock()
+	defer interestMu.Unlock()
 	interest = m
-	interestMu.Unlock()
+	if undated {
+		if err := saveInterest(); err != nil {
+			logError("Seerr email: ERROR writing %s — %v", interestPath, err)
+		}
+	}
+}
+
+// saveInterest writes the file; call with interestMu held.
+func saveInterest() error {
+	raw, _ := json.MarshalIndent(interest, "", "  ")
+	tmp := interestPath + ".tmp"
+	if err := os.WriteFile(tmp, raw, 0644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, interestPath)
+}
+
+// interestsOf are the titles a user is ticked for, and since when.
+func interestsOf(user int) map[string]time.Time {
+	interestMu.Lock()
+	defer interestMu.Unlock()
+	out := map[string]time.Time{}
+	for k, e := range interest {
+		if slices.Contains(e.Users, user) {
+			out[k] = e.Since[user]
+		}
+	}
+	return out
 }
 
 // interestedIn are the Seerr user ids ticked for a title.
@@ -85,24 +127,26 @@ func setInterested(key, title string, user int, on bool) error {
 	interestMu.Lock()
 	defer interestMu.Unlock()
 	var users []int
+	since := map[int]time.Time{}
 	old := interest[key]
 	if old != nil {
+		maps.Copy(since, old.Since)
 		users = slices.DeleteFunc(slices.Clone(old.Users), func(id int) bool { return id == user })
 	}
 	if on {
 		users = append(users, user)
+		if since[user].IsZero() {
+			since[user] = time.Now()
+		}
+	} else {
+		delete(since, user)
 	}
 	if len(users) == 0 {
 		delete(interest, key)
 	} else {
-		interest[key] = &interestEntry{Title: title, Users: users}
+		interest[key] = &interestEntry{Title: title, Users: users, Since: since}
 	}
-	raw, _ := json.MarshalIndent(interest, "", "  ")
-	tmp := interestPath + ".tmp"
-	err := os.WriteFile(tmp, raw, 0644)
-	if err == nil {
-		err = os.Rename(tmp, interestPath)
-	}
+	err := saveInterest()
 	if err != nil {
 		if delete(interest, key); old != nil {
 			interest[key] = old

@@ -6,10 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"maps"
 	"net/mail"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -24,6 +26,9 @@ import (
 // Whatever they did start is in their Continue Watching, so it's left out. For
 // a show that goes by episode: those that arrived after they last watched it
 // count, so someone who was up to date is told about the new ones.
+//
+// Titles they're ticked for as "Also interested" (see interested.go) count like
+// requests, but only what arrived since they were ticked.
 //
 // Plex's watch history only has what was watched to the end, so "started" is
 // read as the user themselves (their own token): Plex then says how far they
@@ -194,13 +199,16 @@ type remindTitle struct {
 	Tmdb  int
 	What  string // "Movie", "Season 2" or "S03E05–E06"
 	Added time.Time
+	// ticked as "Also interested", not requested
+	Interested bool
 }
 
-// waitingEpisodes are the episodes of the requested seasons they haven't
+// waitingEpisodes are the episodes of the requested seasons, and those added
+// from since on if they're ticked for the show (zero: they aren't), they haven't
 // started and that arrived after they last watched the show; what was there
 // before that is in their Continue Watching. added is the first one's, so the
 // ones after it don't each bring an email of their own.
-func waitingEpisodes(eps []remindItem, requested map[int]bool) (what string, added time.Time) {
+func waitingEpisodes(eps []remindItem, requested map[int]bool, since time.Time) (what string, added time.Time) {
 	var lastView int64
 	inPlex := map[int]int{}
 	for _, e := range eps {
@@ -210,7 +218,8 @@ func waitingEpisodes(eps []remindItem, requested map[int]bool) (what string, add
 	waiting := map[int][]epImport{}
 	var seasons []int
 	for _, e := range eps {
-		if !requested[e.Season] || e.started() || e.AddedAt <= lastView {
+		wanted := requested[e.Season] || !since.IsZero() && e.AddedAt >= since.Unix()
+		if !wanted || e.started() || e.AddedAt <= lastView {
 			continue
 		}
 		if waiting[e.Season] == nil {
@@ -273,14 +282,34 @@ func readRemindLibrary() (remindLibrary, error) {
 	return lib, nil
 }
 
-// waitingTitles are what the user requested, hasn't started and has a reminder
+// showTmdb is the TMDB id of a show in Plex, 0 if it isn't known.
+func (lib remindLibrary) showTmdb(tvdb int, requests []seerrTVReq) int {
+	for _, k := range lib[fmt.Sprintf("tvdb:%d", tvdb)] {
+		for key, keys := range lib {
+			if id, ok := strings.CutPrefix(key, "tv:"); ok && slices.Contains(keys, k) {
+				n, _ := strconv.Atoi(id)
+				return n
+			}
+		}
+	}
+	for _, r := range requests {
+		if r.Type == "tv" && r.Media.TvdbID == tvdb {
+			return r.Media.TmdbID
+		}
+	}
+	return 0
+}
+
+// waitingTitles are what the user requested or is ticked for (ticked: since
+// when, by interestShow / interestMovie), hasn't started and has a reminder
 // for in (from, to], newest first.
 // get reads a Plex list as that user.
-func waitingTitles(requests []seerrTVReq, user int, lib remindLibrary, get func(path string) ([]remindItem, error), from, to time.Time) ([]remindTitle, error) {
+func waitingTitles(requests []seerrTVReq, user int, ticked map[string]time.Time, lib remindLibrary, get func(path string) ([]remindItem, error), from, to time.Time) ([]remindTitle, error) {
 	type want struct {
 		title   remindTitle
 		keys    []string
 		seasons map[int]bool
+		since   time.Time // ticked; zero: not
 	}
 	wants := map[string]*want{}
 	var order []string
@@ -302,6 +331,29 @@ func waitingTitles(requests []seerrTVReq, user int, lib remindLibrary, get func(
 		for _, s := range r.Seasons {
 			w.seasons[s.SeasonNumber] = true
 		}
+	}
+	for _, k := range slices.Sorted(maps.Keys(ticked)) {
+		kind, num, _ := strings.Cut(k, ":")
+		id, _ := strconv.Atoi(num)
+		tmdb := id
+		if kind == "tv" { // ticked by TVDB id
+			tmdb = lib.showTmdb(id, requests)
+		}
+		if tmdb == 0 {
+			continue
+		}
+		key := fmt.Sprintf("%s:%d", kind, tmdb)
+		w := wants[key]
+		if w == nil {
+			keys := lib[key]
+			if len(keys) == 0 && kind == "tv" {
+				keys = lib[fmt.Sprintf("tvdb:%d", id)]
+			}
+			w = &want{title: remindTitle{TV: kind == "tv", Tmdb: tmdb, Interested: true}, keys: keys}
+			wants[key] = w
+			order = append(order, key)
+		}
+		w.since = ticked[k]
 	}
 
 	var out []remindTitle
@@ -328,7 +380,7 @@ func waitingTitles(requests []seerrTVReq, user int, lib remindLibrary, get func(
 		w.title.Name = items[0].Title
 		if w.title.TV {
 			w.title.Name = items[0].Show
-			if w.title.What, w.title.Added = waitingEpisodes(items, w.seasons); w.title.What == "" {
+			if w.title.What, w.title.Added = waitingEpisodes(items, w.seasons, w.since); w.title.What == "" {
 				continue
 			}
 		} else {
@@ -336,6 +388,9 @@ func waitingTitles(requests []seerrTVReq, user int, lib remindLibrary, get func(
 				continue
 			}
 			first := slices.MinFunc(items, func(a, b remindItem) int { return int(a.AddedAt - b.AddedAt) })
+			if w.title.Interested && first.AddedAt < w.since.Unix() {
+				continue // there already when they were ticked
+			}
 			w.title.What, w.title.Added = "Movie", time.Unix(first.AddedAt, 0)
 		}
 		if !reminderDue(w.title.Added, from, to) {
@@ -407,15 +462,27 @@ func sendReminders(names []string, since reminderState, now time.Time, done func
 // none because they can't get any, why says so.
 func userReminders(name string, requests []seerrTVReq, accounts map[int64]string, lib remindLibrary, plex *trackKeeper, from, to time.Time) (u seerrUser, titles []remindTitle, why string, err error) {
 	i := slices.IndexFunc(requests, func(r seerrTVReq) bool { return r.RequestedBy.is(name) })
-	if i < 0 {
-		return seerrUser{DisplayName: name}, nil, "they requested nothing", nil
+	if i >= 0 {
+		u = requests[i].RequestedBy
+	} else { // no requests, but they may be ticked for something
+		users, err := seerrUsersByID()
+		if err != nil {
+			return seerrUser{DisplayName: name}, nil, "", err
+		}
+		for _, x := range users {
+			if x.is(name) {
+				u = x
+			}
+		}
+		if u.ID == 0 {
+			return seerrUser{DisplayName: name}, nil, "they aren't a user in Seerr", nil
+		}
 	}
-	u = requests[i].RequestedBy
 	account := remindAccount(u, conf().CleanupRules, accounts)
 	if account == "" {
 		return u, nil, "they have no Plex account here, so what they started isn't known", nil
 	}
-	titles, err = waitingTitles(requests, u.ID, lib, func(path string) ([]remindItem, error) {
+	titles, err = waitingTitles(requests, u.ID, interestsOf(u.ID), lib, func(path string) ([]remindItem, error) {
 		var page struct {
 			MediaContainer struct {
 				Metadata []remindItem `json:"Metadata"`
@@ -440,7 +507,7 @@ func sendReminder(mailer *seerrMail, name string, requests []seerrTVReq, account
 		return nil
 	}
 	if len(titles) == 0 {
-		logSeerrDebug("Seerr email: no reminder for %s — nothing they requested is due one", u.name())
+		logSeerrDebug("Seerr email: no reminder for %s — nothing they requested or are interested in is due one", u.name())
 		return nil
 	}
 	if _, err := mail.ParseAddress(u.Email); err != nil {
@@ -515,6 +582,7 @@ func buildReminderEmail(m *seerrMail, u seerrUser, titles []remindTitle, shows [
 		Titles                                      []card
 		More                                        int
 	}
+	interested := slices.ContainsFunc(titles, func(t remindTitle) bool { return t.Interested })
 	if len(titles) == 1 {
 		name := shows[0].Name
 		if titles[0].TV {
@@ -523,7 +591,11 @@ func buildReminderEmail(m *seerrMail, u seerrUser, titles []remindTitle, shows [
 		v.Subject = fmt.Sprintf("Reminder: %s is ready to watch", name)
 		v.Intro = "This is ready to watch and you haven't started it yet:"
 	} else {
-		v.Subject = fmt.Sprintf("Reminder: %d titles you requested are ready to watch", len(titles))
+		yours := " you requested"
+		if interested {
+			yours = ""
+		}
+		v.Subject = fmt.Sprintf("Reminder: %d titles%s are ready to watch", len(titles), yours)
 		v.Intro = "These are ready to watch and you haven't started them yet:"
 	}
 	if n := u.name(); n != u.Email {
@@ -531,6 +603,9 @@ func buildReminderEmail(m *seerrMail, u seerrUser, titles []remindTitle, shows [
 	}
 	v.Preheader = v.Intro
 	v.Footer = fmt.Sprintf("You get this once a week while something you requested on %s isn't started.", m.appTitle)
+	if interested {
+		v.Footer = fmt.Sprintf("You get this once a week while something you requested or are marked as interested in on %s isn't started.", m.appTitle)
+	}
 	v.More = len(titles) - len(shows)
 
 	var images []emailImage
