@@ -445,8 +445,15 @@ func sendReminder(mailer *seerrMail, name string, requests []seerrTVReq, account
 		return err
 	}
 	var list []string
-	for _, s := range shows {
-		list = append(list, s.Name)
+	for i, s := range shows {
+		if titles[i].TV {
+			list = append(list, s.Name+" ("+titles[i].What+")")
+		} else {
+			list = append(list, s.Name)
+		}
+	}
+	if more := len(titles) - len(shows); more > 0 {
+		list = append(list, fmt.Sprintf("and %d more", more))
 	}
 	logSeerr("Seerr email: reminder sent to %s <%s> — %s: %s", u.name(), u.Email, plural(len(titles), "title"), strings.Join(list, ", "))
 	return nil
