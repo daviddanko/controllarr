@@ -861,7 +861,7 @@ func startTrackKeeper(events <-chan plexEvent) {
 		saved := settingsChanged()
 		if !conf().PlexTracks {
 			if k != nil {
-				logPlex("Plex: remember_tracks disabled")
+				logPlex("Plex: remembered tracks off")
 				k = nil
 			}
 			select {
@@ -878,7 +878,7 @@ func startTrackKeeper(events <-chan plexEvent) {
 					shows[id] = true
 				}
 			}
-			logPlex("Plex: remember_tracks enabled — %s loaded from %s", plural(len(shows), "saved show"), path)
+			logPlex("Plex: remembered tracks on — %s saved", plural(len(shows), "show"))
 		}
 		var due <-chan time.Time
 		if plexLive.Load() { // without Plex there's nothing to do
