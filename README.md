@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  Controllarr ties Prowlarr, Sonarr, Radarr, Plex, Seerr and qBittorrent together, takes the place of qbit_manage and Maintainerr, and handles the recurring jobs between them — on-demand indexer windows, upgrade and transcode notifications, scheduled Plex session kills, qbit_manage-style torrent maintenance, an upcoming-releases calendar, a Plex watch history, and Maintainerr-style cleanup collections — with a settings page to change it all while it runs.
+  Controllarr ties Prowlarr, Sonarr, Radarr, Plex, Seerr and qBittorrent together, takes the place of qbit_manage, Maintainerr and Plex-Auto-Languages, and handles the recurring jobs between them — on-demand indexer windows, upgrade and transcode notifications, scheduled Plex session kills, qbit_manage-style torrent maintenance, an upcoming-releases calendar, a Plex watch history, remembered audio and subtitle choices, and Maintainerr-style cleanup collections — with a settings page to change it all while it runs.
 </p>
 
 ---
@@ -34,7 +34,7 @@ Seerr emails a requester only when their season first arrives. For the users in 
 At set times, stops streams for chosen users with a message explaining why. `GET /plex/sessions` lists streams and `POST /plex/stop?session=<id>` stops one. An ntfy push can go out when a stream starts transcoding video.
 
 ### Plex — remembered audio and subtitles
-Replaces [Plex-Auto-Languages](https://github.com/JourneyDocker/Plex-Auto-Languages). Change the audio or subtitles while watching an episode, and the show's later episodes (new ones too) get the same, separately for each Plex user. Only your own change counts: an episode without that track gets the closest one, and yours once it's there. Off by default: turn on `plex.remember_tracks`, and stop Plex-Auto-Languages first.
+Replaces [Plex-Auto-Languages](https://github.com/JourneyDocker/Plex-Auto-Languages). Change the audio or subtitles while watching an episode, and the show's later episodes (new ones too) get the same, separately for each Plex user. Only your own change counts: an episode without that track gets the closest one, and yours once it's there. A choice is picked up near the end of the episode or when you stop it. Off by default: turn on `plex.remember_tracks`, and stop Plex-Auto-Languages first.
 
 ### Plex — watch history
 A lightweight Tautulli replacement. Each finished stream is appended to `/config/history/plays.jsonl`; `/history` shows what's playing now and every play by day, with posters, progress, stream type and filters. `?format=json` returns the raw records.
