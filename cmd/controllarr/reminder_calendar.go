@@ -2,7 +2,9 @@ package main
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -23,6 +25,75 @@ type comingReminder struct {
 	At    time.Time
 	User  string
 	Title remindTitle
+	Codes []reminderCode // Title.What the calendar's way (shows only)
+}
+
+// reminderCode is "3x05", "3x05–3x06" or "Season 2", each end with the colour
+// it has on the calendar.
+type reminderCode struct {
+	First, FirstKind string // kind: "premiere", "finale" or ""
+	Last, LastKind   string
+}
+
+var epCodeRe = regexp.MustCompile(`^S(\d+)E(\d+)(?:–E(\d+))?$`)
+
+// reminderCodes turns "S03E05–E06, Season 4" into the calendar's codes.
+// finales are the show's, by season and episode.
+func reminderCodes(what string, finales map[[2]int]string) []reminderCode {
+	var out []reminderCode
+	for _, part := range strings.Split(what, ", ") {
+		m := epCodeRe.FindStringSubmatch(part)
+		if m == nil {
+			out = append(out, reminderCode{First: part})
+			continue
+		}
+		season, _ := strconv.Atoi(m[1])
+		code := func(episode string) (string, string) {
+			n, _ := strconv.Atoi(episode)
+			_, kind := sonarrBadge(sonarrCalEpisode{SeasonNumber: season, EpisodeNumber: n, FinaleType: finales[[2]int{season, n}]})
+			return fmt.Sprintf("%dx%02d", season, n), kind
+		}
+		var c reminderCode
+		c.First, c.FirstKind = code(m[2])
+		if m[3] != "" {
+			c.Last, c.LastKind = code(m[3])
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+// addReminderCodes fills in Codes. Which episodes are finales only Sonarr
+// knows; without it they just aren't red.
+func addReminderCodes(list []comingReminder) {
+	var series []sonarrSeries
+	if conf().SonarrURL != "" && slices.ContainsFunc(list, func(c comingReminder) bool { return c.Title.TV }) {
+		var err error
+		if series, err = sonarrAllSeries(); err != nil {
+			logCalendarDebug("Calendar: no finales for the reminders — %v", err)
+		}
+	}
+	finales := map[int]map[[2]int]string{} // by TMDB id
+	for i := range list {
+		t := list[i].Title
+		if !t.TV {
+			continue
+		}
+		if finales[t.Tmdb] == nil {
+			f := map[[2]int]string{}
+			finales[t.Tmdb] = f
+			if n := slices.IndexFunc(series, func(s sonarrSeries) bool { return t.Tmdb != 0 && s.TmdbID == t.Tmdb }); n >= 0 {
+				var eps []sonarrCalEpisode
+				if err := arrGet(conf().SonarrURL, conf().SonarrAPIKey, fmt.Sprintf("/api/v3/episode?seriesId=%d", series[n].ID), &eps); err != nil {
+					logCalendarDebug("Calendar: no finales for %s — %v", t.Name, err)
+				}
+				for _, e := range eps {
+					f[[2]int{e.SeasonNumber, e.EpisodeNumber}] = e.FinaleType
+				}
+			}
+		}
+		list[i].Codes = reminderCodes(t.What, finales[t.Tmdb])
+	}
 }
 
 var (
@@ -86,6 +157,7 @@ func forecastReminders(now time.Time) ([]comingReminder, error) {
 			out = append(out, comingReminder{At: reminderNext(t.Added, now), User: u.name(), Title: t})
 		}
 	}
+	addReminderCodes(out)
 	return out, nil
 }
 
@@ -100,6 +172,7 @@ type reminderRow struct {
 	TV    bool
 	Name  string
 	What  string // "Season 2", "S03E05–E06"; nothing for a movie
+	Codes []reminderCode
 	Users string
 }
 
@@ -125,7 +198,7 @@ func groupReminders(list []comingReminder, now time.Time) map[string]*reminderDa
 		}
 		row := reminderRow{TV: c.Title.TV, Name: c.Title.Name, Users: c.User}
 		if row.TV {
-			row.What = c.Title.What
+			row.What, row.Codes = c.Title.What, c.Codes
 			d.TV = true
 		} else {
 			d.Movie = true
@@ -145,8 +218,7 @@ func groupReminders(list []comingReminder, now time.Time) map[string]*reminderDa
 
 // reminderHTML sits in the day's heading; the template is what the card shows.
 const reminderHTML = `<button type="button" class="rem" aria-label="Reminder emails, {{.When}}"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7.5l6.8 4.8a3 3 0 0 0 3.4 0l6.8-4.8"/></svg><template><div class="mc-t">Reminder emails</div><div class="mc-m">{{.When}}</div>
-<div class="rm-l">{{range .Rows}}<div class="{{if .TV}}tv{{else}}movie{{end}}"><b>{{.Name}}</b>{{if .What}} <span>{{.What}}</span>{{end}}<small>{{.Users}}</small></div>{{end}}</div>
-<div class="rm-n">Left out if started by then</div></template></button>`
+<div class="rm-l">{{range .Rows}}<div class="{{if .TV}}tv{{else}}movie{{end}}"><b>{{.Name}}</b>{{range $i, $c := .Codes}}{{if $i}},{{end}} <span class="rm-c"><span class="{{.FirstKind}}">{{.First}}</span>{{if .Last}}<span class="rdash">–</span><span class="{{.LastKind}}">{{.Last}}</span>{{end}}</span>{{end}}<small>{{.Users}}</small></div>{{end}}</div></template></button>`
 
 const reminderCSS = `
 /* a day reminder emails go out: a dim envelope at the end of its heading */
@@ -163,9 +235,11 @@ html[data-f="tv"] .rm-l .movie, html[data-f="movie"] .rm-l .tv { display: none; 
 .rm-l { margin-top: .55rem; }
 .rm-l > div + div { margin-top: .4rem; }
 .rm-l b { font-weight: 600; }
-.rm-l span { color: var(--ep-mid); font-weight: 700; font-variant-numeric: tabular-nums; }
+.rm-l .rm-c { white-space: nowrap; color: var(--ep-mid); font-weight: 700; font-variant-numeric: tabular-nums; }
+.rm-l .premiere { color: var(--ep-pre); }
+.rm-l .finale { color: var(--ep-fin); }
+.rm-l .rdash { color: var(--text-faint); margin: 0 .1em; }
 .rm-l small { display: block; font-size: .72rem; color: var(--text-dim); }
-.rm-n { margin-top: .7rem; font-size: .72rem; color: var(--text-faint); }
 #mcard:has(.rm-l) { width: 17rem; }
 @media (max-width: 760px) {
   .rem { margin: -.6rem -.6rem -.6rem auto; padding: .7rem .6rem; }
