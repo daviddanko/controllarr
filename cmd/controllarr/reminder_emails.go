@@ -182,6 +182,7 @@ func startReminders() {
 // remindItem is a movie or an episode in Plex, as one user sees it.
 type remindItem struct {
 	Title        string `json:"title"`
+	Year         int    `json:"year"`
 	Show         string `json:"grandparentTitle"`
 	Season       int    `json:"parentIndex"`
 	Episode      int    `json:"index"`
@@ -197,6 +198,8 @@ type remindTitle struct {
 	Name  string // as Plex has it
 	TV    bool
 	Tmdb  int
+	Key   string // Plex's rating key, and a movie's year: for its poster
+	Year  int
 	What  string // "Movie", "Season 2" or "S03E05–E06"
 	Added time.Time
 	// ticked as "Also interested", not requested
@@ -372,6 +375,9 @@ func waitingTitles(requests []seerrTVReq, user int, ticked map[string]time.Time,
 			if err != nil {
 				return nil, err
 			}
+			if w.title.Key == "" && len(got) > 0 {
+				w.title.Key = k
+			}
 			items = append(items, got...)
 		}
 		if len(items) == 0 {
@@ -388,6 +394,7 @@ func waitingTitles(requests []seerrTVReq, user int, ticked map[string]time.Time,
 				continue
 			}
 			first := slices.MinFunc(items, func(a, b remindItem) int { return int(a.AddedAt - b.AddedAt) })
+			w.title.Year = items[0].Year
 			if w.title.Interested && first.AddedAt < w.since.Unix() {
 				continue // there already when they were ticked
 			}

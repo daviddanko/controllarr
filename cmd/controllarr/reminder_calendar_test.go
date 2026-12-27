@@ -12,16 +12,17 @@ import (
 func TestGroupReminders(t *testing.T) {
 	now := time.Date(2026, 12, 27, 15, 0, 0, 0, time.Local)
 	day := func(d int) time.Time { return time.Date(2026, 12, d, 12, 0, 0, 0, time.Local) }
-	show := remindTitle{Name: "Show", TV: true, What: "S03E05–E06"}
+	show := remindTitle{Name: "Show", TV: true, What: "S03E05–E06", Key: "7"}
+	sp, mp := "/history/poster?key=7&show=Show&v="+posterVersion, "/history/poster?key=8&movie=Movie&v="+posterVersion+"&year=1966"
 	codes := []reminderCode{{First: "3x05", Last: "3x06", LastKind: "finale"}}
-	movie := remindTitle{Name: "Movie", What: "Movie"}
+	movie := remindTitle{Name: "Movie", What: "Movie", Key: "8", Year: 1966}
 	got := groupReminders([]comingReminder{{At: day(27), User: "Ann", Title: movie}, {At: day(31), User: "Ann", Title: show, Codes: codes}, {At: day(31), User: "Bob", Title: movie}, {At: day(31), User: "Bob", Title: show, Codes: codes}, {At: day(29), User: "Bob", Title: movie}},
 		[]comingReminder{{At: day(24), User: "Ann", Title: movie}}, now)
 	want := map[string]*reminderDay{
-		"2026-12-24": {When: "Thu 24 Dec, 12:00", Sent: true, Movie: true, Rows: []reminderRow{{Name: "Movie", Users: "Ann"}}},
-		"2026-12-29": {When: "Tue 29 Dec, 12:00", Movie: true, Rows: []reminderRow{{Name: "Movie", Users: "Bob"}}},
+		"2026-12-24": {When: "Thu 24 Dec, 12:00", Movie: true, Rows: []reminderRow{{Name: "Movie", Users: []reminderUser{{"Ann", true}}, Poster: mp}}},
+		"2026-12-29": {When: "Tue 29 Dec, 12:00", Movie: true, Rows: []reminderRow{{Name: "Movie", Users: []reminderUser{{"Bob", false}}, Poster: mp}}},
 		"2026-12-31": {When: "Thu 31 Dec, 12:00", TV: true, Movie: true, Rows: []reminderRow{
-			{Name: "Movie", Users: "Bob"}, {TV: true, Name: "Show", What: "S03E05–E06", Codes: codes, Users: "Ann, Bob"}}},
+			{Name: "Movie", Users: []reminderUser{{"Bob", false}}, Poster: mp}, {TV: true, Name: "Show", What: "S03E05–E06", Codes: codes, Users: []reminderUser{{"Ann", false}, {"Bob", false}}, Poster: sp}}},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v", got)
@@ -61,16 +62,16 @@ func TestSentReminders(t *testing.T) {
 	setupSentReminders() // a restart
 	d := groupReminders(nil, sentReminders, now)
 	day := d[now.Format("2006-01-02")]
-	if len(d) != 1 || day == nil || !day.Sent || len(day.Rows) != 2 || day.Rows[1].Codes[0].First != "3x05" {
+	if len(d) != 1 || day == nil || len(day.Rows) != 2 || !day.Rows[0].Users[0].Sent || day.Rows[1].Codes[0].First != "3x05" {
 		t.Errorf("got %+v", day)
 	}
-	// something still to come that day: not green yet
+	// someone else's is still to come that day: only Ann has a tick
 	later := []comingReminder{{At: now.Add(time.Second), User: "Bob", Title: remindTitle{Name: "Film"}}}
-	if day := groupReminders(later, sentReminders, now)[later[0].At.Format("2006-01-02")]; day.Sent {
-		t.Error("green with one still to come")
+	if day = groupReminders(later, sentReminders, now)[now.Format("2006-01-02")]; !reflect.DeepEqual(day.Rows[0].Users, []reminderUser{{"Ann", true}, {"Bob", false}}) && now.Add(time.Second).Day() == now.Day() {
+		t.Errorf("users %+v", day.Rows[0].Users)
 	}
 	var b strings.Builder
-	if err := template.Must(template.New("").Parse(reminderHTML)).Execute(&b, day); err != nil || !strings.Contains(b.String(), `class="rem sent"`) || strings.Contains(b.String(), "mc-t") {
+	if err := template.Must(template.New("").Parse(reminderHTML)).Execute(&b, day); err != nil || !strings.Contains(b.String(), `Ann<svg class="tick"`) || strings.Contains(b.String(), `Bob<svg`) {
 		t.Errorf("%v: %s", err, b.String())
 	}
 }

@@ -20,7 +20,8 @@ import (
 // only, not the weekly ones after it. What users haven't started takes a Plex
 // read per title, so it's looked up every hour rather than for each page; the
 // email itself looks again when it's sent. Once it's out the envelope stays on
-// its day, in green, with what was in the email (kept in reminders-sent.json).
+// its day with what was in the email, a tick after who got it (kept in
+// reminders-sent.json).
 
 const forecastEvery = time.Hour
 
@@ -214,17 +215,33 @@ func forecastReminders(now time.Time) ([]comingReminder, error) {
 // reminderDay is what one day's envelope tells.
 type reminderDay struct {
 	When      string // "Thu 31 Dec, 12:00"
-	Sent      bool   // all of it went out
 	TV, Movie bool   // for the Shows/Movies filter
 	Rows      []reminderRow
 }
 
 type reminderRow struct {
-	TV    bool
-	Name  string
-	What  string // "Season 2", "S03E05–E06"; nothing for a movie
-	Codes []reminderCode
-	Users string
+	TV     bool
+	Name   string
+	What   string // "Season 2", "S03E05–E06"; nothing for a movie
+	Codes  []reminderCode
+	Users  []reminderUser
+	Poster string // as on /history: saved, so it's there after a cleanup too
+}
+
+type reminderUser struct {
+	Name string
+	Sent bool
+}
+
+func reminderPoster(t remindTitle) string {
+	if t.TV {
+		return posterURL(playRecord{Type: "episode", RatingKey: t.Key, Show: t.Name})
+	}
+	r := playRecord{Type: "movie", RatingKey: t.Key, Title: t.Name}
+	if t.Year > 0 {
+		r.Media = fmt.Sprintf("%s (%d)", t.Name, t.Year)
+	}
+	return posterURL(r)
 }
 
 // remindersByDay are the reminders sent and still to come, by day ("2006-01-02").
@@ -242,11 +259,11 @@ func groupReminders(coming, sent []comingReminder, now time.Time) map[string]*re
 		key := at.Format("2006-01-02")
 		d := days[key]
 		if d == nil {
-			d = &reminderDay{When: at.Format("Mon 2 Jan, 15:04"), Sent: true}
+			d = &reminderDay{When: at.Format("Mon 2 Jan, 15:04")}
 			days[key] = d
 		}
-		d.Sent = d.Sent && sent
-		row := reminderRow{TV: c.Title.TV, Name: c.Title.Name, Users: c.User}
+		user := reminderUser{c.User, sent}
+		row := reminderRow{TV: c.Title.TV, Name: c.Title.Name, Users: []reminderUser{user}, Poster: reminderPoster(c.Title)}
 		if row.TV {
 			row.What, row.Codes = c.Title.What, c.Codes
 			d.TV = true
@@ -255,7 +272,7 @@ func groupReminders(coming, sent []comingReminder, now time.Time) map[string]*re
 		}
 		i := slices.IndexFunc(d.Rows, func(r reminderRow) bool { return r.TV == row.TV && r.Name == row.Name && r.What == row.What })
 		if i >= 0 {
-			d.Rows[i].Users += ", " + c.User
+			d.Rows[i].Users = append(d.Rows[i].Users, user)
 		} else {
 			d.Rows = append(d.Rows, row)
 		}
@@ -275,29 +292,34 @@ func groupReminders(coming, sent []comingReminder, now time.Time) map[string]*re
 }
 
 // reminderHTML sits in the day's heading; the template is what the card shows.
-const reminderHTML = `<button type="button" class="rem{{if .Sent}} sent{{end}}" aria-label="Reminder{{if .Sent}} sent{{end}}, {{.When}}"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7.5l6.8 4.8a3 3 0 0 0 3.4 0l6.8-4.8"/></svg><template><div class="rm-l">{{range .Rows}}<div class="{{if .TV}}tv{{else}}movie{{end}}"><b>{{.Name}}</b>{{range $i, $c := .Codes}}{{if $i}},{{end}} <span class="rm-c"><span class="{{.FirstKind}}">{{.First}}</span>{{if .Last}}<span class="rdash">–</span><span class="{{.LastKind}}">{{.Last}}</span>{{end}}</span>{{end}}<small>{{.Users}}</small></div>{{end}}</div></template></button>`
+const reminderHTML = `<button type="button" class="rem" aria-label="Reminder, {{.When}}"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7.5l6.8 4.8a3 3 0 0 0 3.4 0l6.8-4.8"/></svg><template><div class="rm-l">{{range .Rows}}<div class="{{if .TV}}tv{{else}}movie{{end}}"><span class="rm-p">{{if .Poster}}<img src="{{.Poster}}" alt="">{{end}}</span><div><b>{{.Name}}</b>
+<div class="rm-w">{{if .TV}}{{range $i, $c := .Codes}}{{if $i}}, {{end}}<span class="rm-c"><span class="{{.FirstKind}}">{{.First}}</span>{{if .Last}}<span class="rdash">–</span><span class="{{.LastKind}}">{{.Last}}</span>{{end}}</span>{{end}}{{else}}Movie{{end}}</div>
+<div class="rm-u">{{range $i, $u := .Users}}{{if $i}}, {{end}}<span class="nw">{{.Name}}{{if .Sent}}<svg class="tick" viewBox="0 0 16 16" role="img" aria-label="Sent"><path d="M3.5 8.4l2.9 2.9 6.1-6.3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>{{end}}</span>{{end}}</div></div></div>{{end}}</div></template></button>`
 
 const reminderCSS = `
-/* a day reminder emails go out: a dim envelope at the end of its heading, green once they did */
+/* a day reminder emails go out: a dim envelope at the end of its heading */
 .rem {
   display: block; flex: none; align-self: center; margin: -.4rem -.3rem -.4rem auto; padding: .4rem;
-  background: none; border: 0; border-radius: 8px; color: #818cf8; opacity: .6; cursor: pointer;
+  background: none; border: 0; border-radius: 8px; color: var(--today); opacity: .6; cursor: pointer;
   -webkit-tap-highlight-color: transparent; transition: opacity .15s ease;
 }
-.rem.sent { color: var(--done); }
 .rem:hover, .rem:focus-visible { opacity: 1; }
 .rem svg { display: block; }
 /* invisible, not gone: Today's pill next to it on phones keeps its place */
 html[data-f="tv"] .cell:not(.rem-tv) .rem, html[data-f="movie"] .cell:not(.rem-movie) .rem { visibility: hidden; }
 html[data-f="tv"] .rm-l .movie, html[data-f="movie"] .rm-l .tv { display: none; }
-.rm-l > div + div { margin-top: .4rem; }
+.rm-l > div { display: flex; align-items: center; gap: .75rem; }
+.rm-l > div + div { margin-top: .6rem; }
+.rm-p { flex: none; width: 44px; height: 66px; border-radius: 6px; overflow: hidden; background: var(--surface-2); }
+.rm-p img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .rm-l b { font-weight: 600; }
-.rm-l .rm-c { white-space: nowrap; color: var(--ep-mid); font-size: .66rem; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+.rm-w { font-size: .66rem; font-weight: 700; letter-spacing: .02em; font-variant-numeric: tabular-nums; color: var(--text-faint); }
+.rm-c { white-space: nowrap; color: var(--ep-mid); }
 .rm-l .premiere { color: var(--ep-pre); }
 .rm-l .finale { color: var(--ep-fin); }
 .rm-l .rdash { color: var(--text-faint); margin: 0 .1em; }
-.rm-l small { display: block; font-size: inherit; color: var(--text-dim); }
-#mcard:has(.rm-l) { width: 17rem; }
+.rm-u { color: var(--text-dim); }
+#mcard:has(.rm-l) { width: max-content; max-width: min(23rem, calc(100vw - 1rem)); padding: .7rem 1rem .7rem .7rem; }
 @media (max-width: 760px) {
   .rem { margin: -.6rem -.6rem -.6rem auto; padding: .7rem .6rem; }
   .rem svg { width: 17px; height: 17px; }
