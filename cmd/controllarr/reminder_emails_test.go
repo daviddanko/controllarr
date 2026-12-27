@@ -121,6 +121,10 @@ func TestWaitingTitlesAndEmail(t *testing.T) {
 	if e.Subject != "Reminder: 3 titles you requested are ready to watch" || len(e.Images) != 2 {
 		t.Errorf("%q, %d images", e.Subject, len(e.Images))
 	}
+	one := buildReminderEmail(m, seerrUser{DisplayName: "Ann"}, []remindTitle{{TV: true, What: "S03E05–E06"}}, []*seerrShow{{Name: "The Show"}})
+	if one.Subject != "Reminder: The Show (S03E05–E06) is ready to watch" || !strings.Contains(one.HTML, ">S03E05–E06<") || !strings.Contains(one.Text, "The Show (S03E05–E06)") {
+		t.Errorf("one show: %q\n%s", one.Subject, one.Text)
+	}
 }
 
 func TestRemindAccount(t *testing.T) {
