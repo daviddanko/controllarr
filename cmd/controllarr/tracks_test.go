@@ -21,6 +21,7 @@ type fakePlex struct {
 	eps      []tkEpisode
 	sel      map[string]map[int64]trackSet // by token, part
 	puts     int
+	reads    int // of an episode
 	fail     bool
 	sessions string
 	events   chan string
@@ -38,7 +39,7 @@ func aud(id int64, lang string) tkStream {
 
 func episode(season, n int, streams ...tkStream) tkEpisode {
 	key := season*100 + n
-	e := tkEpisode{RatingKey: strconv.Itoa(key), Type: "episode", Show: "The Wire", ShowKey: "9", ShowGUID: "plex://show/w", Season: season, Episode: n}
+	e := tkEpisode{RatingKey: strconv.Itoa(key), Type: "episode", Show: "The Wire", ShowKey: "9", ShowGUID: "plex://show/w", Season: season, Episode: n, Duration: 3600_000}
 	e.Media = make([]struct {
 		Parts []tkPart `json:"Part"`
 	}, 1)
@@ -90,6 +91,7 @@ func newFakePlex(t *testing.T, eps ...tkEpisode) (*fakePlex, *trackKeeper) {
 			return
 		}
 		ids := strings.TrimPrefix(r.URL.Path, "/library/metadata/")
+		f.reads++
 		var out []tkEpisode
 		for _, e := range f.eps {
 			leaves := ids == "9/allLeaves"
@@ -163,7 +165,14 @@ func (f *fakePlex) want(t *testing.T, token string, part, audio, sub int64) {
 func (f *fakePlex) watch(user, name string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.sessions = fmt.Sprintf(`{"MediaContainer":{"Metadata":[{"sessionKey":"1","type":"episode","User":{"id":%q,"title":%q}}]}}`, user, name)
+	var l []string
+	for _, e := range f.eps {
+		l = append(l, fmt.Sprintf(`{"sessionKey":"1","ratingKey":%q,"type":"episode","User":{"id":%q,"title":%q}}`, e.RatingKey, user, name))
+	}
+	f.sessions = `{"MediaContainer":{"Metadata":[` + strings.Join(l, ",") + `]}}`
+	sessionListMu.Lock()
+	sessionListAt = time.Time{} // from the test before
+	sessionListMu.Unlock()
 }
 
 func wire() []tkEpisode {
@@ -190,7 +199,9 @@ func TestTracksRememberTheChoiceNotTheFallback(t *testing.T) {
 	startOn(f, "owner")
 	startOn(f, "kid")
 	f.watch("1", "me")
-	play := func(ep, state string) { k.onPlaying(plexPlaying{"1", plexID(ep), state}) }
+	play := func(ep, state string) {
+		k.onPlaying(plexPlaying{SessionKey: "1", RatingKey: plexID(ep), State: state}, time.Now())
+	}
 
 	// only playing changes nothing
 	play("501", "playing")
@@ -245,7 +256,9 @@ func TestTracksChosenBeforePlayingAndReplacedFiles(t *testing.T) {
 	f, k := newFakePlex(t, wire()...)
 	startOn(f, "kid")
 	f.watch("77", "kid")
-	play := func(ep, state string) { k.onPlaying(plexPlaying{"1", plexID(ep), state}) }
+	play := func(ep, state string) {
+		k.onPlaying(plexPlaying{SessionKey: "1", RatingKey: plexID(ep), State: state}, time.Now())
+	}
 	play("501", "playing")
 	f.choose("kid", 501, 11, 13)
 	play("501", "stopped")
@@ -271,7 +284,7 @@ func TestTracksChosenBeforePlayingAndReplacedFiles(t *testing.T) {
 	f.eps[4] = episode(6, 1, aud(61, "eng"), emb(62), ext(63))
 	f.mu.Unlock()
 	f.choose("kid", 601, 61, 62)
-	play("601", "playing")
+	k.checkQuiet(time.Now().Add(5 * time.Minute))
 	if p := k.shows["77"]["plex://show/w"].Sub; !p.Off {
 		t.Fatalf("a replaced file became the choice: %+v", p)
 	}
@@ -285,10 +298,10 @@ func TestTracksRetry(t *testing.T) {
 	f, k := newFakePlex(t, wire()...)
 	startOn(f, "owner")
 	f.watch("1", "me")
-	k.onPlaying(plexPlaying{"1", "501", "playing"})
+	k.onPlaying(plexPlaying{SessionKey: "1", RatingKey: "501", State: "playing"}, time.Now())
 	f.choose("owner", 501, 11, 13)
 	f.fail = true
-	k.onPlaying(plexPlaying{"1", "501", "playing"})
+	k.onPlaying(plexPlaying{SessionKey: "1", RatingKey: "501", State: "stopped"}, time.Now())
 	k.runDue(later())
 	if len(k.due) != 1 {
 		t.Fatalf("not queued again: %v", k.due)
@@ -332,36 +345,85 @@ func TestTracksFind(t *testing.T) {
 	}
 }
 
-func TestTracksOverTheEventStream(t *testing.T) {
+// An episode is looked at when it starts, near its end and at the stop.
+func TestTracksLooksAsLittleAsNeeded(t *testing.T) {
 	f, k := newFakePlex(t, wire()...)
-	k.settle = 0
 	startOn(f, "owner")
 	f.watch("1", "me")
+	looks := func() int { f.mu.Lock(); defer f.mu.Unlock(); return f.reads }
+	play := func(sec int64, state string) {
+		k.onPlaying(plexPlaying{SessionKey: "1", RatingKey: "501", State: state, ViewOffset: sec * 1000}, time.Now())
+	}
+	for sec := int64(0); sec < 3000; sec += 10 {
+		play(sec, "playing")
+	}
+	play(1000, "paused")
+	if looks() != 1 {
+		t.Fatalf("%d looks before the end, want 1", looks())
+	}
+	f.choose("owner", 501, 11, 13)
+	for sec := int64(3240); sec < 3600; sec += 10 {
+		play(sec, "playing")
+	}
+	if looks() != 2 || len(k.due) != 1 {
+		t.Fatalf("%d looks near the end, %d to do", looks(), len(k.due))
+	}
+	play(3600, "stopped")
+	if looks() != 3 {
+		t.Fatalf("%d looks in all, want 3", looks())
+	}
+}
+
+func TestTracksOverTheEventStream(t *testing.T) {
+	f, k := newFakePlex(t, wire()...)
+	startOn(f, "owner")
+	f.watch("1", "me")
+	got := make(chan plexEvent, 10)
 	done := make(chan error, 1)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	go func() { done <- k.follow(ctx) }()
-	ev := "event: playing\ndata: {\"PlaySessionStateNotification\":{\"sessionKey\":\"1\",\"ratingKey\":\"501\",\"state\":\"playing\"}}\n\n"
-	f.events <- ev
-	time.Sleep(300 * time.Millisecond) // read before the change
+	go func() { done <- readPlexEvents(ctx, func(e plexEvent) { got <- e }) }()
+	next := func() plexEvent {
+		select {
+		case e := <-got:
+			return e
+		case <-ctx.Done():
+			t.Fatal("no event")
+			return plexEvent{}
+		}
+	}
+	if e := next(); !e.up || !plexLive.Load() {
+		t.Fatalf("not up: %+v", e)
+	}
+	ev := "event: playing\ndata: {\"PlaySessionStateNotification\":{\"sessionKey\":\"1\",\"ratingKey\":\"501\",\"state\":\"%s\"}}\n\n"
+	f.events <- fmt.Sprintf(ev, "playing")
+	k.onEvent(next())
 	f.choose("owner", 501, 11, 13)
-	f.events <- ev
-	time.Sleep(500 * time.Millisecond)
+	f.events <- fmt.Sprintf(ev, "stopped")
+	k.onEvent(next())
+	k.runDue(time.Now())
 	f.want(t, "owner", 502, 21, 23)
+	f.events <- "event: transcodeSession.start\ndata: {}\n\n"
+	if e := next(); !e.transcode {
+		t.Fatalf("transcode: %+v", e)
+	}
 	close(f.events)
 	if err := <-done; err == nil {
 		t.Fatal("the end of the stream went unnoticed")
 	}
+	if e := next(); !e.down || plexLive.Load() {
+		t.Fatalf("not down: %+v", e)
+	}
 }
 
 func TestParsePlexEvent(t *testing.T) {
-	if got := parsePlexEvent([]byte(`{"NotificationContainer":{"TimelineEntry":[{"identifier":"com.plexapp.plugins.library","itemID":"5","type":4,"state":5},{"identifier":"com.plexapp.plugins.library","itemID":6,"type":4,"state":5},{"identifier":"com.plexapp.plugins.library","itemID":"7","type":4,"state":3},{"identifier":"com.plexapp.plugins.library","itemID":"8","type":1,"state":5}]}}`)); len(got) != 2 || got[0].episode != "5" || got[1].episode != "6" {
+	if got := parsePlexEvent("", []byte(`{"NotificationContainer":{"TimelineEntry":[{"identifier":"com.plexapp.plugins.library","itemID":"5","type":4,"state":5},{"identifier":"com.plexapp.plugins.library","itemID":6,"type":4,"state":5},{"identifier":"com.plexapp.plugins.library","itemID":"7","type":4,"state":3},{"identifier":"com.plexapp.plugins.library","itemID":"8","type":1,"state":5}]}}`)); len(got) != 2 || got[0].episode != "5" || got[1].episode != "6" {
 		t.Fatalf("%+v", got)
 	}
-	if got := parsePlexEvent([]byte(`{"PlaySessionStateNotification":[{"sessionKey":3,"ratingKey":"4","state":"playing"}]}`)); len(got) != 1 || got[0].play.SessionKey != "3" {
+	if got := parsePlexEvent("", []byte(`{"PlaySessionStateNotification":[{"sessionKey":3,"ratingKey":"4","state":"playing"}]}`)); len(got) != 1 || got[0].play.SessionKey != "3" {
 		t.Fatalf("%+v", got)
 	}
-	if got := parsePlexEvent([]byte(`{}`)); got != nil {
+	if got := parsePlexEvent("", []byte(`{}`)); got != nil {
 		t.Fatalf("ping: %+v", got)
 	}
 }

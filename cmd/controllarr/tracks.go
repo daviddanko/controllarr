@@ -1,8 +1,6 @@
 package main
 
 import (
-	"bufio"
-	"context"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
@@ -26,9 +24,10 @@ import (
 // is a choice; an episode without the wanted track gets the closest one, and
 // the right one once it turns up.
 //
-// Plex pushes what happens over one open connection (its event stream), so
-// nothing is polled. One goroutine does all the work, so nothing here is
-// locked. Kept in tracks.json, per user and show.
+// Nothing is polled: Plex says what happens (plex_events.go), and an episode's
+// tracks are read when it starts, near its end and when it stops. One
+// goroutine does all the work, so nothing here is locked. Kept in tracks.json,
+// per user and show.
 
 const (
 	tracksSettle    = 5 * time.Second  // after a choice, before the other episodes are set (trying out several)
@@ -36,8 +35,9 @@ const (
 	tracksRetry     = 5 * time.Minute
 	tracksFullEvery = 24 * time.Hour  // every show checked again, for anything missed
 	tracksBatch     = 50              // episodes read per request
-	tracksQuiet     = 2 * time.Minute // Plex pings every ~15s: silent this long, the connection is dead
-	tracksMaxWait   = 5 * time.Minute // between tries while Plex is down
+	tracksQuiet     = 2 * time.Minute // a stream nothing was heard of for this long is looked at once: it may have ended without a word
+	tracksNearEnd   = 90              // % of the episode: looked at then, so the next one is ready if it follows by itself
+	tracksForget    = 24 * time.Hour  // streams never heard of again
 )
 
 // trackPick is a chosen track, described so it can be found in other episodes.
@@ -104,6 +104,7 @@ type tkEpisode struct {
 	ShowGUID  string `json:"grandparentGuid"`
 	Season    int    `json:"parentIndex"`
 	Episode   int    `json:"index"`
+	Duration  int64  `json:"duration"` // ms
 	Media     []struct {
 		Parts []tkPart `json:"Part"`
 	} `json:"Media"`
@@ -285,6 +286,10 @@ type playing struct {
 	other     bool // not an episode
 	ratingKey string
 	tracks    map[int64]trackSet // what it plays with, by file; nil = not read yet
+	duration  int64              // ms
+	heard     time.Time          // the last word from Plex about it
+	nearEnd   bool               // looked at near the end
+	quiet     bool               // looked at since it went quiet
 }
 
 type syncJob struct{ user, show string }
@@ -453,144 +458,39 @@ func (k *trackKeeper) setTrack(user string, part int64, kind int, id int64) erro
 	return k.request("PUT", user, fmt.Sprintf("/library/parts/%d?%s=%d&allParts=1", part, param, id), nil)
 }
 
-// ── What Plex says happened ───────────────────────────────────────────────────
-
-type plexPlaying struct {
-	SessionKey plexID `json:"sessionKey"`
-	RatingKey  plexID `json:"ratingKey"`
-	State      string `json:"state"`
-}
-
-// plexEvent is one thing to act on: a stream's progress (every ~10 seconds
-// while it plays), or an episode that's new or changed.
-type plexEvent struct {
-	play    *plexPlaying
-	episode string
-}
-
-// oneOrMany reads a JSON object or a list of them: Plex has sent both.
-func oneOrMany[T any](raw json.RawMessage) []T {
-	var many []T
-	if json.Unmarshal(raw, &many) == nil {
-		return many
-	}
-	var one T
-	if len(raw) > 0 && json.Unmarshal(raw, &one) == nil {
-		return []T{one}
-	}
-	return nil
-}
-
-func parsePlexEvent(data []byte) []plexEvent {
-	type body struct {
-		Playing  json.RawMessage `json:"PlaySessionStateNotification"`
-		Timeline json.RawMessage `json:"TimelineEntry"`
-	}
-	var msg struct {
-		body
-		Container *body `json:"NotificationContainer"`
-	}
-	if json.Unmarshal(data, &msg) != nil {
-		return nil
-	}
-	b := msg.body
-	if msg.Container != nil {
-		b = *msg.Container
-	}
-	var out []plexEvent
-	for _, p := range oneOrMany[plexPlaying](b.Playing) {
-		if p.SessionKey != "" && p.RatingKey != "" {
-			out = append(out, plexEvent{play: &p})
-		}
-	}
-	for _, t := range oneOrMany[struct {
-		Identifier string `json:"identifier"`
-		ItemID     plexID `json:"itemID"`
-		Type       int    `json:"type"`
-		State      int    `json:"state"`
-	}](b.Timeline) {
-		// 4: an episode; 5: Plex is done with it
-		if t.Identifier == "com.plexapp.plugins.library" && t.Type == 4 && t.State == 5 && t.ItemID != "" {
-			out = append(out, plexEvent{episode: string(t.ItemID)})
-		}
-	}
-	return out
-}
-
-// readPlexEvents sends what happens to events until the connection ends.
-func readPlexEvents(ctx context.Context, connected func(), events chan<- plexEvent) error {
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, "GET", conf().PlexURL+"/:/eventsource/notifications", nil)
-	if err != nil {
-		return err
-	}
-	req.Header.Set("X-Plex-Token", conf().PlexToken)
-	req.Header.Set("X-Plex-Client-Identifier", "controllarr")
-	req.Header.Set("Accept", "text/event-stream")
-	// not the default client: its timeout would end the stream
-	tr := http.DefaultTransport.(*http.Transport).Clone()
-	tr.ResponseHeaderTimeout = 30 * time.Second
-	defer tr.CloseIdleConnections()
-	resp, err := (&http.Client{Transport: tr}).Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return plexStatusError(resp.StatusCode)
-	}
-	connected()
-	quiet := time.AfterFunc(tracksQuiet, cancel)
-	defer quiet.Stop()
-	sc := bufio.NewScanner(resp.Body)
-	sc.Buffer(make([]byte, 0, 16<<10), 4<<20)
-	for sc.Scan() {
-		quiet.Reset(tracksQuiet)
-		data, ok := strings.CutPrefix(sc.Text(), "data:")
-		if !ok {
-			continue
-		}
-		for _, e := range parsePlexEvent([]byte(data)) {
-			select {
-			case events <- e:
-			case <-ctx.Done():
-				return ctx.Err()
-			}
-		}
-	}
-	if err := sc.Err(); err != nil {
-		return err
-	}
-	return io.EOF
-}
-
 // ── Watching ──────────────────────────────────────────────────────────────────
 
-func (k *trackKeeper) onPlaying(p plexPlaying) {
-	s := k.streams[string(p.SessionKey)]
+// onPlaying gets a word on a stream every ~10 seconds, but only looks at its
+// tracks when it matters: at the start, near the end and at the stop.
+func (k *trackKeeper) onPlaying(p plexPlaying, now time.Time) {
+	key := string(p.SessionKey)
+	s := k.streams[key]
 	if s == nil || s.ratingKey != string(p.RatingKey) {
 		if p.State == "stopped" {
-			delete(k.streams, string(p.SessionKey))
+			delete(k.streams, key)
 			return
 		}
 		s = &playing{ratingKey: string(p.RatingKey)}
-		k.streams[string(p.SessionKey)] = s
+		k.streams[key] = s
 	}
+	s.heard, s.quiet = now, false
 	if s.user == "" {
-		live, found, err := findPlexSession(string(p.SessionKey))
+		live, found, err := streamInfo(key, s.ratingKey)
 		if err != nil || !found || live.User.ID == "" {
-			logPlexDebug("Plex tracks: don't know yet who stream %s is — %v", p.SessionKey, err)
-			return // the next event tries again
+			logPlexDebug("Plex tracks: don't know yet who stream %s is — %v", key, err)
+			return // the next word on it tries again
 		}
 		s.user, s.name, s.other = string(live.User.ID), live.User.Title, live.Type != "episode"
 		k.names[s.user] = s.name
 	}
-	if !s.other {
-		k.checkStream(s)
+	nearEnd := !s.nearEnd && s.duration > 0 && p.ViewOffset*100 >= s.duration*tracksNearEnd
+	if !s.other && (s.tracks == nil || nearEnd || p.State == "stopped") {
+		if k.checkStream(s) && nearEnd {
+			s.nearEnd = true
+		}
 	}
 	if p.State == "stopped" {
-		delete(k.streams, string(p.SessionKey))
+		delete(k.streams, key)
 		for job := range k.due { // the next episode may be about to start
 			if job.user == s.user {
 				k.due[job] = time.Time{}
@@ -599,15 +499,32 @@ func (k *trackKeeper) onPlaying(p plexPlaying) {
 	}
 }
 
+// checkQuiet looks once at streams Plex went quiet about: a player that
+// drops off the network doesn't always say it stopped.
+func (k *trackKeeper) checkQuiet(now time.Time) {
+	for key, s := range k.streams {
+		switch silent := now.Sub(s.heard); {
+		case silent >= tracksForget:
+			delete(k.streams, key)
+		case silent >= tracksQuiet && !s.quiet:
+			s.quiet = true
+			if s.user != "" && !s.other && s.tracks != nil {
+				k.checkStream(s)
+			}
+		}
+	}
+}
+
 // checkStream sees whether the user changed a track since the last look, and
-// if so remembers it.
-func (k *trackKeeper) checkStream(s *playing) {
+// if so remembers it. False: Plex didn't say.
+func (k *trackKeeper) checkStream(s *playing) bool {
 	eps, err := k.items(s.user, "/library/metadata/"+s.ratingKey)
 	if err != nil || len(eps) == 0 {
 		logPlexDebug("Plex tracks: couldn't read what %s is playing — %v", s.name, err)
-		return
+		return false
 	}
 	e := eps[0]
+	s.duration = e.Duration
 	known := k.shows[s.user][e.showID()]
 	now := map[int64]trackSet{}
 	audio, sub := false, false
@@ -634,7 +551,7 @@ func (k *trackKeeper) checkStream(s *playing) {
 		if first {
 			logPlexDebug("Plex tracks: following %s — %s S%02dE%02d", s.name, e.Show, e.Season, e.Episode)
 		}
-		return
+		return true
 	}
 
 	if known == nil {
@@ -678,6 +595,7 @@ func (k *trackKeeper) checkStream(s *playing) {
 	k.save()
 	logPlex("Plex tracks: %s chose %s in %s S%02dE%02d", s.name, strings.Join(chose, " and "), e.Show, e.Season, e.Episode)
 	k.due[syncJob{s.user, e.showID()}] = time.Now().Add(k.settle)
+	return true
 }
 
 // ── Setting the later episodes ────────────────────────────────────────────────
@@ -873,64 +791,47 @@ func (k *trackKeeper) nextDue() time.Duration {
 			next = at
 		}
 	}
+	for _, s := range k.streams {
+		at := s.heard.Add(tracksQuiet)
+		if s.quiet {
+			at = s.heard.Add(tracksForget)
+		}
+		if at.Before(next) {
+			next = at
+		}
+	}
 	return max(time.Until(next), 0)
 }
 
 func (k *trackKeeper) onEvent(e plexEvent) {
-	if e.play != nil {
-		k.onPlaying(*e.play)
-		return
-	}
-	if len(k.shows) > 0 {
+	switch {
+	case e.play != nil:
+		k.onPlaying(*e.play, time.Now())
+	case e.episode != "" && len(k.shows) > 0:
 		if _, ok := k.changed[e.episode]; !ok {
 			k.changed[e.episode] = time.Now().Add(tracksNewSettle)
 		}
-	}
-}
-
-// follow works through one connection to Plex, until it ends.
-func (k *trackKeeper) follow(ctx context.Context) error {
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	events := make(chan plexEvent, 256)
-	up, ended := make(chan struct{}), make(chan error, 1)
-	go func() { ended <- readPlexEvents(ctx, func() { close(up) }, events) }()
-	select {
-	case <-up:
-	case err := <-ended:
-		return err
-	}
-	k.streams = map[string]*playing{} // a restarted Plex counts its streams from 1 again
-	if time.Since(k.fullAt) > time.Hour {
+	case e.up && time.Since(k.fullAt) > time.Hour, e.lost:
 		k.queueAll()
 	}
-	logPlex("Plex tracks: on — listening for audio and subtitle changes")
-	for {
-		wait := time.NewTimer(k.nextDue())
-		select {
-		case e := <-events:
-			k.onEvent(e)
-		case <-wait.C:
-			if time.Since(k.fullAt) >= tracksFullEvery {
-				k.queueAll()
-			}
-			k.runDue(time.Now())
-		case err := <-ended:
-			wait.Stop()
-			return err
-		}
-		wait.Stop()
-	}
 }
 
-// startTrackKeeper runs while plex.remember_tracks is on.
-func startTrackKeeper() {
+// work does everything that's due now.
+func (k *trackKeeper) work(now time.Time) {
+	if now.Sub(k.fullAt) >= tracksFullEvery {
+		k.queueAll()
+	}
+	k.checkQuiet(now)
+	k.runDue(now)
+}
+
+// startTrackKeeper works while plex.remember_tracks is on.
+func startTrackKeeper(events <-chan plexEvent) {
 	path := filepath.Join("config", "tracks.json")
 	if logFilePath != "" {
 		path = filepath.Join(filepath.Dir(logFilePath), "tracks.json")
 	}
 	var k *trackKeeper
-	fails := 0
 	for {
 		saved := settingsChanged()
 		if !conf().PlexTracks {
@@ -938,44 +839,26 @@ func startTrackKeeper() {
 				logPlex("Plex tracks: off")
 				k = nil
 			}
-			fails = 0
-			<-saved
+			select {
+			case <-saved:
+			case <-events:
+			}
 			continue
 		}
 		if k == nil {
 			k = newTrackKeeper(path)
+			logPlex("Plex tracks: on")
 		}
-		ctx, cancel := context.WithCancel(context.Background())
-		go func() { // switched off on /settings
-			defer cancel()
-			for conf().PlexTracks {
-				select {
-				case <-saved:
-					saved = settingsChanged()
-				case <-ctx.Done():
-					return
-				}
-			}
-		}()
-		began := time.Now()
-		err := k.follow(ctx)
-		cancel()
-		if !conf().PlexTracks {
-			continue
+		var due <-chan time.Time
+		if plexLive.Load() { // without Plex there's nothing to do
+			due = time.After(k.nextDue())
 		}
-		if time.Since(began) > time.Minute {
-			fails = 0 // it had been up
-		}
-		wait := min(reconnectDelay(fails), tracksMaxWait)
-		log := logPlex
-		if fails > 0 {
-			log = logPlexDebug // said once
-		}
-		fails++
-		log("Plex tracks: no connection — %v. Trying again in %s", err, formatDuration(wait))
 		select {
-		case <-time.After(wait):
-		case <-settingsChanged():
+		case e := <-events:
+			k.onEvent(e)
+		case <-due:
+			k.work(time.Now())
+		case <-saved:
 		}
 	}
 }

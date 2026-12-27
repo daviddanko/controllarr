@@ -1,20 +1,17 @@
 package main
 
-import "strconv"
+import (
+	"strconv"
+	"time"
+)
 
 // ── Plex transcode notifications ──────────────────────────────────────────────
 //
-// Fed by the session poll in history.go (the same /status/sessions call the
-// Plex dashboard makes), it sends an
+// Fed by the watcher (watcher.go), it sends an
 // ntfy message whenever a stream switches into video transcoding and again
 // when it stops. A player that keeps transcoding into the next episode (or
 // any other title) is reported once more for the new title. Audio
 // transcoding is deliberately ignored.
-
-// transcodeForgetAfter is how many polls a stream may be missing before its
-// state is dropped. Changing quality can restart the stream, so it may vanish
-// for a poll; keeping the state lets the switch back still be reported.
-const transcodeForgetAfter = 3
 
 type PlexTranscode struct {
 	VideoDecision string `json:"videoDecision"` // transcode, copy, directplay
@@ -29,8 +26,8 @@ func (t *PlexTranscode) transcoding() bool {
 
 type transcodeState struct {
 	transcoding bool
-	media       string // what the player was last seen playing
-	missed      int
+	media       string    // what the player was last seen playing
+	missing     time.Time // as in activePlay; kept for streamGoneAfter, so a switch back is still reported
 }
 
 // transcodeStates is keyed by user + player rather than sessionKey, because a
@@ -66,7 +63,7 @@ func notifyTranscode(s PlexSession, transcoding bool) {
 	}
 }
 
-func checkTranscodes(sessions []PlexSession) {
+func checkTranscodes(sessions []PlexSession, now time.Time) {
 	// Quitting and reopening a player (e.g. Plex for Mac) leaves the dead
 	// session listed for a while next to the new one, both under the same
 	// user + player key. Only the newest (highest sessionKey) counts, or the
@@ -81,33 +78,36 @@ func checkTranscodes(sessions []PlexSession) {
 	live := map[string]bool{}
 	for key, s := range newest {
 		live[key] = true
-		now := s.TranscodeSession.transcoding()
+		on := s.TranscodeSession.transcoding()
 		media := mediaID(s)
 		st, known := transcodeStates[key]
 		switch {
 		case !known:
 			// A stream that starts in original quality isn't news.
-			transcodeStates[key] = &transcodeState{transcoding: now, media: media}
-			if now {
+			transcodeStates[key] = &transcodeState{transcoding: on, media: media}
+			if on {
 				notifyTranscode(s, true)
 			}
-		case st.transcoding != now:
-			st.transcoding, st.media, st.missed = now, media, 0
-			notifyTranscode(s, now)
-		case now && st.media != media:
+		case st.transcoding != on:
+			st.transcoding, st.media, st.missing = on, media, time.Time{}
+			notifyTranscode(s, on)
+		case on && st.media != media:
 			// Still transcoding, but on to the next episode (or another
 			// title): report each one once.
-			st.media, st.missed = media, 0
+			st.media, st.missing = media, time.Time{}
 			notifyTranscode(s, true)
 		default:
-			st.media, st.missed = media, 0
+			st.media, st.missing = media, time.Time{}
 		}
 	}
 	for k, st := range transcodeStates {
 		if live[k] {
 			continue
 		}
-		if st.missed++; st.missed >= transcodeForgetAfter {
+		if st.missing.IsZero() {
+			st.missing = now
+		}
+		if now.Sub(st.missing) >= streamGoneAfter {
 			delete(transcodeStates, k)
 		}
 	}

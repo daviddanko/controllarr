@@ -9,30 +9,30 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
 // ── Plex watch history ────────────────────────────────────────────────────────
 //
-// A lightweight stand-in for Tautulli's history: the session poll that drives
-// the transcode alerts also follows each stream, and when it ends one line is
+// A lightweight stand-in for Tautulli's history: the watcher that drives the
+// transcode alerts (watcher.go) also follows each stream, and when it ends one line is
 // appended to history/plays.jsonl (JSON Lines: one JSON object per line, so a
 // play is a cheap append) next to controllarr.log. Each line is one session;
 // /history joins sessions that resume the same item into one play,
 // listed on each day it was watched. Kept forever (a line is ~350 bytes).
 
-const sessionPollInterval = 30 * time.Second
+// sessionInterval is how often the streams playing are gone over. That takes
+// no request to Plex (see watcher.go).
+const sessionInterval = 30 * time.Second
 
-// historyEndAfter is how many polls a stream may be missing before it counts as
-// finished. A quality change restarts the stream, so it can vanish for a poll.
-const historyEndAfter = 3
+// streamGoneAfter is how long a stream may be missing before it counts as
+// finished. A quality change restarts the stream, so it can vanish for a moment.
+const streamGoneAfter = 2 * sessionInterval
 
 // historyMinPlayed drops plays too short to be worth keeping (a misclick, a
 // trailer, scrubbing through to find something).
@@ -107,7 +107,7 @@ type activePlay struct {
 	rec        playRecord
 	sessionKey string // for the Stop button
 	lastPoll   time.Time
-	missed     int
+	missing    time.Time // when it was first missing; zero: it is there
 	state      string
 	stateSince time.Time // when it last changed state, for "Paused · 14m"
 	gone       bool      // missing from Plex's last session list, or stopped here: off Now playing
@@ -214,13 +214,13 @@ func trackHistory(sessions []PlexSession, now time.Time) {
 			// never more than the time that passed: a pause adds nothing, a
 			// seek forward only the real time. The gap is capped so a stalled
 			// poll (Plex down, host asleep) isn't counted as hours.
-			gap := min(now.Sub(ap.lastPoll), 2*sessionPollInterval)
+			gap := min(now.Sub(ap.lastPoll), 2*sessionInterval)
 			if moved := time.Duration(s.ViewOffset-ap.pollOffset) * time.Millisecond; moved > 0 {
 				ap.rec.PlayedSec += int64(min(moved, gap).Seconds())
 			}
 		}
 		ap.pollOffset = s.ViewOffset
-		ap.lastPoll, ap.missed, ap.sessionKey, ap.gone = now, 0, s.SessionKey, false
+		ap.lastPoll, ap.missing, ap.sessionKey, ap.gone = now, time.Time{}, s.SessionKey, false
 		ap.setState(s.Player.State, now)
 		ap.rec.Stop = now
 		ap.offset, ap.duration, ap.offsetAt = s.ViewOffset, s.Duration, now
@@ -247,7 +247,10 @@ func trackHistory(sessions []PlexSession, now time.Time) {
 			continue
 		}
 		ap.gone = true
-		if ap.missed++; ap.missed >= historyEndAfter {
+		if ap.missing.IsZero() {
+			ap.missing = now
+		}
+		if now.Sub(ap.missing) >= streamGoneAfter {
 			delete(historyActive, key)
 			saveRecord(ap.rec)
 		}
@@ -306,39 +309,6 @@ func readHistory() ([]playRecord, error) {
 		}
 	}
 	return recs, sc.Err()
-}
-
-// startSessionWatcher is the one Plex session poll: it feeds the transcode
-// alerts (when enabled) and the watch history.
-func startSessionWatcher() {
-	sig := make(chan os.Signal, 1)
-	signal.Notify(sig, syscall.SIGTERM, syscall.SIGINT)
-	go func() {
-		<-sig
-		flushHistory()
-		os.Exit(0)
-	}()
-	for {
-		// transcode alerts can be switched on /settings
-		transcodes := conf().NtfyURL != "" && conf().PlexTranscodeNotify
-		if !transcodes && !conf().PlexHistory {
-			time.Sleep(sessionPollInterval)
-			continue
-		}
-		sessions, err := getPlexSessions()
-		if err != nil {
-			// Connectivity problems are alerted by the Plex reconnect loop.
-			logPlexDebug("Plex: session poll failed — %v", err)
-		} else {
-			if transcodes {
-				checkTranscodes(sessions)
-			}
-			if conf().PlexHistory {
-				trackHistory(sessions, time.Now())
-			}
-		}
-		time.Sleep(sessionPollInterval)
-	}
 }
 
 // setupHistory picks the history file (in /config/history) and reports it.
