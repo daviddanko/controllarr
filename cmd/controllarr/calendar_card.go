@@ -693,9 +693,10 @@ const cardCSS = `
 const cardJS = `<script>
 // a title's details: beside its day and level with the day's top (with its
 // poster, for one further down the day), to the right or else the left; under
-// or over it when neither side has room (phones)
+// or over it when neither side has room (phones). A day's reminder envelope
+// opens in it too, from its own template
 (function () {
-  var items = document.querySelectorAll('.item[data-card]');
+  var items = document.querySelectorAll('.item[data-card], .rem');
   if (!items.length) return;
   var card = document.createElement('div');
   card.id = 'mcard';
@@ -707,10 +708,10 @@ const cardJS = `<script>
     if (b && b.height && b.top > vh / 2) vh = b.top; // stay clear of the phone's tab bar
     var r = a.getBoundingClientRect(), cell = a.closest('.cell');
     if (vw > 760 && cell) {
-      var c = cell.getBoundingClientRect(), first = r.top - a.parentNode.getBoundingClientRect().top < 2;
+      var c = cell.getBoundingClientRect(), pw = a.querySelector('.pw'), first = !pw || r.top - a.parentNode.getBoundingClientRect().top < 2;
       // a poster under the mouse is lifted 3px and grown 4% (a.item:hover .pw): level with where its top
       // ends up, and 1.5px more as the card's border is too dark to see: its inside is what looks level
-      var lift = a.matches(':hover') ? 4.5 + a.querySelector('.pw').offsetHeight * .02 : 0;
+      var lift = pw && a.matches(':hover') ? 4.5 + pw.offsetHeight * .02 : 0;
       r = { left: c.left, right: c.right, top: first ? c.top : r.top - lift, bottom: r.bottom };
     }
     var w = card.offsetWidth, h = card.offsetHeight, x, y;
@@ -734,10 +735,11 @@ const cardJS = `<script>
     stay();
     if (cur === a && card.classList.contains('on')) return;
     cur = a;
-    fetch('/calendar/card?' + a.dataset.card).then(function (res) {
+    var own = a.querySelector('template');
+    (own ? Promise.resolve(own.innerHTML) : fetch('/calendar/card?' + a.dataset.card).then(function (res) {
       if (!res.ok) throw 0;
       return res.text();
-    }).then(function (html) {
+    })).then(function (html) {
       if (cur !== a) return; // moved on meanwhile
       card.innerHTML = html;
       notes();

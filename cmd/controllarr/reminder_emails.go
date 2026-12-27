@@ -56,17 +56,20 @@ func reminderSlot(t time.Time) time.Time {
 // reminderDue says whether something added then has a reminder in (from, to]:
 // at the first midday once it's a week old, and every 7 days from there.
 func reminderDue(added, from, to time.Time) bool {
+	return !reminderNext(added, from).After(to)
+}
+
+// reminderNext is the first reminder after from for something added then.
+func reminderNext(added, from time.Time) time.Time {
 	week := added.AddDate(0, 0, 7)
 	slot := reminderSlot(week)
 	if slot.Before(week) {
 		slot = slot.AddDate(0, 0, 1)
 	}
-	for ; !slot.After(to); slot = slot.AddDate(0, 0, 7) {
-		if slot.After(from) {
-			return true
-		}
+	for !slot.After(from) {
+		slot = slot.AddDate(0, 0, 7)
 	}
-	return false
+	return slot
 }
 
 // reminderState is up to when each user (by name, lower case) was dealt with.
@@ -173,17 +176,20 @@ func startReminders() {
 
 // remindItem is a movie or an episode in Plex, as one user sees it.
 type remindItem struct {
-	Season       int   `json:"parentIndex"`
-	Episode      int   `json:"index"`
-	AddedAt      int64 `json:"addedAt"`
-	ViewCount    int   `json:"viewCount"`
-	ViewOffset   int64 `json:"viewOffset"` // how far they got, ms
-	LastViewedAt int64 `json:"lastViewedAt"`
+	Title        string `json:"title"`
+	Show         string `json:"grandparentTitle"`
+	Season       int    `json:"parentIndex"`
+	Episode      int    `json:"index"`
+	AddedAt      int64  `json:"addedAt"`
+	ViewCount    int    `json:"viewCount"`
+	ViewOffset   int64  `json:"viewOffset"` // how far they got, ms
+	LastViewedAt int64  `json:"lastViewedAt"`
 }
 
 func (i remindItem) started() bool { return i.ViewCount > 0 || i.ViewOffset > 0 }
 
 type remindTitle struct {
+	Name  string // as Plex has it
 	TV    bool
 	Tmdb  int
 	What  string // "Movie", "Season 2" or "S03E05–E06"
@@ -319,7 +325,9 @@ func waitingTitles(requests []seerrTVReq, user int, lib remindLibrary, get func(
 		if len(items) == 0 {
 			continue // not in Plex (yet, or any more)
 		}
+		w.title.Name = items[0].Title
 		if w.title.TV {
+			w.title.Name = items[0].Show
 			if w.title.What, w.title.Added = waitingEpisodes(items, w.seasons); w.title.What == "" {
 				continue
 			}
@@ -395,19 +403,19 @@ func sendReminders(names []string, since reminderState, now time.Time, done func
 	return errors.Join(failed...)
 }
 
-func sendReminder(mailer *seerrMail, name string, requests []seerrTVReq, accounts map[int64]string, lib remindLibrary, plex *trackKeeper, from, now time.Time) error {
+// userReminders are the titles name has a reminder for in (from, to]. With
+// none because they can't get any, why says so.
+func userReminders(name string, requests []seerrTVReq, accounts map[int64]string, lib remindLibrary, plex *trackKeeper, from, to time.Time) (u seerrUser, titles []remindTitle, why string, err error) {
 	i := slices.IndexFunc(requests, func(r seerrTVReq) bool { return r.RequestedBy.is(name) })
 	if i < 0 {
-		logSeerrDebug("Seerr email: no reminder for %s — they requested nothing", name)
-		return nil
+		return seerrUser{DisplayName: name}, nil, "they requested nothing", nil
 	}
-	u := requests[i].RequestedBy
+	u = requests[i].RequestedBy
 	account := remindAccount(u, conf().CleanupRules, accounts)
 	if account == "" {
-		logSeerrDebug("Seerr email: no reminder for %s — they have no Plex account here, so what they started isn't known", u.name())
-		return nil
+		return u, nil, "they have no Plex account here, so what they started isn't known", nil
 	}
-	titles, err := waitingTitles(requests, u.ID, lib, func(path string) ([]remindItem, error) {
+	titles, err = waitingTitles(requests, u.ID, lib, func(path string) ([]remindItem, error) {
 		var page struct {
 			MediaContainer struct {
 				Metadata []remindItem `json:"Metadata"`
@@ -415,9 +423,21 @@ func sendReminder(mailer *seerrMail, name string, requests []seerrTVReq, account
 		}
 		err := plex.request("GET", account, path, &page)
 		return page.MediaContainer.Metadata, err
-	}, from, now)
+	}, from, to)
 	if err != nil {
-		return fmt.Errorf("reading Plex as them — %w", err)
+		return u, nil, "", fmt.Errorf("reading Plex as them — %w", err)
+	}
+	return u, titles, "", nil
+}
+
+func sendReminder(mailer *seerrMail, name string, requests []seerrTVReq, accounts map[int64]string, lib remindLibrary, plex *trackKeeper, from, now time.Time) error {
+	u, titles, why, err := userReminders(name, requests, accounts, lib, plex, from, now)
+	if err != nil {
+		return err
+	}
+	if why != "" {
+		logSeerrDebug("Seerr email: no reminder for %s — %s", u.name(), why)
+		return nil
 	}
 	if len(titles) == 0 {
 		logSeerrDebug("Seerr email: no reminder for %s — nothing they requested is due one", u.name())
