@@ -235,11 +235,11 @@ html[data-f="tv"] .rm-l .movie, html[data-f="movie"] .rm-l .tv { display: none; 
 .rm-l { margin-top: .55rem; }
 .rm-l > div + div { margin-top: .4rem; }
 .rm-l b { font-weight: 600; }
-.rm-l .rm-c { white-space: nowrap; color: var(--ep-mid); font-weight: 700; font-variant-numeric: tabular-nums; }
+.rm-l .rm-c { white-space: nowrap; color: var(--ep-mid); font-size: .66rem; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
 .rm-l .premiere { color: var(--ep-pre); }
 .rm-l .finale { color: var(--ep-fin); }
 .rm-l .rdash { color: var(--text-faint); margin: 0 .1em; }
-.rm-l small { display: block; font-size: .72rem; color: var(--text-dim); }
+.rm-l small { display: block; font-size: inherit; color: var(--text-dim); }
 #mcard:has(.rm-l) { width: 17rem; }
 @media (max-width: 760px) {
   .rem { margin: -.6rem -.6rem -.6rem auto; padding: .7rem .6rem; }
