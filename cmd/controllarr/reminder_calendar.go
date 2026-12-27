@@ -144,7 +144,7 @@ func groupReminders(list []comingReminder, now time.Time) map[string]*reminderDa
 }
 
 // reminderHTML sits in the day's heading; the template is what the card shows.
-const reminderHTML = `<button type="button" class="rem" aria-label="Reminder emails, {{.When}}"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7.5l8.5 6 8.5-6"/></svg><template><div class="mc-t">Reminder emails</div><div class="mc-m">{{.When}}</div>
+const reminderHTML = `<button type="button" class="rem" aria-label="Reminder emails, {{.When}}"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7.5l6.8 4.8a3 3 0 0 0 3.4 0l6.8-4.8"/></svg><template><div class="mc-t">Reminder emails</div><div class="mc-m">{{.When}}</div>
 <div class="rm-l">{{range .Rows}}<div class="{{if .TV}}tv{{else}}movie{{end}}"><b>{{.Name}}</b>{{if .What}} <span>{{.What}}</span>{{end}}<small>{{.Users}}</small></div>{{end}}</div>
 <div class="rm-n">Left out if started by then</div></template></button>`
 

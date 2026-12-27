@@ -116,11 +116,10 @@ aside.rail { view-transition-name: rail; }
 }
 `
 
-// Cleanup's bin is Lucide's trash-2 (lucide.dev, ISC licence).
 var tabbarPages = []struct{ path, label, color, icon string }{
 	{"/calendar", "Calendar", "#1ea7e0", `<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>`},
 	{"/history", "History", "#ffd166", `<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>`},
-	{"/cleanup", "Cleanup", "#ff8a5b", `<path d="M10 11v6M14 11v6M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>`},
+	{"/cleanup", "Cleanup", "#ff8a5b", `<path d="M4.5 6.5h15M9 6.5V5.2a1.7 1.7 0 0 1 1.7-1.7h2.6A1.7 1.7 0 0 1 15 5.2v1.3M6.3 6.5l.9 11.6a2.6 2.6 0 0 0 2.6 2.4h4.4a2.6 2.6 0 0 0 2.6-2.4l.9-11.6"/>`},
 	{"/logs", "Logs", "#6ed8a3", `<path d="M5 6.5h14M5 12h14M5 17.5h9"/>`},
 	{"/settings", "Settings", "#ff6b6b", `<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>`},
 }
