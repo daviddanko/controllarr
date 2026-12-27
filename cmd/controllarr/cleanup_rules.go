@@ -101,7 +101,7 @@ func boolean(b bool) *customSpec {
 func cleanupCollections(s cleanupRuleSettings) []*cleanupCollection {
 	movies := &cleanupCollection{ID: "movies", Name: "Movies", DeleteAfterDays: s.MovieDelay, Action: "delete"}
 	movies.sections = append(movies.sections, ruleSection{
-		Label: "Whoever requested it watched it",
+		Label: "Requester watched it",
 		Rules: []ruleSpec{cond("", "Plex.seenBy", "CONTAINS_ALL", "Seerr.addUser", nil)},
 	})
 	if s.Owner != "" && s.SharedUser != "" {
@@ -145,7 +145,7 @@ func cleanupCollections(s cleanupRuleSettings) []*cleanupCollection {
 					cond("", "Plex.sw_viewedEpisodes", "EQUALS", "", num(0)),
 					cond("AND", "Plex.sw_lastEpisodeAddedAt", "BEFORE", "", days(s.SeasonAgeDays)),
 				}},
-			{Label: "Whoever requested it watched it all", Op: "OR",
+			{Label: "Requester watched it all", Op: "OR",
 				Rules: []ruleSpec{cond("", "Plex.sw_allEpisodesSeenBySinceAdded", "CONTAINS_ALL", "Seerr.addUser", nil)}},
 		}
 		if s.Owner != "" && s.SharedUser != "" {

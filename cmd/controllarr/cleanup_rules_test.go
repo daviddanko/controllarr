@@ -181,3 +181,43 @@ func TestCuRuleGroups(t *testing.T) {
 		t.Fatalf("single first rule: %v", g)
 	}
 }
+
+// Seerr keeps requests after a delete: only the newest one counts.
+func TestFillSeerrNewestRequest(t *testing.T) {
+	day := func(n int) time.Time { return time.Date(2026, 1, n, 0, 0, 0, 0, time.UTC) }
+	req := func(user string, status, d int, seasons ...int) seerrRequest {
+		r := seerrRequest{Status: status, created: day(d)}
+		r.RequestedBy.PlexUsername = user
+		for _, n := range seasons {
+			r.Seasons = append(r.Seasons, struct {
+				SeasonNumber int `json:"seasonNumber"`
+			}{n})
+		}
+		return r
+	}
+	reqs := map[string][]seerrRequest{
+		"movie:1": {req("bob", 5, 1), req("amy", 5, 9)},
+		"movie:2": {req("bob", 5, 1), req("amy", seerrDeclined, 9)},
+		"movie:3": {req("bob", seerrDeclined, 1)},
+		"tv:4":    {req("bob", 5, 1, 1), req("amy", 5, 9, 2)},
+	}
+	for _, c := range []struct {
+		typ          string
+		tmdb, season int
+		user         string
+		date         time.Time
+	}{
+		{"movie", 1, -1, "amy", day(9)},
+		{"movie", 2, -1, "bob", day(1)},
+		{"movie", 3, -1, "bob", day(1)},
+		{"tv", 4, 1, "bob", day(1)},
+		{"tv", 4, 2, "amy", day(9)},
+		{"tv", 4, 3, "", time.Time{}},
+	} {
+		var f itemFacts
+		fillSeerr(&f, reqs, c.typ, c.tmdb, c.season, true)
+		if got := fmt.Sprint(f.Requesters); got != fmt.Sprintf("[%s]", c.user) || !f.RequestDate.Equal(c.date) {
+			t.Errorf("%s %d season %d: got %s %v, want %s %v", c.typ, c.tmdb, c.season, got, f.RequestDate, c.user, c.date)
+		}
+	}
+}

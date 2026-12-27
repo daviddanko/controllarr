@@ -274,7 +274,7 @@ func seerrGet(path string, out interface{}) error {
 }
 
 // seerrRequests returns every request, keyed "movie:<tmdb>" / "tv:<tmdb>",
-// oldest first (Maintainerr's requestDate is the oldest request's).
+// oldest first.
 func seerrRequests() (map[string][]seerrRequest, error) {
 	var all []seerrRequest
 	const take = 100
@@ -483,27 +483,33 @@ func snapshotMovies(secKey string, names map[int64]string, requests map[string][
 	return out, nil
 }
 
-// fillSeerr sets the request facts. season < 0 means "any" (movies).
+// fillSeerr sets the request facts. season < 0 means "any" (movies). Only the
+// newest request counts (Maintainerr takes them all, and the oldest one's
+// date): Seerr keeps requests after a delete, and whoever asked for an earlier
+// copy won't watch it again. A declined request only counts if there's no other.
 func fillSeerr(f *itemFacts, requests map[string][]seerrRequest, typ string, tmdb, season int, seerr bool) {
 	if !seerr || tmdb == 0 {
 		f.SeerrUnknown = true
 		return
 	}
-	set := map[string]bool{}
-	var users []string
-	for _, r := range requests[fmt.Sprintf("%s:%d", typ, tmdb)] {
+	var newest *seerrRequest
+	reqs := requests[fmt.Sprintf("%s:%d", typ, tmdb)] // oldest first
+	for i := range reqs {
+		r := &reqs[i]
 		if season >= 0 && !r.hasSeason(season) {
 			continue
 		}
-		if f.RequestDate.IsZero() {
-			f.RequestDate = r.created
-		}
-		if u := r.user(); u != "" && !set[u] {
-			set[u] = true
-			users = append(users, u)
+		if newest == nil || r.Status != seerrDeclined || newest.Status == seerrDeclined {
+			newest = r
 		}
 	}
-	f.Requesters = users
+	if newest == nil {
+		return
+	}
+	f.RequestDate = newest.created
+	if u := newest.user(); u != "" {
+		f.Requesters = []string{u}
+	}
 }
 
 func snapshotSeasons(secKey string, names map[int64]string, requests map[string][]seerrRequest, series []sonarrSeries, seerr bool) ([]*cleanupItem, error) {
