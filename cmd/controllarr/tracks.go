@@ -626,6 +626,7 @@ func (k *trackKeeper) syncShow(job syncJob) error {
 		}
 	}
 	changed, before := 0, len(t.Set)
+	given := map[int]string{} // the tracks set, by kind, for the log
 	touched := false
 	seen := map[int64]bool{}
 	defer func() {
@@ -673,7 +674,14 @@ func (k *trackKeeper) syncShow(job syncJob) error {
 						}
 						return err
 					}
-					moved = moved || *d.cur != id
+					if *d.cur != id {
+						moved = true
+						l := p.pickOf(d.kind, id).Label
+						if was, ok := given[d.kind]; ok && was != l {
+							l = d.want.Label + " or the closest to it"
+						}
+						given[d.kind] = l
+					}
 					*d.set = id
 				}
 				if set != old {
@@ -707,7 +715,14 @@ func (k *trackKeeper) syncShow(job syncJob) error {
 		}
 	}
 	if changed > 0 {
-		logPlex("Plex tracks: %s — set %s for %s", t.Show, plural(changed, "later episode"), k.name(job.user))
+		var to []string
+		if l, ok := given[streamAudio]; ok {
+			to = append(to, "audio "+l)
+		}
+		if l, ok := given[streamSub]; ok {
+			to = append(to, "subtitles "+l)
+		}
+		logPlex("Plex tracks: %s — changed %s to %s for %s", t.Show, plural(changed, "later episode"), strings.Join(to, " and "), k.name(job.user))
 	} else {
 		logPlexDebug("Plex tracks: %s — nothing to change for %s", t.Show, k.name(job.user))
 	}
