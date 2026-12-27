@@ -630,7 +630,8 @@ func (k *trackKeeper) syncShow(job syncJob) error {
 			keys = append(keys, e.RatingKey)
 		}
 	}
-	changed, before := 0, len(t.Set)
+	var changed []string // S01E03
+	before := len(t.Set)
 	given := map[int]string{} // the tracks set, by kind, for the log
 	touched := false
 	seen := map[int64]bool{}
@@ -694,7 +695,7 @@ func (k *trackKeeper) syncShow(job syncJob) error {
 				}
 			}
 			if moved {
-				changed++
+				changed = append(changed, fmt.Sprintf("S%02dE%02d", e.Season, e.Episode))
 				for _, s := range k.streams { // not a choice of theirs
 					if s.user == job.user && s.ratingKey == e.RatingKey {
 						s.tracks = nil
@@ -719,7 +720,7 @@ func (k *trackKeeper) syncShow(job syncJob) error {
 			}
 		}
 	}
-	if changed > 0 {
+	if len(changed) > 0 {
 		var to []string
 		if l, ok := given[streamAudio]; ok {
 			to = append(to, "audio "+l)
@@ -727,7 +728,11 @@ func (k *trackKeeper) syncShow(job syncJob) error {
 		if l, ok := given[streamSub]; ok {
 			to = append(to, "subtitles "+l)
 		}
-		logPlex("Plex: %s — changed %s to %s for %s", t.Show, plural(changed, "later episode"), strings.Join(to, " and "), k.name(job.user))
+		which := changed[0]
+		if n := len(changed); n > 1 {
+			which = fmt.Sprintf("%s to %s (%s)", changed[0], changed[n-1], plural(n, "episode"))
+		}
+		logPlex("Plex: %s %s — default track for %s set to %s", t.Show, which, k.name(job.user), strings.Join(to, " and "))
 	} else {
 		logPlexDebug("Plex: %s — nothing to change for %s", t.Show, k.name(job.user))
 	}
@@ -856,7 +861,7 @@ func startTrackKeeper(events <-chan plexEvent) {
 		saved := settingsChanged()
 		if !conf().PlexTracks {
 			if k != nil {
-				logPlex("Plex: remembering audio and subtitles is off")
+				logPlex("Plex: remember_tracks disabled")
 				k = nil
 			}
 			select {
@@ -867,7 +872,13 @@ func startTrackKeeper(events <-chan plexEvent) {
 		}
 		if k == nil {
 			k = newTrackKeeper(path)
-			logPlex("Plex: remembering audio and subtitles is on")
+			shows := map[string]bool{} // each once, however many users
+			for _, u := range k.shows {
+				for id := range u {
+					shows[id] = true
+				}
+			}
+			logPlex("Plex: remember_tracks enabled — %s loaded from %s", plural(len(shows), "saved show"), path)
 		}
 		var due <-chan time.Time
 		if plexLive.Load() { // without Plex there's nothing to do
