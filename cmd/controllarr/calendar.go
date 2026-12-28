@@ -838,6 +838,12 @@ h1 .mlabel { color: var(--text-dim); font-weight: 550; margin-left: .5rem; }
 }
 .nav a.arrow:hover { color: var(--today); }
 .nav span.arrow { opacity: .28; cursor: default; }
+/* back to today, on a month opened with the arrows; left of them, so they don't move */
+.nav .now {
+  font-size: .8rem; font-weight: 650; line-height: 1.2; text-decoration: none; padding: .25rem .7rem; border-radius: 999px;
+  color: var(--today); background: rgba(var(--today-rgb), .16); transition: background .12s ease;
+}
+.nav .now:hover { background: rgba(var(--today-rgb), .28); }
 
 .filter { display: flex; gap: 1.1rem; margin-right: 1rem; }
 .filter button {
@@ -983,7 +989,7 @@ a.item:hover .cap-t { color: #fff; }
   .bar { padding: 0 .9rem; gap: .6rem; }
   /* Phone: no month arrows or tab row — one button cycles All → Movies → Shows,
      with dots showing where in the cycle it is. */
-  .nav .arrow, .nav .filter { display: none; }
+  .nav .arrow, .nav .now, .nav .filter { display: none; }
   .cycle {
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .3rem;
     min-width: 4.6rem; height: 44px; padding: 0 .2rem;
@@ -1103,7 +1109,8 @@ a.item:hover .cap-t { color: #fff; }
 <button type="button" data-f="movie">Movies</button>
 <button type="button" data-f="tv">Shows</button>
 </span>
-{{if .HasPrev}}<a class="arrow" href="{{.PrevHref}}" aria-label="Previous month" rel="nofollow">‹</a>{{else}}<span class="arrow" aria-hidden="true">‹</span>{{end}}
+{{if not .Rolling}}<a class="now" href="/calendar">Today</a>
+{{end}}{{if .HasPrev}}<a class="arrow" href="{{.PrevHref}}" aria-label="Previous month" rel="nofollow">‹</a>{{else}}<span class="arrow" aria-hidden="true">‹</span>{{end}}
 {{if .HasNext}}<a class="arrow" href="{{.NextHref}}" aria-label="Next month" rel="nofollow">›</a>{{else}}<span class="arrow" aria-hidden="true">›</span>{{end}}
 </span>
 </div></div>
