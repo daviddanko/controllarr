@@ -81,13 +81,9 @@ aside.rail { view-transition-name: rail; }
   /* The page's own sections start under a line. */
   .rail .rhead:not(:last-child) { margin: 0 -1rem 1.1rem; padding: 0 1rem 1rem; border-bottom: 1px solid #262a35; }
 }
-/* One left edge on every page: the title and the content start beside the
-   sidebar, whatever the content's own width; the bar's buttons end at the right. */
-@media (min-width: 901px) {
-  .topbar .bar { max-width: none; }
-  main, .layout, .ov { margin-left: 0; margin-right: 0; }
-  .layout { max-width: 1400px; }
-}
+/* The title sits beside the sidebar on every page and the bar's buttons end at
+   the right; content narrower than the window is centred under it. */
+@media (min-width: 901px) { .topbar .bar { max-width: none; } }
 /* The top bar stays while the page scrolls; not on a short window, where it
    would take too much of it. --bar is its height. */
 @media (min-width: 901px) and (min-height: 700px) {

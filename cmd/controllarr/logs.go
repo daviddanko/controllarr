@@ -175,7 +175,7 @@ body {
   font: 15px/1.55 "Inter", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
-main { max-width: 1400px; margin: 0 auto; }
+main { max-width: 1200px; margin: 0 auto; }
 
 .topbar {
   margin: 0 -1.25rem 1.25rem; padding: 1.1rem 0 .9rem;
