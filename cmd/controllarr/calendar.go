@@ -829,6 +829,7 @@ if (!location.hash && matchMedia('(max-width: 760px)').matches) document.documen
   --ep-pre:    #5fd39a;
   --ep-fin:    #f08a8a;
   --radius:    10px;
+  --wide:      2000px;
   --shadow:    0 1px 2px rgba(0,0,0,.3), 0 8px 24px -12px rgba(0,0,0,.55);
 }
 * { box-sizing: border-box; }
@@ -840,7 +841,7 @@ body {
   font: 15px/1.55 "Inter", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
-main { max-width: 1200px; margin: 0 auto; }
+main { max-width: var(--wide); margin: 0 auto; }
 
 .topbar {
   margin: 0 -1.25rem 1.25rem; padding: 1.1rem 0 .9rem;
@@ -851,7 +852,7 @@ main { max-width: 1200px; margin: 0 auto; }
 }
 .bar {
   display: flex; align-items: center; gap: .85rem;
-  max-width: calc(1200px + 2.5rem); margin: 0 auto; padding: 0 1.25rem;
+  max-width: calc(var(--wide) + 2.5rem); margin: 0 auto; padding: 0 1.25rem;
 }
 .titles { display: flex; flex-direction: column; gap: .12rem; margin-right: auto; position: relative; }
 .subs { display: flex; gap: .8rem; }
@@ -1003,7 +1004,7 @@ a.item { cursor: pointer; }
   font-size: .72rem; font-weight: 600; color: var(--text);
 }
 /* the downloaded tick follows the title's last word, glued to it; a title
-   too long for two lines with it is shortened (…) by the script, never the tick */
+   too long for its lines with it is shortened (…) by the script, never the tick */
 .nw { white-space: nowrap; }
 .tick { display: inline-block; width: 1em; height: 1em; margin-left: .25em; vertical-align: -.15em; color: var(--done); }
 .cap-c {
@@ -1015,6 +1016,22 @@ a.item { cursor: pointer; }
 .cap-c .finale { color: var(--ep-fin); }
 .cap-c .rdash { color: var(--text-faint); margin: 0 .1em; }
 .cap-s, .cap-b { display: none; }
+@media (min-width: 761px) {
+  /* the title has the whole column, not just the poster's width */
+  .items { container-type: inline-size; }
+  .item, .cap { width: 100%; }
+  .cap-t { -webkit-line-clamp: 3; overflow-wrap: break-word; }
+  /* a big screen: the text goes beside the poster, in full, with the episode's name */
+  @container (min-width: 12rem) {
+    .item { display: flex; gap: .65rem; }
+    .pw { flex: none; }
+    .cap { flex: 1; width: auto; min-width: 0; margin-top: .1rem; }
+    .cap-t { display: block; overflow: visible; font-size: .8rem; }
+    .cap-c { margin-top: .25rem; font-size: .72rem; }
+    .cap-s { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: break-word;
+      margin-top: .25rem; font-size: .72rem; line-height: 1.35; color: var(--text-dim); }
+  }
+}
 a.item:hover { z-index: 40; }
 a.item:hover .pw { transform: translateY(-3px) scale(1.04); }
 a.item:hover .cap-t { color: #fff; }
@@ -1177,7 +1194,7 @@ a.item:hover .cap-t { color: #fff; }
 {{end}}
 </main>
 <script>
-// a downloaded item's title that runs past two lines with its tick: drop words
+// a downloaded item's title that runs past its lines with its tick: drop words
 // from the end (…) until it fits, then letters if the last word is too wide,
 // so the tick always shows
 (function () {
