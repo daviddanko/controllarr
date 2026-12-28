@@ -829,7 +829,7 @@ if (!location.hash && matchMedia('(max-width: 760px)').matches) document.documen
   --ep-pre:    #5fd39a;
   --ep-fin:    #f08a8a;
   --radius:    10px;
-  --wide:      2000px;
+  --wide:      3000px;
   --shadow:    0 1px 2px rgba(0,0,0,.3), 0 8px 24px -12px rgba(0,0,0,.55);
 }
 * { box-sizing: border-box; }

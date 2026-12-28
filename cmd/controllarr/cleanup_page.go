@@ -1192,7 +1192,10 @@ a.btn { text-decoration: none; display: inline-block; }
   .pop { left: -3.4rem; right: auto; max-width: calc(100vw - 2.5rem); }
   form.i { grid-column: 3; grid-row: 1; }
 }
-` + tabbarCSS + `</style>
+` + tabbarCSS + `
+/* a collection's posters fill the screen */
+@media (min-width: 901px) { .layout:has(.grid) { max-width: none; } }
+</style>
 </head>
 <body>
 <div class="topbar"><div class="bar">
