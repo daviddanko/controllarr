@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -155,5 +156,46 @@ func TestWatcherWithoutEvents(t *testing.T) {
 	}
 	if *reads != 10 || now.Sub(w.readAt) != 0 {
 		t.Fatalf("read %d times", *reads)
+	}
+}
+
+// A transcode that ends midway leaves Now playing, but the saved play still
+// says there was one.
+func TestTranscodeEndsWhileLive(t *testing.T) {
+	list, _ := watcherPlex(t)
+	w := newStreamWatcher()
+	at := time.Date(2026, 12, 28, 18, 0, 0, 0, time.Local)
+	pill := func() (video, audio bool) {
+		rec := httptest.NewRecorder()
+		liveRefreshed = time.Now() // go by what the watcher saw
+		handleHistory(rec, httptest.NewRequest("GET", "/history", nil))
+		body := rec.Body.String()
+		return strings.Contains(body, `">video transcode</span>`), strings.Contains(body, `">audio transcode</span>`)
+	}
+	*list = streamJSON("1", 0, `,"TranscodeSession":{"videoDecision":"transcode","audioDecision":"transcode"}`)
+	w.read(at)
+	if v, _ := pill(); !v {
+		t.Error("video transcode not shown while it runs")
+	}
+	*list = streamJSON("1", 80000, `,"TranscodeSession":{"videoDecision":"copy","audioDecision":"transcode"}`)
+	w.read(at.Add(80 * time.Second))
+	if v, a := pill(); v || !a {
+		t.Errorf("after the video transcode: video %v, audio %v", v, a)
+	}
+	*list = streamJSON("1", 160000, "")
+	w.read(at.Add(160 * time.Second))
+	if v, a := pill(); v || a {
+		t.Errorf("on direct play: video %v, audio %v", v, a)
+	}
+	// the old session still listed, after the new one
+	*list = streamJSON("10", 170000, "") + "," + streamJSON("9", 160000, `,"TranscodeSession":{"videoDecision":"transcode"}`)
+	w.read(at.Add(170 * time.Second))
+	if v, _ := pill(); v {
+		t.Error("the dead session's transcode is shown")
+	}
+	for _, ap := range historyActive {
+		if ap.rec.Decision != decisionTranscode || !ap.rec.AudioTC {
+			t.Errorf("record forgot the transcode: %+v", ap.rec)
+		}
 	}
 }

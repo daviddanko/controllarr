@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 )
@@ -92,7 +93,11 @@ func getPlexSessions() ([]PlexSession, error) {
 		logError("Plex: ERROR decoding sessions — %v", err)
 		return nil, fmt.Errorf("decode sessions: %w", err)
 	}
-	return sessions.MediaContainer.Metadata, nil
+	// Oldest first: a quality change can leave the dead session listed for a
+	// while next to the new one, and whoever goes over them ends on the newest.
+	l := sessions.MediaContainer.Metadata
+	slices.SortStableFunc(l, func(a, b PlexSession) int { return sessionKeyNum(a) - sessionKeyNum(b) })
+	return l, nil
 }
 
 // stopPlexSession kills a stream via /status/sessions/terminate, which needs

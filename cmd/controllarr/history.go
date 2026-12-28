@@ -115,6 +115,19 @@ type activePlay struct {
 	offset     int64     // playback position at offsetAt, ms
 	offsetAt   time.Time // when offset was read
 	duration   int64     // ms
+	decision   string    // what the stream is right now; rec keeps the worst seen
+	audioTC    bool      // the same for the sound
+}
+
+// setStream notes how the stream is sent now, and on the record the worst it
+// has been.
+func (ap *activePlay) setStream(s PlexSession) {
+	ap.decision = sessionDecision(s)
+	ap.audioTC = s.TranscodeSession != nil && s.TranscodeSession.AudioDecision == "transcode"
+	if decisionRank(ap.decision) > decisionRank(ap.rec.Decision) {
+		ap.rec.Decision = ap.decision
+	}
+	ap.rec.AudioTC = ap.rec.AudioTC || ap.audioTC
 }
 
 var liveRefreshed time.Time
@@ -171,6 +184,7 @@ func refreshLive() {
 	for _, s := range sessions {
 		if ap, ok := historyActive[historyKey(s)]; ok {
 			ap.setState(s.Player.State, time.Now())
+			ap.setStream(s)
 			ap.offset, ap.duration, ap.offsetAt = s.ViewOffset, s.Duration, time.Now()
 		}
 	}
@@ -232,12 +246,7 @@ func trackHistory(sessions []PlexSession, now time.Time) {
 				ap.rec.Progress = min(p, 100)
 			}
 		}
-		if d := sessionDecision(s); decisionRank(d) > decisionRank(ap.rec.Decision) {
-			ap.rec.Decision = d
-		}
-		if s.TranscodeSession != nil && s.TranscodeSession.AudioDecision == "transcode" {
-			ap.rec.AudioTC = true
-		}
+		ap.setStream(s)
 		if q := sessionQuality(s); q != "" && ap.rec.Quality == "" {
 			ap.rec.Quality = q
 		}
@@ -380,9 +389,11 @@ const (
 )
 
 type play struct {
-	sessions  []playRecord // oldest first
-	continued bool         // a day's view of a play that went on after that day
-	live      bool         // playing right now
+	sessions    []playRecord // oldest first
+	continued   bool         // a day's view of a play that went on after that day
+	live        bool         // playing right now
+	nowDecision string       // live: how it is sent right now ("" otherwise)
+	nowAudioTC  bool
 }
 
 // byDay returns one view of the play per day it was watched, oldest first.
@@ -433,7 +444,12 @@ func (p *play) progress() int {
 	return m
 }
 
+// decision is the worst of the play's sessions, or for a live one what it is
+// right now: a transcode that has ended must not stay on Now playing.
 func (p *play) decision() string {
+	if p.nowDecision != "" {
+		return p.nowDecision
+	}
 	d := decisionDirectPlay
 	for _, s := range p.sessions {
 		if decisionRank(s.Decision) > decisionRank(d) {
@@ -444,6 +460,9 @@ func (p *play) decision() string {
 }
 
 func (p *play) audioTranscode() bool {
+	if p.nowDecision != "" {
+		return p.nowAudioTC
+	}
 	for _, s := range p.sessions {
 		if s.AudioTC {
 			return true
@@ -888,7 +907,7 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 		if _, ok := userSec[ap.rec.User]; !ok {
 			userSec[ap.rec.User] = 0
 		}
-		p := &play{sessions: []playRecord{ap.rec}, live: true}
+		p := &play{sessions: []playRecord{ap.rec}, live: true, nowDecision: ap.decision, nowAudioTC: ap.audioTC}
 		for i := len(plays) - 1; i >= 0; i-- {
 			prev := plays[i]
 			if playItemKey(prev.last()) == playItemKey(ap.rec) {
