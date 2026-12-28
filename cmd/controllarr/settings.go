@@ -197,6 +197,16 @@ var settingsList = []setting{
 		func(c *Config) *bool { return &c.CalendarCleanup }),
 
 	// Cleanup
+	{Key: "cleanup.delete", Label: "Delete when due", Help: "Up to 10 items per run. When off, nothing is deleted (shadow mode).",
+		Part: "cleanup", Kind: "bool",
+		get: func(c *Config) string { return strconv.FormatBool(c.CleanupDelete) },
+		set: func(c *Config, v string) error {
+			if v == "true" && c.RadarrURL == "" {
+				return fmt.Errorf("connect Radarr first: movies are deleted through it")
+			}
+			c.CleanupDelete = v == "true"
+			return nil
+		}},
 	{Key: "cleanup.time", Label: "Daily check time", Help: "When the rules are checked. Days-left posters update right after.",
 		Part: "cleanup", Kind: "times",
 		get: func(c *Config) string { return fmtTimes([]timeOfDay{c.CleanupTime}) },
@@ -209,16 +219,6 @@ var settingsList = []setting{
 				c.CleanupTime = ts[0]
 			}
 			return err
-		}},
-	{Key: "cleanup.delete", Label: "Delete when due", Help: "Up to 10 items per run. When off, nothing is deleted (shadow mode).",
-		Part: "cleanup", Kind: "bool",
-		get: func(c *Config) string { return strconv.FormatBool(c.CleanupDelete) },
-		set: func(c *Config, v string) error {
-			if v == "true" && c.RadarrURL == "" {
-				return fmt.Errorf("connect Radarr first: movies are deleted through it")
-			}
-			c.CleanupDelete = v == "true"
-			return nil
 		}},
 	{Key: "cleanup.days_left_posters", Label: "Days-left posters", Help: "Show N DAYS LEFT on the Plex posters of queued items.",
 		Part: "cleanup", Kind: "bool",
@@ -238,9 +238,11 @@ var settingsList = []setting{
 		func(c *Config) *string { return &c.CleanupRules.SharedUser }),
 	textSetting("cleanup", "cleanup.always_user", "Always clean up requests from", "A Seerr user whose requests are deleted on schedule, watched or not.",
 		func(c *Config) *string { return &c.CleanupRules.AlwaysUser }),
+
+	// Seerr
 	{Key: "cleanup.new_seasons_for", Label: "Add new seasons automatically for",
-		Help: "Seerr users, comma-separated. For everyone else, new seasons wait for a request. Leave empty to turn off.",
-		Part: "cleanup", Kind: "list",
+		Help: "For shows these users requested. For everyone else, new seasons wait for a request. Applied at Cleanup's daily check. Leave empty to turn off.",
+		Part: "seerr", Kind: "seerrusers",
 		get: func(c *Config) string { return strings.Join(c.CleanupNewSeasonsFor, ", ") },
 		set: func(c *Config, v string) error { c.CleanupNewSeasonsFor = splitList(v); return nil }},
 	{Key: "seerr.episode_emails", Label: "New episode emails",
@@ -399,6 +401,9 @@ func settingShown(c *Config, s setting) bool {
 	case "cleanup":
 		return cleanupOn
 	case "seerr": // reminders and transcodes: Seerr and Plex; new-episode emails: Seerr and Sonarr
+		if s.Key == "cleanup.new_seasons_for" { // done by Cleanup's daily check
+			return cleanupOn
+		}
 		if s.Key == "seerr.reminder_emails" || s.Key == "seerr.transcode_emails" {
 			return c.SeerrURL != "" && c.PlexURL != "" && c.PlexToken != ""
 		}
