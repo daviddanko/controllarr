@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -297,6 +298,17 @@ func flushHistory() {
 	}
 }
 
+// historyCache is the file as last read, good until it changes (a play added,
+// or an edit by hand).
+var historyCache struct {
+	path string
+	size int64
+	mod  time.Time
+	recs []playRecord
+}
+
+// readHistory returns the saved plays, the caller's own copy. Callers hold
+// historyMu.
 func readHistory() ([]playRecord, error) {
 	if historyPath == "" {
 		return nil, nil
@@ -308,6 +320,14 @@ func readHistory() ([]playRecord, error) {
 		return nil, err
 	}
 	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	c := &historyCache
+	if c.recs != nil && c.path == historyPath && c.size == st.Size() && c.mod.Equal(st.ModTime()) {
+		return slices.Clone(c.recs), nil
+	}
 	var recs []playRecord
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 64*1024), 1024*1024)
@@ -317,7 +337,11 @@ func readHistory() ([]playRecord, error) {
 			recs = append(recs, r)
 		}
 	}
-	return recs, sc.Err()
+	if err := sc.Err(); err != nil {
+		return recs, err
+	}
+	c.path, c.size, c.mod, c.recs = historyPath, st.Size(), st.ModTime(), recs
+	return slices.Clone(recs), nil
 }
 
 // historyRecords returns the saved plays, and those that have stopped but

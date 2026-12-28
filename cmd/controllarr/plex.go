@@ -263,38 +263,25 @@ func nextStopTime() time.Time {
 	return earliest
 }
 
-func startPlexReconnect() {
-	failCount := 1 // the failure that triggered this loop
-	alerted := false
-	for attempt := 0; ; attempt++ {
-		wait := reconnectDelay(attempt)
-		logPlexDebug("Plex: retrying in %s...", formatDuration(wait))
-		time.Sleep(wait)
-		if sessions, err := getPlexSessions(); err != nil {
-			failCount++
-			logPlex("Plex: retry failed — %v", err)
-			if !alerted && failCount >= alertAfterFailures {
-				alerted = true
-				notifyError(fmt.Sprintf("Plex: failed — %s: %v", conf().PlexURL, err))
-			}
-		} else {
-			logPlex("Plex: connected — %s | users: %s | schedule: %s",
-				plural(len(sessions), "active session"),
-				strings.Join(conf().PlexStopUsers, ", "),
-				func() string {
-					var ts []string
-					for _, t := range conf().PlexStopTimes {
-						ts = append(ts, fmt.Sprintf("%02d:%02d", t.hour, t.min))
-					}
-					return strings.Join(ts, ", ")
-				}())
-			if alerted {
-				notifyRecovered(fmt.Sprintf("Plex: connected — %s", conf().PlexURL))
-			}
-			go startPlexScheduler()
-			return
+var plexService = service{
+	name: "Plex", log: logPlex, debug: logPlexDebug,
+	url: func() string { return conf().PlexURL },
+	check: func() error {
+		if plexLive.Load() { // its event stream is open: no need to ask
+			return nil
 		}
-	}
+		_, err := getPlexSessions()
+		return err
+	},
+	connect: func() (string, error) {
+		sessions, err := getPlexSessions()
+		if err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("%s | users: %s | schedule: %s", plural(len(sessions), "active session"),
+			orNone(strings.Join(conf().PlexStopUsers, ", ")), orNone(fmtTimes(conf().PlexStopTimes))), nil
+	},
+	started: startPlexScheduler,
 }
 
 // ── On-demand stop (Dispatch picker) ──────────────────────────────────────────

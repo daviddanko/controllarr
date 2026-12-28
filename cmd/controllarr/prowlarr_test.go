@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // A restart during an enable window lost the restore timer and left every
@@ -58,5 +59,70 @@ func TestRestoreIfLeftOn(t *testing.T) {
 	defer mux.Unlock()
 	if !state[1] || state[2] || state[3] {
 		t.Fatalf("want only ncore on, got %v", state)
+	}
+}
+
+// A window whose end failed stays owed until Prowlarr is back.
+func TestRestoreOwed(t *testing.T) {
+	var mux sync.Mutex
+	on, down := true, true
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mux.Lock()
+		defer mux.Unlock()
+		x := map[string]any{"id": 1, "name": "yts", "enable": on}
+		switch {
+		case down:
+			http.Error(w, "down", 502)
+		case r.URL.Path == "/api/v1/indexer":
+			json.NewEncoder(w).Encode([]any{x})
+		case r.Method == "PUT":
+			on = false
+		default:
+			json.NewEncoder(w).Encode(x)
+		}
+	}))
+	defer srv.Close()
+	old := *conf()
+	c := old
+	c.ProwlarrURL, c.DefaultIndexerNames = srv.URL, nil
+	setConf(c)
+	mu.Lock()
+	active, restoreOwed = true, true
+	restoreIn(0)
+	first := windowNo
+	mu.Unlock()
+	defer func() {
+		mu.Lock()
+		timer.Stop()
+		windowNo++
+		active, restoreOwed = false, false
+		mu.Unlock()
+		setConf(old)
+	}()
+	until := func(what string, ok func() bool) {
+		t.Helper()
+		for range 200 {
+			mu.Lock()
+			done := ok()
+			mu.Unlock()
+			if done {
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Fatal(what)
+	}
+	until("not tried again", func() bool { return windowNo > first && active && restoreOwed })
+	mux.Lock()
+	down = false
+	mux.Unlock()
+	mu.Lock()
+	restoreIn(0)
+	mu.Unlock()
+	until("still owed", func() bool { return !active && !restoreOwed })
+	mux.Lock()
+	defer mux.Unlock()
+	if on {
+		t.Error("the indexer is still on")
 	}
 }

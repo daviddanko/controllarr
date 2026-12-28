@@ -18,10 +18,12 @@ type IndexerResponse struct {
 }
 
 var (
-	mu         sync.Mutex
-	timer      *time.Timer
-	active     bool
-	prowlarrOK atomic.Bool // set by the startup check or the reconnect loop, read by triggers
+	mu          sync.Mutex
+	timer       *time.Timer
+	active      bool        // a window is open, or its end is still owed
+	restoreOwed bool        // turning the extras off failed: being tried again
+	windowNo    int         // counts restoreIn
+	prowlarrOK  atomic.Bool // set once connected, read by triggers
 )
 
 func prowlarrRequest(method, path string, body io.Reader) (*http.Response, error) {
@@ -182,7 +184,7 @@ func restoreDefaultIndexersOnce() error {
 				err := setIndexerEnabled(idx.ID, false)
 				warn.Stop()
 				if err != nil {
-					logError("Prowlarr: ERROR disabling %s — %v", idx.Name, err)
+					logProwlarr("Prowlarr: ERROR disabling %s — %v", idx.Name, err)
 					ch <- result{idx.Name, "error"}
 				} else {
 					ch <- result{idx.Name, "disabled"}
@@ -227,7 +229,7 @@ func restoreDefaultIndexersOnce() error {
 // restoreIfLeftOn turns extra indexers back off when controllarr finds them on
 // at connect time. The restore after a window is a timer in memory, so a
 // restart during the window (as on 2026-12-20) would leave every indexer on.
-// Nothing is active yet when this runs: a window starts only once connected.
+// A window opened in the meantime is left alone.
 func restoreIfLeftOn(indexers []IndexerResponse) {
 	var on []string
 	for _, idx := range indexers {
@@ -244,8 +246,52 @@ func restoreIfLeftOn(indexers []IndexerResponse) {
 		return
 	}
 	logProwlarr("Prowlarr: found %s still on from an earlier window — restoring defaults", strings.Join(on, ", "))
+	restoreDefaults()
+}
+
+// restoreDefaults ends a window. If Prowlarr won't have it, it's tried again
+// every restoreAgainEvery until it does, or a new window starts: the extra
+// indexers mustn't stay on. The caller holds mu.
+func restoreDefaults() {
+	var err error
 	withRetry("Prowlarr: restore", logProwlarr, func() error {
-		return restoreDefaultIndexersOnce()
+		err = restoreDefaultIndexersOnce()
+		return err
+	})
+	restoreOwed = err != nil
+	active = restoreOwed
+	if restoreOwed {
+		logError("Prowlarr: ERROR turning the extra indexers off — %v (tried again every %s)", err, formatDuration(restoreAgainEvery))
+		restoreIn(restoreAgainEvery)
+	}
+}
+
+const restoreAgainEvery = 5 * time.Minute
+
+// restoreIn sets when the window ends, instead of any earlier set time. The
+// caller holds mu.
+func restoreIn(d time.Duration) {
+	if timer != nil {
+		timer.Stop()
+	}
+	windowNo++
+	no := windowNo
+	timer = time.AfterFunc(d, func() {
+		mu.Lock()
+		defer mu.Unlock()
+		if no != windowNo { // set anew while this waited for mu
+			return
+		}
+		if !restoreOwed {
+			restoreDefaults()
+			return
+		}
+		if err := restoreDefaultIndexersOnce(); err != nil {
+			logProwlarrDebug("Prowlarr: the extra indexers are still on — %v", err)
+			restoreIn(restoreAgainEvery)
+			return
+		}
+		active, restoreOwed = false, false
 	})
 }
 
@@ -274,8 +320,8 @@ func prowlarrSyncApps() {
 func triggerEnable() {
 	mu.Lock()
 	defer mu.Unlock()
-	if active {
-		timer.Reset(conf().EnableDuration)
+	if active && !restoreOwed {
+		restoreIn(conf().EnableDuration)
 		logProwlarr("Prowlarr: already active — timer reset to %s", formatDuration(conf().EnableDuration))
 		return
 	}
@@ -294,14 +340,8 @@ func triggerEnable() {
 	}
 	prowlarrSyncApps()
 	active = true
-	timer = time.AfterFunc(conf().EnableDuration, func() {
-		mu.Lock()
-		defer mu.Unlock()
-		withRetry("Prowlarr: restore", logProwlarr, func() error {
-			return restoreDefaultIndexersOnce()
-		})
-		active = false
-	})
+	restoreOwed = false
+	restoreIn(conf().EnableDuration)
 }
 
 func handleEnableProwlarr(w http.ResponseWriter, r *http.Request) {
@@ -313,29 +353,23 @@ func handleEnableProwlarr(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprint(w, "OK")
 }
 
-func startProwlarrReconnect() {
-	failCount := 1 // the failure that triggered this loop
-	alerted := false
-	for attempt := 0; ; attempt++ {
-		wait := reconnectDelay(attempt)
-		logProwlarrDebug("Prowlarr: retrying in %s...", formatDuration(wait))
-		time.Sleep(wait)
-		if indexers, err := getIndexers(); err != nil {
-			failCount++
-			logProwlarr("Prowlarr: retry failed — %v", err)
-			if !alerted && failCount >= alertAfterFailures {
-				alerted = true
-				notifyError(fmt.Sprintf("Prowlarr: failed — %s: %v", conf().ProwlarrURL, err))
-			}
-		} else {
-			prowlarrOK.Store(true)
-			logProwlarr("Prowlarr: connected — %s | default: %s | window: %s",
-				plural(len(indexers), "indexer"), strings.Join(conf().DefaultIndexerNames, ", "), formatDuration(conf().EnableDuration))
-			restoreIfLeftOn(indexers)
-			if alerted {
-				notifyRecovered(fmt.Sprintf("Prowlarr: connected — %s", conf().ProwlarrURL))
-			}
-			return
+var prowlarrService = service{
+	name: "Prowlarr", log: logProwlarr, debug: logProwlarrDebug,
+	url:   func() string { return conf().ProwlarrURL },
+	check: func() error { _, err := getIndexers(); return err },
+	connect: func() (string, error) {
+		indexers, err := getIndexers()
+		if err != nil {
+			return "", err
 		}
-	}
+		return fmt.Sprintf("%s | default: %s | window: %s", plural(len(indexers), "indexer"),
+			orNone(strings.Join(conf().DefaultIndexerNames, ", ")), formatDuration(conf().EnableDuration)), nil
+	},
+	started: func() {
+		prowlarrOK.Store(true)
+		var indexers []IndexerResponse
+		if startupProbe(func() (e error) { indexers, e = getIndexers(); return }) == nil {
+			restoreIfLeftOn(indexers)
+		}
+	},
 }

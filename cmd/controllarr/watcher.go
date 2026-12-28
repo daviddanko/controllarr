@@ -128,7 +128,7 @@ func (w *streamWatcher) read(now time.Time) {
 	w.readDue, w.readAt = time.Time{}, now
 	l, err := readSessions()
 	if err != nil {
-		// Connectivity problems are alerted by the Plex reconnect loop.
+		// Connectivity problems are alerted by plexService.
 		logPlexDebug("Plex: couldn't read the streams — %v", err)
 		w.needRead(now.Add(sessionInterval))
 		return

@@ -24,6 +24,8 @@ type QbitTorrent struct {
 	State          string  `json:"state"`
 	Tracker        string  `json:"tracker"`
 	Tags           string  `json:"tags"` // comma-separated
+
+	Trackers *[]QbitTrackerEntry `json:"trackers"` // nil: not in the list
 }
 
 func (t QbitTorrent) hasTag(name string) bool {
@@ -56,6 +58,8 @@ func (t QbitTorrent) limits() (seedDays, ratio float64) {
 }
 
 type QbitTrackerEntry struct {
+	URL     string `json:"url"`
+	Status  int    `json:"status"`
 	Message string `json:"msg"`
 }
 
@@ -72,6 +76,9 @@ func qbitRequest(path string) ([]byte, error) {
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusUnauthorized {
 		return nil, fmt.Errorf("qBittorrent rejected API key (status %d)", resp.StatusCode)
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("qBittorrent returned status %d", resp.StatusCode)
 	}
 	return io.ReadAll(resp.Body)
 }
@@ -172,8 +179,13 @@ func qbitApplyLimits(torrents []QbitTorrent) (int, error) {
 	return len(taggedNames), nil
 }
 
-func qbitTrackerMessages(hash string) []string {
-	body, err := qbitRequest("/api/v2/torrents/trackers?hash=" + hash)
+// torrentTrackers are the torrent's trackers: from the list, or asked for when
+// qBittorrent (before 5.1) doesn't put them there.
+func torrentTrackers(t QbitTorrent) []QbitTrackerEntry {
+	if t.Trackers != nil {
+		return *t.Trackers
+	}
+	body, err := qbitRequest("/api/v2/torrents/trackers?hash=" + t.Hash)
 	if err != nil {
 		return nil
 	}
@@ -181,27 +193,52 @@ func qbitTrackerMessages(hash string) []string {
 	if err := json.Unmarshal(body, &entries); err != nil {
 		return nil
 	}
-	var msgs []string
-	for _, e := range entries {
-		if e.Message != "" {
-			msgs = append(msgs, e.Message)
-		}
-	}
-	return msgs
+	return entries
 }
 
-func isUnregistered(msgs []string) bool {
-	for _, m := range msgs {
-		lower := strings.ToLower(m)
-		if strings.Contains(lower, "unregistered") ||
-			strings.Contains(lower, "not registered") ||
-			strings.Contains(lower, "torrent not found") ||
-			strings.Contains(lower, "torrent is not found") ||
-			strings.Contains(lower, "unknown torrent") {
-			return true
+// isUnregistered: a tracker says it doesn't know the torrent, and no other
+// tracker still does or hasn't been heard yet.
+func isUnregistered(trackers []QbitTrackerEntry) bool {
+	unknown := false
+	for _, e := range trackers {
+		if strings.HasPrefix(e.URL, "** [") { // DHT, PeX and LSD are listed too
+			continue
+		}
+		switch e.Status {
+		case 0: // switched off
+			continue
+		case 1, 2, 3: // not contacted yet, working, updating
+			return false
+		}
+		lower := strings.ToLower(e.Message)
+		for _, s := range []string{"unregistered", "not registered", "torrent not found", "torrent is not found", "unknown torrent"} {
+			unknown = unknown || strings.Contains(lower, s)
 		}
 	}
-	return false
+	return unknown
+}
+
+// A tracker having a bad moment can call every torrent unregistered, so one
+// only goes when a later run, at least this long after, finds the same.
+const qbitUnregisteredWait = 30 * time.Minute
+
+// qbitUnregistered is when each torrent was first found unregistered, by hash.
+// Only used under qbitRunMu; a restart starts it over.
+var qbitUnregistered = map[string]time.Time{}
+
+// confirmUnregistered notes what this run found, and says whether it's sure.
+func confirmUnregistered(t QbitTorrent, unregistered bool, now time.Time) bool {
+	if !unregistered {
+		delete(qbitUnregistered, t.Hash)
+		return false
+	}
+	since, seen := qbitUnregistered[t.Hash]
+	if !seen {
+		qbitUnregistered[t.Hash] = now
+		logQbit("qBit: the tracker says %q is unregistered — removed if the next run finds the same", t.Name)
+		return false
+	}
+	return now.Sub(since) >= qbitUnregisteredWait
 }
 
 // qbitRunResult summarises one maintenance run.
@@ -239,14 +276,15 @@ func runQbitCleanupOnce() error {
 }
 
 // runQbitMaintenance applies tags/limits, then removes torrents that hit
-// their ratio or seed-time limit or whose tracker reports them unregistered.
+// their ratio or seed-time limit or whose tracker reports them unregistered
+// (twice, see confirmUnregistered).
 func runQbitMaintenance() (qbitRunResult, error) {
 	qbitRunMu.Lock()
 	defer qbitRunMu.Unlock()
 	var res qbitRunResult
 	logQbitDebug("qBit: starting maintenance")
 
-	body, err := qbitRequest("/api/v2/torrents/info")
+	body, err := qbitRequest("/api/v2/torrents/info?includeTrackers=true")
 	if err != nil {
 		return res, fmt.Errorf("fetch torrents: %w", err)
 	}
@@ -266,12 +304,15 @@ func runQbitMaintenance() (qbitRunResult, error) {
 	var removed []string
 	var errored []string
 
+	now := time.Now()
+	listed := map[string]bool{}
 	for _, t := range torrents {
+		listed[t.Hash] = true
 		seedDays := float64(t.SeedingTime) / 86400.0
 		maxDays, maxRatio := t.limits()
 		ratioHit := maxRatio > 0 && t.Ratio >= maxRatio
 		seedTimeHit := maxDays > 0 && seedDays >= maxDays
-		unregistered := isUnregistered(qbitTrackerMessages(t.Hash))
+		unregistered := confirmUnregistered(t, isUnregistered(torrentTrackers(t)), now)
 
 		if !unregistered && !ratioHit && !seedTimeHit {
 			continue
@@ -294,6 +335,12 @@ func runQbitMaintenance() (qbitRunResult, error) {
 		} else {
 			logQbit("qBit: removed %q (%s)", t.Name, strings.Join(reasons, ", "))
 			removed = append(removed, t.Name)
+		}
+	}
+
+	for hash := range qbitUnregistered {
+		if !listed[hash] {
+			delete(qbitUnregistered, hash)
 		}
 	}
 
@@ -325,32 +372,24 @@ func startQbitScheduler() {
 	}
 }
 
-func startQbitReconnect() {
-	failCount := 1 // the failure that triggered this loop
-	alerted := false
-	for attempt := 0; ; attempt++ {
-		wait := reconnectDelay(attempt)
-		logQbitDebug("qBit: retrying in %s...", formatDuration(wait))
-		time.Sleep(wait)
-		if body, err := qbitRequest("/api/v2/torrents/info"); err != nil {
-			failCount++
-			logQbit("qBit: retry failed — %v", err)
-			if !alerted && failCount >= alertAfterFailures {
-				alerted = true
-				notifyError(fmt.Sprintf("qBit: failed — %s: %v", conf().QbitURL, err))
-			}
-		} else {
-			var torrents []QbitTorrent
-			json.Unmarshal(body, &torrents)
-			logQbit("qBit: connected — %s | cleanup interval: %s | max seed time: %.0fd | max ratio: %.1f",
-				plural(len(torrents), "torrent"), formatDuration(conf().QbitInterval), conf().QbitMaxSeedDays, conf().QbitMaxRatio)
-			if alerted {
-				notifyRecovered(fmt.Sprintf("qBit: connected — %s", conf().QbitURL))
-			}
-			go startQbitScheduler()
-			return
+var qbitService = service{
+	name: "qBit", log: logQbit, debug: logQbitDebug,
+	url: func() string { return conf().QbitURL },
+	check: func() error {
+		_, err := qbitRequest("/api/v2/app/version")
+		return err
+	},
+	connect: func() (string, error) {
+		body, err := qbitRequest("/api/v2/torrents/info")
+		if err != nil {
+			return "", err
 		}
-	}
+		var torrents []QbitTorrent
+		json.Unmarshal(body, &torrents)
+		return fmt.Sprintf("%s | cleanup interval: %s | max seed time: %.0fd | max ratio: %.1f",
+			plural(len(torrents), "torrent"), formatDuration(conf().QbitInterval), conf().QbitMaxSeedDays, conf().QbitMaxRatio), nil
+	},
+	started: startQbitScheduler,
 }
 
 // handleQbitTag runs a full maintenance pass immediately instead of waiting

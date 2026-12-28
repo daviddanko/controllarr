@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
@@ -53,45 +52,18 @@ func main() {
 	// Startup checks run in the background with a few silent retries (see
 	// startupProbe) so a host reboot, where neighbours come up after us, does
 	// not log a spurious failure. Only a failure that survives those retries is
-	// logged and handed to the reconnect loop.
+	// logged. From then on each is watched (service.go).
 
 	// ── Prowlarr connection check ─────────────────────────────────────────────
 	if conf().ProwlarrURL == "" {
 		logProwlarr("Prowlarr: not configured — prowlarr.url not set")
 	} else {
-		go func() {
-			var indexers []IndexerResponse
-			err := startupProbe(func() (e error) { indexers, e = getIndexers(); return })
-			if err != nil {
-				logProwlarr("Prowlarr: failed — %s: %v", conf().ProwlarrURL, err)
-				startProwlarrReconnect()
-				return
-			}
-			prowlarrOK.Store(true)
-			logProwlarr("Prowlarr: connected — %s | default: %s | window: %s",
-				plural(len(indexers), "indexer"), strings.Join(conf().DefaultIndexerNames, ", "), formatDuration(conf().EnableDuration))
-			restoreIfLeftOn(indexers)
-		}()
+		go prowlarrService.watch()
 	}
 
 	// ── Plex connection check ─────────────────────────────────────────────────
 	if conf().PlexURL != "" && conf().PlexToken != "" {
-		go func() {
-			var sessions []PlexSession
-			err := startupProbe(func() (e error) { sessions, e = getPlexSessions(); return })
-			if err != nil {
-				logPlex("Plex: failed — %s: %v", conf().PlexURL, err)
-				startPlexReconnect()
-				return
-			}
-			var ts []string
-			for _, t := range conf().PlexStopTimes {
-				ts = append(ts, fmt.Sprintf("%02d:%02d", t.hour, t.min))
-			}
-			logPlex("Plex: connected — %s | users: %s | schedule: %s",
-				plural(len(sessions), "active session"), orNone(strings.Join(conf().PlexStopUsers, ", ")), orNone(strings.Join(ts, ", ")))
-			startPlexScheduler()
-		}()
+		go plexService.watch()
 		go startSessionWatcher(plexEvents())
 		go startTrackKeeper(plexEvents())
 		go startPlexEvents()
@@ -99,20 +71,7 @@ func main() {
 
 	// ── qBittorrent connection check ──────────────────────────────────────────
 	if conf().QbitURL != "" {
-		go func() {
-			var body []byte
-			err := startupProbe(func() (e error) { body, e = qbitRequest("/api/v2/torrents/info"); return })
-			if err != nil {
-				logQbit("qBit: failed — %s: %v", conf().QbitURL, err)
-				startQbitReconnect()
-				return
-			}
-			var torrents []QbitTorrent
-			json.Unmarshal(body, &torrents)
-			logQbit("qBit: connected — %s | cleanup interval: %s | max seed time: %.0fd | max ratio: %.1f",
-				plural(len(torrents), "torrent"), formatDuration(conf().QbitInterval), conf().QbitMaxSeedDays, conf().QbitMaxRatio)
-			startQbitScheduler()
-		}()
+		go qbitService.watch()
 	}
 
 	if conf().NtfyURL != "" {

@@ -197,3 +197,42 @@ func TestBarStartAfterSliver(t *testing.T) {
 		t.Errorf("third part: %+v", s[2])
 	}
 }
+
+// The kept copy follows the file, and callers can't change it.
+func TestReadHistoryCache(t *testing.T) {
+	oldPath := historyPath
+	t.Cleanup(func() { historyPath = oldPath })
+	historyPath = filepath.Join(t.TempDir(), "h.jsonl")
+	rec := playRecord{User: "u", Media: "a", PlayedSec: 600}
+	saveRecord(rec)
+	first, _ := readHistory()
+	first[0].Media = "changed"
+	if again, _ := readHistory(); len(again) != 1 || again[0].Media != "a" {
+		t.Fatalf("got %+v", again)
+	}
+	rec.Media = "b"
+	saveRecord(rec)
+	if recs, _ := readHistory(); len(recs) != 2 || recs[1].Media != "b" {
+		t.Fatalf("after a new play: %+v", recs)
+	}
+}
+
+func BenchmarkReadHistory(b *testing.B) {
+	oldPath := historyPath
+	defer func() { historyPath = oldPath }()
+	historyPath = filepath.Join(b.TempDir(), "h.jsonl")
+	for range 5000 {
+		saveRecord(playRecord{User: "someone", Media: "Some Show · S01E02", Title: "An episode", Show: "Some Show",
+			Type: "episode", Player: "Living Room (Plex for Apple TV)", Decision: "direct play", PlayedSec: 600, Start: time.Now(), Stop: time.Now()})
+	}
+	for _, kept := range []bool{false, true} {
+		b.Run(map[bool]string{false: "file", true: "kept"}[kept], func(b *testing.B) {
+			for b.Loop() {
+				if !kept {
+					historyCache.recs = nil
+				}
+				readHistory()
+			}
+		})
+	}
+}

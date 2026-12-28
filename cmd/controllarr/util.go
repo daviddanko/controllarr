@@ -90,7 +90,7 @@ const alertAfterFailures = 2
 // After a host reboot controllarr often comes up before its neighbours are
 // listening, so a first "connection refused" is expected and not worth
 // logging. Only a failure that survives all of these is reported (and then
-// handed to the normal reconnect loop).
+// tried again until it clears, see service.go).
 var startupRetryDelays = []time.Duration{15 * time.Second, 30 * time.Second}
 
 // startupProbe runs fn, retrying silently per startupRetryDelays. It returns
