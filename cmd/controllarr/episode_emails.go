@@ -131,7 +131,7 @@ func setupEpisodeEmails() {
 				case m == nil:
 					logError("Seerr email: off — email is off in Seerr, no new-episode emails")
 				default:
-					logSeerr("Seerr email: on")
+					logSeerr("Seerr email: new-episode emails on")
 				}
 			}()
 		} else {
