@@ -150,7 +150,7 @@ func logEmailsOn() {
 	if len(on) == 0 {
 		return
 	}
-	list := strings.Join(on, ", ")
+	list := strings.Join(on, " | ")
 	m, err := epStartupMailer()
 	switch {
 	case err != nil:
@@ -158,7 +158,7 @@ func logEmailsOn() {
 	case m == nil:
 		logError("Seerr email: off (%s) — email is off in Seerr", list)
 	default:
-		logSeerr("Seerr email: on (%s)", list)
+		logSeerr("Seerr email: on — %s", list)
 	}
 }
 
