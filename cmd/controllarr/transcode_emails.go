@@ -174,11 +174,11 @@ func buildTranscodeEmail(m *seerrMail, show *seerrShow, u seerrUser, s PlexSessi
 	if on {
 		v.Label = "Transcoding"
 		v.Subject = what + " is transcoding"
-		v.Intro = "Plex is converting the video of your stream, so you aren't getting the original quality. Setting the video quality to Original (or Maximum) in the Plex app usually fixes it."
+		v.Intro = "Your stream is transcoding. Set the video quality to Original in Plex to fix it."
 	} else {
 		v.Label = "No longer transcoding"
 		v.Subject = what + " is no longer transcoding"
-		v.Intro = "Your stream is no longer transcoding: the video is playing in its original quality."
+		v.Intro = "Your stream is back to original quality."
 	}
 	return finishEmail(m, show, epRecipient{ID: u.ID, Name: u.name(), Email: u.Email}, v)
 }
