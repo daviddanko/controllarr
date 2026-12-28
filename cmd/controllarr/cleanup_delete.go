@@ -158,7 +158,11 @@ func cleanupDeleteOne(col *cleanupCollection, it *cleanupItem, why string) error
 	cleanupMu.Unlock()
 	showToo := ""
 	if it.Kind != "movie" && gone.showGone {
-		showToo = " — no other seasons left, so the show was removed from Sonarr too"
+		state := "show still running"
+		if it.Facts.SonarrStatus == "ended" {
+			state = "show ended"
+		}
+		showToo = " — " + state + ", last season on disk, Sonarr entry deleted"
 	}
 	logCleanup("Cleanup: deleted %s from %s — %s freed (%s)%s", name, col.Name, humanSize(it.Size), why, showToo)
 	plexCleanBundlesSoon()
