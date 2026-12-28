@@ -31,7 +31,7 @@ func TestMonthNamesAboveWeeks(t *testing.T) {
 	home := httptest.NewRecorder()
 	handleCalendar(home, httptest.NewRequest("GET", "/calendar", nil))
 	if !strings.Contains(rec.Body.String(), today) || strings.Contains(home.Body.String(), today) {
-		t.Error("Today shows on a month opened with the arrows, and only there")
+		t.Error("Today is a link on a month opened with the arrows, and only there")
 	}
 	var got []string
 	for _, m := range regexp.MustCompile(`<span( class="other-month")? style="grid-column: \d">(\w+)</span>`).FindAllStringSubmatch(rec.Body.String(), -1) {
