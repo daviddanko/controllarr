@@ -182,11 +182,11 @@ func railHead(active string) string {
 
 // The dial (the Controllarr C with its needle) in each page's own colourway:
 // a top-to-bottom blend of two colours near the page's tab colour, from the
-// icon canvas (Ocean, Ember, Mint), Tangerine and Ruby. Ember is the app's own.
+// icon canvas (Ocean, Mint), Honey, Tangerine and Ruby. Ember is the app's own.
 var dialColors = map[string][2]string{
 	"":          {"#ffd166", "#ff8a5b"}, // Ember
 	"/calendar": {"#35d0e0", "#6e7bff"}, // Ocean
-	"/history":  {"#ffd166", "#ff8a5b"}, // Ember
+	"/history":  {"#ffdc5a", "#ffab45"}, // Honey: Ember, but yellower at the bottom
 	"/cleanup":  {"#ffa94d", "#ff6a1f"}, // Tangerine: amber into deep orange
 	"/logs":     {"#c4f7a1", "#35d0a0"}, // Mint
 	"/settings": {"#ff7b7b", "#e8364f"}, // Ruby: the tab red into crimson
