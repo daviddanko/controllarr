@@ -34,7 +34,7 @@ type cleanupCollection struct {
 	Name            string
 	Seasons         bool
 	DeleteAfterDays int
-	Action          string // delete | delete-show-if-empty (see removesShow)
+	Action          string // delete | delete-show-if-empty (see deleteShowIfEmpty)
 	sections        []ruleSection
 }
 
@@ -165,9 +165,8 @@ func cleanupCollections(s cleanupRuleSettings) []*cleanupCollection {
 	}
 
 	// One collection for every show. Ended and running shows go through the
-	// same season rules; they only differ after a season is deleted: a show
-	// that has ended leaves Sonarr once it's empty, a running one stays for its
-	// next season. Maintainerr needed two collections for that, one per action.
+	// same season rules; whether an emptied show also leaves Sonarr is decided
+	// when its last season is deleted (see deleteShowIfEmpty).
 	tv := &cleanupCollection{ID: "tv", Name: "TV shows", Seasons: true, DeleteAfterDays: s.SeasonDelay, Action: "delete-show-if-empty",
 		sections: seasonRules()}
 	tv.sections = append(tv.sections, ruleSection{Label: "Show ended or still running", Op: "AND",
@@ -177,13 +176,6 @@ func cleanupCollections(s cleanupRuleSettings) []*cleanupCollection {
 		}})
 
 	return []*cleanupCollection{movies, tv}
-}
-
-// removesShow says whether deleting this season also takes the show out of
-// Sonarr once it has nothing left: only when the show has ended. A running
-// one stays, whoever requested it.
-func (c *cleanupCollection) removesShow(f *itemFacts) bool {
-	return c.Action == "delete-show-if-empty" && f.SonarrStatus == "ended"
 }
 
 // ── Values ────────────────────────────────────────────────────────────────────

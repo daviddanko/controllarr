@@ -1,7 +1,9 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -23,6 +25,8 @@ type fakeArrs struct {
 	showFiles  int // episodeFileCount after the season is gone
 	tvMedia    string
 	movieMedia string
+	status     string // the show's, in Sonarr ("": ended)
+	requests   string // Seerr's /request results
 }
 
 func (f *fakeArrs) server(t *testing.T) *httptest.Server {
@@ -50,12 +54,16 @@ func (f *fakeArrs) server(t *testing.T) *httptest.Server {
 			if f.countCalls("PUT /sonarr/api/v3/series/9") == 0 {
 				io.WriteString(w, `{"id":9,"title":"The Wire","status":"ended","qualityProfileId":4,"seasons":[{"seasonNumber":1,"monitored":true},{"seasonNumber":2,"monitored":true}]}`)
 			} else {
-				json.NewEncoder(w).Encode(map[string]interface{}{"id": 9, "title": "The Wire", "status": "ended",
+				json.NewEncoder(w).Encode(map[string]interface{}{"id": 9, "title": "The Wire", "status": cmp.Or(f.status, "ended"),
 					"statistics": map[string]int{"episodeFileCount": f.showFiles}})
 			}
 		case r.Method == "GET" && p == "/sonarr/api/v3/episodefile":
 			json.NewEncoder(w).Encode(f.files)
 		// Seerr
+		case r.Method == "GET" && p == "/seerr/api/v1/request" && f.requests == "error":
+			w.WriteHeader(http.StatusInternalServerError)
+		case r.Method == "GET" && p == "/seerr/api/v1/request":
+			io.WriteString(w, `{"pageInfo":{"pages":1,"page":1},"results":[`+f.requests+`]}`)
 		case r.Method == "GET" && strings.HasPrefix(p, "/seerr/api/v1/tv/"):
 			io.WriteString(w, f.tvMedia)
 		case r.Method == "GET" && strings.HasPrefix(p, "/seerr/api/v1/movie/"):
@@ -294,6 +302,7 @@ func TestDeleteSeasonOfKeptShowLeavesSeerr(t *testing.T) {
 	f := &fakeArrs{
 		files:   []map[string]int{{"id": 2, "seasonNumber": 2}, {"id": 3, "seasonNumber": 3}},
 		tvMedia: `{"mediaInfo":{"id":30,"requests":[{"id":801,"status":5,"seasons":[{"seasonNumber":2,"status":5}]}]}}`,
+		status:  "continuing",
 	}
 	setupDeleteTest(t, f)
 	col := &cleanupCollection{ID: "tv", Name: "TV shows", Seasons: true, Action: "delete-show-if-empty"}
@@ -376,5 +385,55 @@ func TestDeleteShow(t *testing.T) {
 	}
 	if msg := cleanupDeleteShow("500"); !strings.Contains(msg, "gone already") {
 		t.Errorf("second time: %q", msg)
+	}
+}
+
+// An emptied show that's still running leaves Sonarr only when it was
+// requested, and nobody in cleanup.new_seasons_for did.
+func TestDeleteLastSeasonOfRunningShow(t *testing.T) {
+	req := func(user string, status int) string {
+		return fmt.Sprintf(`{"id":%d,"type":"tv","status":%d,"media":{"tmdbId":1438},"requestedBy":{"plexUsername":%q},"seasons":[{"seasonNumber":2}]}`, len(user), status, user)
+	}
+	open := `{"mediaInfo":{"id":30,"requests":[{"id":801,"status":2,"seasons":[{"seasonNumber":3,"status":2}]}]}}`
+	done := `{"mediaInfo":{"id":30,"requests":[{"id":801,"status":5,"seasons":[{"seasonNumber":2,"status":5}]}]}}`
+	cases := []struct {
+		name, media, requests string
+		list                  []string
+		left                  int
+		gone                  bool
+	}{
+		{"someone else's", done, req("friend", 5), []string{"owner"}, 0, true},
+		{"on the list", done, req("Owner", 5), []string{"owner"}, 0, false},
+		{"both requested it", done, req("friend", 5) + "," + req("owner", 5), []string{"owner"}, 0, false},
+		{"the owner's was declined", done, req("friend", 5) + "," + req("owner", 3), []string{"owner"}, 0, true},
+		{"nobody requested it", done, "", []string{"owner"}, 0, false},
+		{"requester without a name", done, req("", 5), []string{"owner"}, 0, false},
+		{"empty list", done, req("friend", 5), nil, 0, false},
+		{"another season on disk", done, req("friend", 5), []string{"owner"}, 8, false},
+		{"next season already requested", open, req("friend", 2), []string{"owner"}, 0, false},
+		{"Seerr can't say who", done, "error", []string{"owner"}, 0, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := &fakeArrs{files: []map[string]int{{"id": 2, "seasonNumber": 2}}, showFiles: tc.left,
+				tvMedia: tc.media, status: "continuing", requests: tc.requests}
+			setupDeleteTest(t, f)
+			c := *conf()
+			c.CleanupNewSeasonsFor = tc.list
+			setConf(c)
+			col := &cleanupCollection{ID: "tv", Name: "TV shows", Seasons: true, Action: "delete-show-if-empty"}
+			it := &cleanupItem{Key: "502", Kind: "season", Title: "The Wire", Season: 2, ShowKey: "500", TVDB: 79126, TMDB: 1438,
+				Facts: itemFacts{SonarrStatus: "continuing"}}
+			if err := cleanupDeleteOne(col, it, "test"); err != nil {
+				t.Fatal(err)
+			}
+			w := strings.Join(f.writes(), "\n")
+			if got := strings.Contains(w, "DELETE /sonarr/api/v3/series/9"); got != tc.gone {
+				t.Errorf("show deleted = %v, want %v\n%s", got, tc.gone, w)
+			}
+			if got := strings.Contains(w, "DELETE /seerr/api/v1/media/30/file"); got != tc.gone {
+				t.Errorf("marked deleted in Seerr = %v, want %v\n%s", got, tc.gone, w)
+			}
+		})
 	}
 }

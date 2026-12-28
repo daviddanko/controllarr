@@ -422,7 +422,7 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 		sel := &cuSel{ID: col.ID, Name: col.Name, Delay: fmt.Sprintf("%d days", col.DeleteAfterDays)}
 		switch {
 		case col.Action == "delete-show-if-empty":
-			sel.Action = "Deletes the season's files. An ended show is removed from Sonarr with its last season; a running one stays."
+			sel.Action = "Deletes the season's files. The show leaves Sonarr with its last season, unless it's still running and someone in Automatic new seasons requested it, or nobody did."
 		case col.Seasons:
 			sel.Action = "Deletes the season's files and unmonitors it. The show stays in Sonarr for new seasons."
 		default:
@@ -476,7 +476,7 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 				c.Blurb = fmt.Sprintf("Watched by the requester, or on the server for %d days.", r.MovieAgeDays)
 			default:
 				c.Kind = "Seasons"
-				c.Blurb = "Seasons that were watched or left unwatched too long. An ended show is removed from Sonarr with its last season."
+				c.Blurb = "Seasons that were watched or left unwatched too long. Shows are removed from Sonarr with their last season."
 			}
 			var keys []string
 			for _, row := range all { // soonest to leave first
@@ -1291,7 +1291,7 @@ a.btn { text-decoration: none; display: inline-block; }
   <div class="art" tabindex="0">
     <img src="/cleanup/poster?key={{.Key}}&amp;v=` + cuPosterVersion + `" alt="" loading="lazy">
     <span class="badge left {{if .Due}}due{{end}}">{{if .Due}}Due{{else if eq .DaysLeft 0}}Today{{else}}{{.DaysLeft}}d{{end}}</span>
-    {{if .Show}}<span class="badge show {{if eq .Show "Running"}}run{{end}}" title="{{if eq .Show "Running"}}Still running: the show stays in Sonarr for its next season{{else}}Ended: the show is removed from Sonarr with its last season{{end}}">{{.Show}}</span>{{end}}
+    {{if .Show}}<span class="badge show {{if eq .Show "Running"}}run{{end}}" title="{{if eq .Show "Running"}}Still running: removed from Sonarr with its last season, but stays if someone in Automatic new seasons requested it, or nobody did{{else}}Ended: the show is removed from Sonarr with its last season{{end}}">{{.Show}}</span>{{end}}
     <div class="shade">
       {{if .Episodes}}<span class="eps">{{.Episodes}} {{if eq .Episodes 1}}episode{{else}}episodes{{end}}</span>{{end}}
       <div class="sacts">

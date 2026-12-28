@@ -103,19 +103,18 @@ func TestRuleActionQuirks(t *testing.T) {
 	}
 }
 
-// Ended and running shows share one collection; only removing the empty
-// show afterwards differs.
-func TestCleanupShowRemoval(t *testing.T) {
+// Ended and running shows share one collection.
+func TestCleanupShowStatuses(t *testing.T) {
 	tv := testCols()[1]
 	now := time.Now()
 	f := itemFacts{Episodes: 8, ViewedEpisodes: 8, SonarrSeries: true, SonarrSeasonListed: true, SonarrStatus: "continuing",
 		Requesters: []string{"bob"}, RequestDate: now.Add(-40 * 24 * time.Hour), LastViewedAt: now.Add(-20 * 24 * time.Hour)}
-	if !evalCollection(tv, &f, now).Match || tv.removesShow(&f) {
-		t.Error("a running show queues up and stays in Sonarr")
+	if !evalCollection(tv, &f, now).Match {
+		t.Error("a running show queues up")
 	}
 	f.SonarrStatus = "ended"
-	if !evalCollection(tv, &f, now).Match || !tv.removesShow(&f) {
-		t.Error("an ended show queues up and leaves Sonarr when empty")
+	if !evalCollection(tv, &f, now).Match {
+		t.Error("an ended show queues up")
 	}
 	f.SonarrStatus = "upcoming"
 	if evalCollection(tv, &f, now).Match {
