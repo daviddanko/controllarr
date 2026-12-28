@@ -838,10 +838,9 @@ h1 .mlabel { color: var(--text-dim); font-weight: 550; margin-left: .5rem; }
 }
 .nav a.arrow:hover { color: var(--today); }
 .nav span.arrow { opacity: .28; cursor: default; }
-/* back to today; when already there it's hidden but keeps its place, so the arrows never move */
+/* back to today, on a month opened with the arrows */
 .nav .now { font-size: .8rem; font-weight: 600; letter-spacing: .01em; text-decoration: none; color: var(--text); transition: color .12s ease; }
 .nav a.now:hover { color: var(--today); }
-.nav span.now { visibility: hidden; }
 
 .filter { display: flex; gap: 1.1rem; margin-right: 1rem; }
 .filter button {
@@ -1108,8 +1107,8 @@ a.item:hover .cap-t { color: #fff; }
 <button type="button" data-f="tv">Shows</button>
 </span>
 {{if .HasPrev}}<a class="arrow" href="{{.PrevHref}}" aria-label="Previous month" rel="nofollow">‹</a>{{else}}<span class="arrow" aria-hidden="true">‹</span>{{end}}
-{{if .Rolling}}<span class="now" aria-hidden="true">Today</span>{{else}}<a class="now" href="/calendar">Today</a>{{end}}
-{{if .HasNext}}<a class="arrow" href="{{.NextHref}}" aria-label="Next month" rel="nofollow">›</a>{{else}}<span class="arrow" aria-hidden="true">›</span>{{end}}
+{{if not .Rolling}}<a class="now" href="/calendar">Today</a>
+{{end}}{{if .HasNext}}<a class="arrow" href="{{.NextHref}}" aria-label="Next month" rel="nofollow">›</a>{{else}}<span class="arrow" aria-hidden="true">›</span>{{end}}
 </span>
 </div></div>
 <main>
