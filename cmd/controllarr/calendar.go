@@ -417,8 +417,7 @@ type calCell struct {
 	Weekday     string
 	WeekdayFull string
 	Month       string
-	MonStart    bool // first day of a calendar month — desktop grid shows the month name here
-	MonthPill   bool // the 1st: the grid shows the month as a pill
+	MonStart    bool // the first day shown, or of a month: the phone list may name the month
 	ListPill    bool // first day the phone list shows in a new month: pill in its header
 	Today       bool
 	Past        bool
@@ -437,6 +436,13 @@ type calCell struct {
 type calWeek struct {
 	Before bool
 	Days   []calCell
+	Months []calMonthName // desktop grid: named above the week
+}
+
+type calMonthName struct {
+	Col        int // over this day of the week, from 1
+	Name       string
+	OtherMonth bool
 }
 
 type calView struct {
@@ -582,7 +588,6 @@ func handleCalendar(w http.ResponseWriter, r *http.Request) {
 				WeekdayFull: day.Format("Monday"),
 				Month:       day.Format("January"),
 				MonStart:    wk == beforeWeeks && d == 0 || day.Day() == 1,
-				MonthPill:   day.Day() == 1,
 				Today:       day.Equal(today),
 				Past:        day.Before(today),
 				OtherMonth:  !rolling && day.Month() != viewMonth.Month(),
@@ -603,7 +608,13 @@ func handleCalendar(w http.ResponseWriter, r *http.Request) {
 				prevShown = day.Month()
 			}
 		}
-		view.Weeks = append(view.Weeks, calWeek{Before: wk < beforeWeeks, Days: week})
+		var months []calMonthName
+		for d, c := range week {
+			if c.MonStart {
+				months = append(months, calMonthName{d + 1, c.Month, c.OtherMonth})
+			}
+		}
+		view.Weeks = append(view.Weeks, calWeek{Before: wk < beforeWeeks, Days: week, Months: months})
 	}
 
 	renderCalendar(w, view)
@@ -893,23 +904,15 @@ html[data-f="tv"] .item.movie, html[data-f="movie"] .item.tv { display: none; }
   font-size: .63rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
   color: var(--text-dim); display: none;
 }
-.daynum .mon.at-start { display: inline; }
-/* A new month: its name, bigger, in a soft blue pill (today's is solid). */
-.daynum:has(.pill-g) { align-items: center; }
-.daynum:has(.pill-g) .dnum { align-items: center; }
-.daynum .mon.pill-g {
-  padding: .2rem .42rem; border-radius: 999px; line-height: 1.2;
-  background: rgba(var(--today-rgb), .16); color: var(--today); font-size: .7rem; letter-spacing: 0;
-  text-transform: none;
-}
 .daynum .mon { white-space: nowrap; }
+/* a month's name, above the week over the first day shown of it */
+.months { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; font-size: .88rem; font-weight: 700; line-height: 1.25rem; }
+.months span { grid-row: 1; padding-left: .1rem; white-space: nowrap; }
+.months .other-month { opacity: .45; }
+.week + .week > .months { margin-top: .6rem; }
+.week.before + .week > .months { margin-top: 0; }
 @media (min-width: 761px) {
-  /* the month sits under the date; its whole week leaves the line free, so the posters stay level */
-  .daynum { container-type: inline-size; position: relative; box-sizing: content-box; height: 1.2rem; } /* today's pill makes no day taller */
-  .week:has(.mon.at-start) .daynum { padding-bottom: 1.5rem; }
-  .daynum .mon { position: absolute; left: 0; bottom: .2rem; }
-  .daynum .mon.pill-g { bottom: 0; }
-  .cell.today .daynum .mon:not(.pill-g) { color: var(--text-dim); }
+  .daynum { container-type: inline-size; box-sizing: content-box; height: 1.2rem; } /* today's pill makes no day taller */
   /* a narrow column: the icons move closer together, then the weekday makes room for them */
   @container (max-width: 8.2rem) {
     .rems:has(.rem + .rem) { margin-right: -.15rem; }
@@ -918,8 +921,6 @@ html[data-f="tv"] .item.movie, html[data-f="movie"] .item.tv { display: none; }
   @container (max-width: 6.9rem) { .dnum:has(~ .rems .rem + .rem) .wd { display: none; } }
   @container (max-width: 6.2rem) { .dnum:has(~ .rems) .wd { display: none; } }
   @container (max-width: 5rem) {
-    .daynum .mon { letter-spacing: 0; }
-    .daynum .mon.pill-g { padding-left: .2rem; padding-right: .2rem; }
     .cell.today .dnum:has(~ .rems .rem + .rem) { padding-left: .3rem !important; padding-right: .3rem !important; }
     .rem:has(+ .rem), .rem + .rem { padding-left: .07rem; padding-right: .07rem; }
   }
@@ -930,7 +931,6 @@ html[data-f="tv"] .item.movie, html[data-f="movie"] .item.tv { display: none; }
   color: var(--text-dim);
 }
 .cell.today .daynum { color: var(--today); }
-.cell.today .daynum .mon { color: var(--today); }
 .cell.today .daynum .dnum {
   color: #04222e; background: var(--today);
   padding: .04rem .5rem; font-weight: 800;
@@ -1019,9 +1019,8 @@ a.item:hover .cap-t { color: #fff; }
     font-size: 1rem; font-weight: 650; color: var(--text);
   }
   .daynum .dnum { gap: .4rem; align-items: baseline; }
-  .daynum .mon, .daynum .mon.at-start { display: none; }
+  .months { display: none; } /* the list names it next to the date */
   .daynum .mon.at-start { display: inline; font-size: .8rem; color: var(--text-faint); font-weight: 600; }
-  .daynum .mon.pill-g:not(.pill-l) { background: none; padding: 0; }
   .daynum:has(.pill-l), .daynum:has(.pill-l) .dnum { align-items: center; }
   .daynum .mon.pill-l {
     display: inline; margin-left: .2rem; padding: .22rem .75rem; border-radius: 999px; line-height: 1.2;
@@ -1117,8 +1116,9 @@ a.item:hover .cap-t { color: #fff; }
 {{else}}
 <div class="cal-grid{{if .Rolling}} rolling{{end}}">
 {{range .Weeks}}<div class="week{{if .Before}} before{{end}}">
+{{if .Months}}<div class="months">{{range .Months}}<span{{if .OtherMonth}} class="other-month"{{end}} style="grid-column: {{.Col}}">{{.Name}}</span>{{end}}</div>{{end}}
 {{range .Days}}<div class="cell{{if .Items}} has-items{{else}} empty{{end}}{{if .HasTV}} has-tv{{end}}{{if .HasMovie}} has-movie{{end}}{{if or .Reminders .Deletions}} has-rem{{end}}{{if .IconTV}} rem-tv{{end}}{{if .IconMovie}} rem-movie{{end}}{{if .Today}} today{{end}}{{if .Past}} past{{end}}{{if .OtherMonth}} other-month{{end}}">
-<span class="daynum"><span class="dnum"><span class="wd"><span class="ws">{{.Weekday}}</span><span class="wf">{{.WeekdayFull}}</span></span><span class="n">{{.DayNum}}</span></span><span class="mon{{if .MonStart}} at-start{{end}}{{if .MonthPill}} pill-g{{end}}{{if .ListPill}} pill-l{{end}}">{{.Month}}</span>{{if or .Reminders .Deletions}}<span class="rems">{{with .Deletions}}` + deletionHTML + `{{end}}{{with .Reminders}}` + reminderHTML + `{{end}}</span>{{end}}</span>
+<span class="daynum"><span class="dnum"><span class="wd"><span class="ws">{{.Weekday}}</span><span class="wf">{{.WeekdayFull}}</span></span><span class="n">{{.DayNum}}</span></span><span class="mon{{if .MonStart}} at-start{{end}}{{if .ListPill}} pill-l{{end}}">{{.Month}}</span>{{if or .Reminders .Deletions}}<span class="rems">{{with .Deletions}}` + deletionHTML + `{{end}}{{with .Reminders}}` + reminderHTML + `{{end}}</span>{{end}}</span>
 {{if .Items}}<div class="items">
 {{range .Items}}<a class="item {{.Source}}{{if .HasFile}} done{{end}}"{{if .Card}} data-card="{{.Card}}"{{else}} title="{{.Title}}{{if .Code}} {{.Code}}{{if .CodeLast}}–{{.CodeLast}}{{end}}{{end}}{{if .EpTitle}} · {{.EpTitle}}{{end}}{{if .Badge}} · {{.Badge}}{{end}}{{if .Badge2}} · {{.Badge2}}{{end}}"{{end}}{{if .Link}} href="{{.Link}}" target="_blank" rel="noopener noreferrer"{{end}}>
 <span class="pw">{{if .PosterURL}}<img class="poster" src="{{.PosterURL}}" alt="{{.Title}}" loading="lazy">{{else}}<span class="poster"></span>{{end}}</span>
