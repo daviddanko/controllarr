@@ -9,7 +9,7 @@ import (
 // ── /settings page ────────────────────────────────────────────────────────────
 //
 // One form, a card per part, each in the colour that part has on the Logs
-// page (Cleanup coral, Seerr purple, Plex yellow, qBittorrent teal, Prowlarr rose,
+// page (Calendar blue, Cleanup coral, Seerr purple, Plex yellow, qBittorrent teal, Prowlarr rose,
 // Notifications ntfy's green). No
 // accent of its own.
 
@@ -51,8 +51,9 @@ type stPage struct {
 }
 
 var settingsParts = []struct{ ID, Name, Blurb string }{
-	// in the sidebar's order: Plex (History), Cleanup, then the parts without a
+	// in the sidebar's order: Calendar, Plex (History), Cleanup, then the parts without a
 	// page of their own, and General (Logs) last
+	{"calendar", "Calendar", "Icons next to the date."},
 	{"plex", "Plex", "Bedtime stream stops, remembered tracks."},
 	{"cleanup", "Cleanup", "What gets deleted, and when."},
 	{"seerr", "Seerr", "Emails to requesters, sent via Seerr."},
@@ -168,6 +169,7 @@ var settingsTmpl = template.Must(template.New("settings").Parse(`<!doctype html>
   --err:       #ff6b6b;
 }
 /* each part in its Logs colour */
+.p-calendar { --c: #1ea7e0; }
 .p-cleanup  { --c: #ff8a5b; }
 .p-seerr    { --c: #b56bff; }
 .p-plex     { --c: #ffd166; }

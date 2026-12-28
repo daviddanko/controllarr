@@ -428,6 +428,9 @@ type calCell struct {
 	HasMovie    bool
 	Items       []calItemView
 	Reminders   *reminderDay // reminder emails that go out, or went out, this day
+	Deletions   *deletionDay // what Cleanup deletes, or deleted, this day
+	IconTV      bool         // an icon about shows, for the filter
+	IconMovie   bool
 }
 
 // calWeek is one grid row. Before marks the rolling view's past weeks: only the
@@ -550,15 +553,23 @@ func handleCalendar(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
-	reminders := remindersByDay(now)
+	var reminders map[string]*reminderDay
+	var deletions map[string]*deletionDay
+	if conf().CalendarReminders {
+		reminders = remindersByDay(now)
+	}
+	if conf().CalendarCleanup {
+		deletions = deletionsByDay(now)
+	}
 	prevShown := time.Month(0) // month of the last day the phone list shows
 	for wk := 0; wk < nWeeks; wk++ {
 		week := make([]calCell, 0, 7)
 		for d := 0; d < 7; d++ {
 			day := gridStart.AddDate(0, 0, wk*7+d)
 			items := collapseItems(byDay[day.Format("2006-01-02")])
-			rem := reminders[day.Format("2006-01-02")]
-			if len(items) > 0 || rem != nil {
+			rem, del := reminders[day.Format("2006-01-02")], deletions[day.Format("2006-01-02")]
+			hasIcon := rem != nil || del != nil
+			if len(items) > 0 || hasIcon {
 				view.Empty = false
 			}
 			var hasTV, hasMovie bool
@@ -581,11 +592,14 @@ func handleCalendar(w http.ResponseWriter, r *http.Request) {
 				HasMovie:    hasMovie,
 				Items:       items,
 				Reminders:   rem,
+				Deletions:   del,
+				IconTV:      rem != nil && rem.TV || del != nil && del.TV,
+				IconMovie:   rem != nil && rem.Movie || del != nil && del.Movie,
 			})
-			// The phone list shows today and days with items or a reminder; the first of
+			// The phone list shows today and days with items or an icon; the first of
 			// those in a new month gets a pill.
 			c := &week[len(week)-1]
-			if c.Today || len(items) > 0 || rem != nil {
+			if c.Today || len(items) > 0 || hasIcon {
 				// (the first one too when it's in an earlier month than today)
 				c.ListPill = prevShown != 0 && day.Month() != prevShown || prevShown == 0 && day.Month() != now.Month()
 				prevShown = day.Month()
@@ -895,8 +909,24 @@ html[data-f="tv"] .item.movie, html[data-f="movie"] .item.tv { display: none; }
 .daynum .mon .ms { display: none; }
 @media (min-width: 761px) {
   .daynum { container-type: inline-size; }
-  @container (max-width: 9rem) { .has-rem .mon .mf { display: none; } .has-rem .mon .ms { display: inline; } }
-  @container (max-width: 7.4rem) { .daynum .mon .mf { display: none; } .daynum .mon .ms { display: inline; } }
+  @container (max-width: 9.2rem) { .daynum .mon .mf { display: none; } .daynum .mon .ms { display: inline; } }
+  @container (max-width: 11rem) { .has-rem .mon .mf { display: none; } .has-rem .mon .ms { display: inline; } }
+  /* narrower still: the month goes (a new one's pill last), then the weekday, sooner next to one icon or two */
+  @container (max-width: 9.6rem) { .mon:not(.pill-g):has(~ .rems .rem + .rem) { display: none !important; } }
+  @container (max-width: 8.2rem) {
+    .mon:not(.pill-g):has(~ .rems) { display: none !important; }
+    .dnum:has(~ .pill-g ~ .rems .rem + .rem) .wd { display: none; }
+    .rems:has(.rem + .rem) { margin-right: -.15rem; }
+    .rem:has(+ .rem), .rem + .rem { padding-left: .15rem; padding-right: .15rem; }
+  }
+  @container (max-width: 7.2rem) { .dnum:has(~ .rems .rem + .rem) .wd, .dnum:has(~ .pill-g ~ .rems) .wd { display: none; } }
+  @container (max-width: 6.9rem) { .daynum .mon:not(.pill-g) { display: none; } .dnum:has(~ .pill-g) .wd { display: none; } }
+  @container (max-width: 6.2rem) { .dnum:has(~ .rems) .wd { display: none; } .mon:has(~ .rems .rem + .rem) { display: none !important; } }
+  @container (max-width: 5rem) {
+    .mon:has(~ .rems) { display: none !important; }
+    .cell.today .dnum:has(~ .rems .rem + .rem) { padding-left: .3rem !important; padding-right: .3rem !important; }
+    .rem:has(+ .rem), .rem + .rem { padding-left: .07rem; padding-right: .07rem; }
+  }
 }
 .daynum .wf { display: none; }
 .daynum .wd {
@@ -1091,8 +1121,8 @@ a.item:hover .cap-t { color: #fff; }
 {{else}}
 <div class="cal-grid{{if .Rolling}} rolling{{end}}">
 {{range .Weeks}}<div class="week{{if .Before}} before{{end}}">
-{{range .Days}}<div class="cell{{if .Items}} has-items{{else}} empty{{end}}{{if .HasTV}} has-tv{{end}}{{if .HasMovie}} has-movie{{end}}{{with .Reminders}} has-rem{{if .TV}} rem-tv{{end}}{{if .Movie}} rem-movie{{end}}{{end}}{{if .Today}} today{{end}}{{if .Past}} past{{end}}{{if .OtherMonth}} other-month{{end}}">
-<span class="daynum"><span class="dnum"><span class="wd"><span class="ws">{{.Weekday}}</span><span class="wf">{{.WeekdayFull}}</span></span><span class="n">{{.DayNum}}</span></span><span class="mon{{if .MonStart}} at-start{{end}}{{if .MonthPill}} pill-g{{end}}{{if .ListPill}} pill-l{{end}}"><span class="mf">{{.Month}}</span><span class="ms">{{.MonthShort}}</span></span>{{with .Reminders}}` + reminderHTML + `{{end}}</span>
+{{range .Days}}<div class="cell{{if .Items}} has-items{{else}} empty{{end}}{{if .HasTV}} has-tv{{end}}{{if .HasMovie}} has-movie{{end}}{{if or .Reminders .Deletions}} has-rem{{end}}{{if .IconTV}} rem-tv{{end}}{{if .IconMovie}} rem-movie{{end}}{{if .Today}} today{{end}}{{if .Past}} past{{end}}{{if .OtherMonth}} other-month{{end}}">
+<span class="daynum"><span class="dnum"><span class="wd"><span class="ws">{{.Weekday}}</span><span class="wf">{{.WeekdayFull}}</span></span><span class="n">{{.DayNum}}</span></span><span class="mon{{if .MonStart}} at-start{{end}}{{if .MonthPill}} pill-g{{end}}{{if .ListPill}} pill-l{{end}}"><span class="mf">{{.Month}}</span><span class="ms">{{.MonthShort}}</span></span>{{if or .Reminders .Deletions}}<span class="rems">{{with .Deletions}}` + deletionHTML + `{{end}}{{with .Reminders}}` + reminderHTML + `{{end}}</span>{{end}}</span>
 {{if .Items}}<div class="items">
 {{range .Items}}<a class="item {{.Source}}{{if .HasFile}} done{{end}}"{{if .Card}} data-card="{{.Card}}"{{else}} title="{{.Title}}{{if .Code}} {{.Code}}{{if .CodeLast}}–{{.CodeLast}}{{end}}{{end}}{{if .EpTitle}} · {{.EpTitle}}{{end}}{{if .Badge}} · {{.Badge}}{{end}}{{if .Badge2}} · {{.Badge2}}{{end}}"{{end}}{{if .Link}} href="{{.Link}}" target="_blank" rel="noopener noreferrer"{{end}}>
 <span class="pw">{{if .PosterURL}}<img class="poster" src="{{.PosterURL}}" alt="{{.Title}}" loading="lazy">{{else}}<span class="poster"></span>{{end}}</span>

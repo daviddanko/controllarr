@@ -30,7 +30,7 @@ Seerr emails a requester only when their season first arrives. For the users in 
 **Weekly reminders:** users in `seerr.reminder_emails` are emailed when something they requested is still not started a week after it was downloaded (at the next midday), and weekly after that. New episodes count once they were up to date with the show; anything else they started is in their Continue Watching, so it's left out. Titles they're ticked for as *Also interested* count too, but only what arrived after the tick. An envelope on the calendar marks the days reminders go out, with a ✓ once they have. Needs Seerr and Plex.
 
 ### Calendar
-`/calendar` (also `/`): a month-style grid of upcoming Sonarr episodes and Radarr digital releases, with posters, premiere/finale colours and a ✓ for what's already downloaded. Point at a title (or tap it) for its plot, scores, cast and languages; a show's cast and Rotten Tomatoes score need Seerr. Becomes a day list on phones. Works with either app or both.
+`/calendar` (also `/`): a month-style grid of upcoming Sonarr episodes and Radarr digital releases, with posters, premiere/finale colours and a ✓ for what's already downloaded. Point at a title (or tap it) for its plot, scores, cast and languages; a show's cast and Rotten Tomatoes score need Seerr. A bin marks the days Cleanup deletes something, with a ✓ once it has. Becomes a day list on phones. Works with either app or both.
 
 ### Plex — session kills and transcode alerts
 At set times, stops streams for chosen users with a message explaining why. `GET /plex/sessions` lists streams and `POST /plex/stop?session=<id>` stops one. An ntfy push can go out when a stream starts transcoding video.
@@ -101,6 +101,7 @@ On first start controllarr writes `/config/settings.json` with these defaults. F
 
 ```json
 {
+  "calendar": { "reminder_icons": true, "cleanup_icons": true },
   "sonarr":   { "url": "http://sonarr:8989", "public_url": "https://sonarr.example.com" },
   "radarr":   { "url": "http://radarr:7878", "public_url": "https://radarr.example.com" },
   "prowlarr": { "url": "http://prowlarr:9696", "indexers_always_on": ["indexer1"], "all_on_minutes": 5 },
@@ -151,6 +152,7 @@ On first start controllarr writes `/config/settings.json` with these defaults. F
 |---|---|
 | `*.url` | Turns that part on. Cleanup needs Seerr, Plex, Sonarr and Radarr |
 | `sonarr.public_url`, `radarr.public_url` | Link for calendar titles, if different from `url` |
+| `calendar.*_icons` | The envelope (reminders) and bin (Cleanup) next to a date |
 | `prowlarr.indexers_always_on` | Indexers kept on between searches |
 | `seerr.episode_emails` | Users who get new-episode emails |
 | `plex.stop_times`, `plex.stop_users` | When, and whose, streams are stopped |

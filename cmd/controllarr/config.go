@@ -52,6 +52,9 @@ type Config struct {
 	RadarrAPIKey    string
 	RadarrPublicURL string // browser-facing URL for calendar click-through (defaults to RadarrURL)
 
+	CalendarReminders bool // the envelope on days reminder emails go out
+	CalendarCleanup   bool // the bin on days Cleanup deletes something
+
 	// Cleanup
 	SeerrURL             string
 	SeerrAPIKey          string

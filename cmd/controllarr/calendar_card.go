@@ -694,7 +694,7 @@ const cardJS = `<script>
 // a title's details: beside its day and level with the day's top (with its
 // poster, for one further down the day), to the right or else the left; under
 // or over it when neither side has room (phones). A day's reminder envelope
-// opens in it too, from its own template
+// and cleanup bin open in it too, each from its own template
 (function () {
   var items = document.querySelectorAll('.item[data-card], .rem');
   if (!items.length) return;

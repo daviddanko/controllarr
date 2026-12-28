@@ -19,7 +19,7 @@ import (
 
 type setting struct {
 	Key, Label, Help string
-	Part             string                          // cleanup | seerr | plex | qbit | prowlarr | notify | links | general
+	Part             string                          // calendar | cleanup | seerr | plex | qbit | prowlarr | notify | links | general
 	Kind             string                          // number | text | list | times | bool
 	Unit             string                          // shown after the box
 	Row, Lead        string                          // fields sharing a Row sit on one line; Lead goes before the box ("or")
@@ -165,7 +165,11 @@ func linkSetting(key, label, help, env string, field func(l *configLinks) *strin
 
 // notifySetting is one kind of ntfy message, on or off.
 func notifySetting(key, label, help string, field func(c *Config) *bool) setting {
-	return setting{Key: key, Label: label, Help: help, Part: "notify", Kind: "bool",
+	return switchSetting("notify", key, label, help, field)
+}
+
+func switchSetting(part, key, label, help string, field func(c *Config) *bool) setting {
+	return setting{Key: key, Label: label, Help: help, Part: part, Kind: "bool",
 		get: func(c *Config) string { return strconv.FormatBool(*field(c)) },
 		set: func(c *Config, v string) error { *field(c) = v == "true"; return nil }}
 }
@@ -186,6 +190,12 @@ func numSetting(part, key, label, help, unit string, unlimited bool, field func(
 }
 
 var settingsList = []setting{
+	// Calendar
+	switchSetting("calendar", "calendar.reminder_icons", "Reminder icons", "An envelope on days weekly reminders are emailed.",
+		func(c *Config) *bool { return &c.CalendarReminders }),
+	switchSetting("calendar", "calendar.cleanup_icons", "Cleanup icons", "A bin on days Cleanup deletes something.",
+		func(c *Config) *bool { return &c.CalendarCleanup }),
+
 	// Cleanup
 	{Key: "cleanup.time", Label: "Check the rules daily at", Help: "Days-left posters update right after.",
 		Part: "cleanup", Kind: "times",
@@ -376,6 +386,11 @@ func settingShown(c *Config, s setting) bool {
 		return true
 	}
 	switch s.Part {
+	case "calendar":
+		if s.Key == "calendar.reminder_icons" {
+			return c.SeerrURL != "" && c.PlexURL != "" && c.PlexToken != ""
+		}
+		return cleanupOn
 	case "cleanup":
 		return cleanupOn
 	case "seerr": // reminders: Seerr and Plex; new-episode emails: Seerr and Sonarr

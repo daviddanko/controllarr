@@ -22,6 +22,7 @@ import (
 // the file is written again in full, so new settings show up in it.
 
 type settingsFile struct {
+	Calendar calendarSettings `json:"calendar"`
 	Sonarr   linkPublic       `json:"sonarr"`
 	Radarr   linkPublic       `json:"radarr"`
 	Prowlarr prowlarrSettings `json:"prowlarr"`
@@ -31,6 +32,11 @@ type settingsFile struct {
 	Qbit     qbitSettings     `json:"qbittorrent"`
 	Ntfy     ntfySettings     `json:"ntfy"`
 	Debug    bool             `json:"debug"`
+}
+
+type calendarSettings struct {
+	ReminderIcons bool `json:"reminder_icons"`
+	CleanupIcons  bool `json:"cleanup_icons"`
 }
 
 // ntfySettings: the link, and which messages go out. Transcode alerts have
@@ -106,6 +112,7 @@ type qbitSettings struct {
 
 func defaultSettingsFile() settingsFile {
 	f := settingsFile{}
+	f.Calendar = calendarSettings{ReminderIcons: true, CleanupIcons: true}
 	f.Prowlarr = prowlarrSettings{IndexersAlwaysOn: []string{}, AllOnMinutes: 5}
 	f.Seerr.EpisodeEmails, f.Seerr.ReminderEmails = []string{}, []string{}
 	f.Plex = plexSettings{
@@ -179,6 +186,7 @@ func (f settingsFile) apply(c *Config) error {
 		}
 	}
 
+	c.CalendarReminders, c.CalendarCleanup = f.Calendar.ReminderIcons, f.Calendar.CleanupIcons
 	c.SonarrURL, c.SonarrPublicURL = trimURL(f.Sonarr.URL), trimURL(f.Sonarr.PublicURL)
 	if c.SonarrPublicURL == "" {
 		c.SonarrPublicURL = c.SonarrURL
@@ -296,6 +304,7 @@ func (f settingsFile) withDefault(key string) settingsFile {
 func settingsFromConfig(c *Config) settingsFile {
 	f := settingsFile{}
 	l := c.Links
+	f.Calendar = calendarSettings{c.CalendarReminders, c.CalendarCleanup}
 	f.Sonarr = linkPublic{l.Sonarr, l.SonarrPublic}
 	f.Radarr = linkPublic{l.Radarr, l.RadarrPublic}
 	f.Prowlarr = prowlarrSettings{l.Prowlarr, append([]string{}, c.DefaultIndexerNames...), c.EnableDuration.Minutes()}

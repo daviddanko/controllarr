@@ -157,7 +157,7 @@ func startReminderForecast() {
 		changed := settingsChanged()
 		var list []comingReminder
 		var err error
-		if remindersOn(conf()) {
+		if remindersOn(conf()) && conf().CalendarReminders {
 			list, err = forecastReminders(time.Now())
 		}
 		if err != nil { // what was known stays; the emails report what's wrong
@@ -292,21 +292,24 @@ func groupReminders(coming, sent []comingReminder, now time.Time) map[string]*re
 }
 
 // reminderHTML sits in the day's heading; the template is what the card shows.
-const reminderHTML = `<button type="button" class="rem" aria-label="Reminder, {{.When}}"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7.5l6.8 4.8a3 3 0 0 0 3.4 0l6.8-4.8"/></svg><template><div class="rm-l">{{range .Rows}}<div class="{{if .TV}}tv{{else}}movie{{end}}"><span class="rm-p">{{if .Poster}}<img src="{{.Poster}}" alt="">{{end}}</span><div><b>{{.Name}}</b>
+const reminderHTML = `<button type="button" class="rem{{if .TV}} r-tv{{end}}{{if .Movie}} r-movie{{end}}" aria-label="Reminder, {{.When}}"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7.5l6.8 4.8a3 3 0 0 0 3.4 0l6.8-4.8"/></svg><template><div class="rm-l">{{range .Rows}}<div class="{{if .TV}}tv{{else}}movie{{end}}"><span class="rm-p">{{if .Poster}}<img src="{{.Poster}}" alt="">{{end}}</span><div><b>{{.Name}}</b>
 <div class="rm-w">{{if .TV}}{{range $i, $c := .Codes}}{{if $i}}, {{end}}<span class="rm-c"><span class="{{.FirstKind}}">{{.First}}</span>{{if .Last}}<span class="rdash">–</span><span class="{{.LastKind}}">{{.Last}}</span>{{end}}</span>{{end}}{{else}}Movie{{end}}</div>
 <div class="rm-u">{{range $i, $u := .Users}}{{if $i}}, {{end}}<span class="nw">{{.Name}}{{if .Sent}}<svg class="tick" viewBox="0 0 16 16" role="img" aria-label="Sent"><path d="M3.5 8.4l2.9 2.9 6.1-6.3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>{{end}}</span>{{end}}</div></div></div>{{end}}</div></template></button>`
 
 const reminderCSS = `
-/* a day reminder emails go out: a dim envelope at the end of its heading */
+/* a day reminder emails go out or Cleanup deletes: a dim envelope or bin at the end of its heading */
+.rems { display: flex; flex: none; align-self: center; margin: -.4rem -.3rem -.4rem auto; }
 .rem {
-  display: block; flex: none; align-self: center; margin: -.4rem -.3rem -.4rem auto; padding: .4rem;
-  background: none; border: 0; border-radius: 8px; color: var(--today); opacity: .6; cursor: pointer;
+  display: block; flex: none; padding: .4rem .3rem;
+  background: none; border: 0; border-radius: 8px; color: var(--text-dim); opacity: .6; cursor: pointer;
   -webkit-tap-highlight-color: transparent; transition: opacity .15s ease;
 }
 .rem:hover, .rem:focus-visible { opacity: 1; }
 .rem svg { display: block; }
 /* invisible, not gone: Today's pill next to it on phones keeps its place */
 html[data-f="tv"] .cell:not(.rem-tv) .rem, html[data-f="movie"] .cell:not(.rem-movie) .rem { visibility: hidden; }
+/* one of two: the other takes its place */
+html[data-f="tv"] .cell.rem-tv .rem:not(.r-tv), html[data-f="movie"] .cell.rem-movie .rem:not(.r-movie) { display: none; }
 html[data-f="tv"] .rm-l .movie, html[data-f="movie"] .rm-l .tv { display: none; }
 .rm-l > div { display: flex; align-items: center; gap: .75rem; }
 .rm-l > div + div { margin-top: .6rem; }
@@ -321,7 +324,8 @@ html[data-f="tv"] .rm-l .movie, html[data-f="movie"] .rm-l .tv { display: none; 
 .rm-u { color: var(--text-dim); }
 #mcard:has(.rm-l) { width: max-content; max-width: min(23rem, calc(100vw - 1rem)); padding: .7rem 1rem .7rem .7rem; }
 @media (max-width: 760px) {
-  .rem { margin: -.6rem -.6rem -.6rem auto; padding: .7rem .6rem; }
+  .rems { margin: -.6rem -.6rem -.6rem auto; }
+  .rem { padding: .7rem .5rem; }
   .rem svg { width: 17px; height: 17px; }
   .cell.today .daynum:has(.rem)::after { margin-left: .3rem; }
 }

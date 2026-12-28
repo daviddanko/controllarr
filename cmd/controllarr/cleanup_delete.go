@@ -153,7 +153,9 @@ func cleanupDeleteOne(col *cleanupCollection, it *cleanupItem, why string) error
 	for _, entries := range cleanupState.Collections {
 		delete(entries, it.Key)
 	}
-	cleanupState.Handled[it.Key] = &cleanupHandled{Title: it.Label(), At: time.Now(), Size: it.Size}
+	now := time.Now()
+	cleanupState.Handled[it.Key] = &cleanupHandled{Title: it.Label(), At: now, Size: it.Size}
+	keepDeletion(it, now)
 	cleanupSaveState()
 	cleanupMu.Unlock()
 	showToo := ""
@@ -229,6 +231,7 @@ func cleanupDeleteShow(showKey string) string {
 			delete(entries, s.Key)
 		}
 		cleanupState.Handled[s.Key] = &cleanupHandled{Title: s.Label(), At: now, Size: s.Size}
+		keepDeletion(s, now)
 	}
 	cleanupSaveState()
 	cleanupMu.Unlock()

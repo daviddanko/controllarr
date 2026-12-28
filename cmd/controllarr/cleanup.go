@@ -39,6 +39,7 @@ type cleanupStateFile struct {
 	Collections map[string]map[string]*cleanupEntry `json:"collections"` // collection ID → Plex key
 	Excluded    map[string]*cleanupExclusion        `json:"excluded"`
 	Handled     map[string]*cleanupHandled          `json:"handled,omitempty"` // deleted; kept out while Plex still lists it
+	Deleted     []cleanupDeletion                   `json:"deleted,omitempty"` // for the calendar
 }
 
 type cleanupRun struct {
