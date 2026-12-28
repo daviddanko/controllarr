@@ -1114,7 +1114,7 @@ a.btn { text-decoration: none; display: inline-block; }
 
 /* ── test media ── */
 .test { display: grid; grid-template-columns: 30rem minmax(0, 1fr); gap: 2rem; align-items: start; }
-.picker { position: sticky; top: 1rem; }
+.picker { position: sticky; top: calc(var(--bar, 0px) + 1rem); }
 .search {
   width: 100%; background: var(--surface); border: 1px solid var(--line-soft); border-radius: 10px;
   color: var(--text); padding: .55rem .8rem; font-size: .95rem;

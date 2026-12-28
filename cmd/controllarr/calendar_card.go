@@ -706,6 +706,8 @@ const cardJS = `<script>
     var vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
     var bar = document.querySelector('.tabbar'), b = bar && bar.getBoundingClientRect();
     if (b && b.height && b.top > vh / 2) vh = b.top; // stay clear of the phone's tab bar
+    var tb = document.querySelector('.topbar'), top = edge;
+    if (tb && getComputedStyle(tb).position === 'sticky') top += tb.offsetHeight; // and of the desktop's top bar
     var r = a.getBoundingClientRect(), cell = a.closest('.cell');
     if (vw > 760 && cell) {
       var c = cell.getBoundingClientRect(), pw = a.querySelector('.pw'), first = !pw || r.top - a.parentNode.getBoundingClientRect().top < 2;
@@ -717,7 +719,7 @@ const cardJS = `<script>
     var w = card.offsetWidth, h = card.offsetHeight, x, y;
     if (r.right + gap + w <= vw - edge) x = r.right + gap;
     else if (r.left - gap - w >= edge) x = r.left - gap - w;
-    if (x !== undefined) y = Math.max(edge, Math.min(r.top, vh - h - edge));
+    if (x !== undefined) y = Math.max(top, Math.min(r.top, vh - h - edge));
     else {
       x = Math.max(edge, Math.min(r.left, vw - w - edge));
       y = vh - r.bottom >= h + gap + edge || r.top < h + gap ? r.bottom + gap : r.top - gap - h;

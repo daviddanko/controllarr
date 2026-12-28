@@ -81,6 +81,13 @@ aside.rail { view-transition-name: rail; }
   /* The page's own sections start under a line. */
   .rail .rhead:not(:last-child) { margin: 0 -1rem 1.1rem; padding: 0 1rem 1rem; border-bottom: 1px solid #262a35; }
 }
+/* The top bar stays while the page scrolls; not on a short window, where it
+   would take too much of it. --bar is its height. */
+@media (min-width: 901px) and (min-height: 700px) {
+  :root { --bar: calc(4.85rem + 1px); }
+  html { scroll-padding-top: var(--bar); }
+  .topbar { position: sticky; top: 0; z-index: 50; background: rgba(20, 22, 28, .86); }
+}
 @media (max-width: 900px) {
   aside.rail.navonly { display: none; }
 }
