@@ -838,10 +838,10 @@ h1 .mlabel { color: var(--text-dim); font-weight: 550; margin-left: .5rem; }
 }
 .nav a.arrow:hover { color: var(--today); }
 .nav span.arrow { opacity: .28; cursor: default; }
-/* back to today; dimmed like an arrow with nowhere to go when already there, so the arrows never move */
+/* back to today; when already there it's hidden but keeps its place, so the arrows never move */
 .nav .now { font-size: .8rem; font-weight: 600; letter-spacing: .01em; text-decoration: none; color: var(--text); transition: color .12s ease; }
 .nav a.now:hover { color: var(--today); }
-.nav span.now { color: var(--text-faint); opacity: .5; cursor: default; }
+.nav span.now { visibility: hidden; }
 
 .filter { display: flex; gap: 1.1rem; margin-right: 1rem; }
 .filter button {
