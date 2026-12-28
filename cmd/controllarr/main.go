@@ -47,6 +47,7 @@ func main() {
 	setupEpisodeEmails()
 	setupSentReminders()
 	go startReminders()
+	go startTranscodeEmails()
 	go startReminderForecast()
 
 	// Startup checks run in the background with a few silent retries (see
@@ -91,9 +92,7 @@ func main() {
 				plural(len(sessions), "active session"), orNone(strings.Join(conf().PlexStopUsers, ", ")), orNone(strings.Join(ts, ", ")))
 			startPlexScheduler()
 		}()
-		if conf().NtfyURL != "" || conf().PlexHistory {
-			go startSessionWatcher(plexEvents())
-		}
+		go startSessionWatcher(plexEvents())
 		go startTrackKeeper(plexEvents())
 		go startPlexEvents()
 	}

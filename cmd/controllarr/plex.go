@@ -34,8 +34,9 @@ type PlexSession struct {
 	Type             string `json:"type"`      // movie, episode, track, ...
 	Title            string `json:"title"`
 	GrandparentTitle string `json:"grandparentTitle"` // show name for episodes
-	ParentIndex      int    `json:"parentIndex"`      // season
-	Index            int    `json:"index"`            // episode
+	GrandparentKey   string `json:"grandparentRatingKey"`
+	ParentIndex      int    `json:"parentIndex"` // season
+	Index            int    `json:"index"`       // episode
 	Year             int    `json:"year"`
 	ViewOffset       int64  `json:"viewOffset"` // ms
 	Duration         int64  `json:"duration"`   // ms

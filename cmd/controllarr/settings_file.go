@@ -51,9 +51,10 @@ type ntfySettings struct {
 }
 
 type seerrSettings struct {
-	URL            string   `json:"url"`
-	EpisodeEmails  []string `json:"episode_emails"`  // Seerr users told about each new episode of what they requested
-	ReminderEmails []string `json:"reminder_emails"` // Seerr users reminded weekly of what they requested and haven't started
+	URL             string   `json:"url"`
+	EpisodeEmails   []string `json:"episode_emails"`   // Seerr users told about each new episode of what they requested
+	ReminderEmails  []string `json:"reminder_emails"`  // Seerr users reminded weekly of what they requested and haven't started
+	TranscodeEmails []string `json:"transcode_emails"` // Seerr users told when their stream starts or stops transcoding video
 }
 
 type linkPublic struct {
@@ -114,7 +115,7 @@ func defaultSettingsFile() settingsFile {
 	f := settingsFile{}
 	f.Calendar = calendarSettings{ReminderIcons: true, CleanupIcons: true}
 	f.Prowlarr = prowlarrSettings{IndexersAlwaysOn: []string{}, AllOnMinutes: 5}
-	f.Seerr.EpisodeEmails, f.Seerr.ReminderEmails = []string{}, []string{}
+	f.Seerr.EpisodeEmails, f.Seerr.ReminderEmails, f.Seerr.TranscodeEmails = []string{}, []string{}, []string{}
 	f.Plex = plexSettings{
 		StopTimes:       []string{"00:00", "01:00"},
 		StopUsers:       []string{},
@@ -204,6 +205,7 @@ func (f settingsFile) apply(c *Config) error {
 	c.SeerrURL = trimURL(f.Seerr.URL)
 	c.SeerrEpisodeEmails = cleanList(f.Seerr.EpisodeEmails)
 	c.SeerrReminderEmails = cleanList(f.Seerr.ReminderEmails)
+	c.SeerrTranscodeEmails = cleanList(f.Seerr.TranscodeEmails)
 
 	c.PlexURL = trimURL(f.Plex.URL)
 	c.PlexStopTimes = nil
@@ -308,7 +310,7 @@ func settingsFromConfig(c *Config) settingsFile {
 	f.Sonarr = linkPublic{l.Sonarr, l.SonarrPublic}
 	f.Radarr = linkPublic{l.Radarr, l.RadarrPublic}
 	f.Prowlarr = prowlarrSettings{l.Prowlarr, append([]string{}, c.DefaultIndexerNames...), c.EnableDuration.Minutes()}
-	f.Seerr = seerrSettings{l.Seerr, append([]string{}, c.SeerrEpisodeEmails...), append([]string{}, c.SeerrReminderEmails...)}
+	f.Seerr = seerrSettings{l.Seerr, append([]string{}, c.SeerrEpisodeEmails...), append([]string{}, c.SeerrReminderEmails...), append([]string{}, c.SeerrTranscodeEmails...)}
 	times := []string{}
 	for _, t := range c.PlexStopTimes {
 		times = append(times, fmt.Sprintf("%02d:%02d", t.hour, t.min))

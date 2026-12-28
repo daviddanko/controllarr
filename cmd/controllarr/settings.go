@@ -253,6 +253,11 @@ var settingsList = []setting{
 		Part: "seerr", Kind: "seerrusers",
 		get: func(c *Config) string { return strings.Join(c.SeerrReminderEmails, ", ") },
 		set: func(c *Config, v string) error { c.SeerrReminderEmails = splitList(v); return nil }},
+	{Key: "seerr.transcode_emails", Label: "Transcode emails for",
+		Help: "An email when their stream starts transcoding video, and when it no longer does. Nobody: off.",
+		Part: "seerr", Kind: "seerrusers",
+		get: func(c *Config) string { return strings.Join(c.SeerrTranscodeEmails, ", ") },
+		set: func(c *Config, v string) error { c.SeerrTranscodeEmails = splitList(v); return nil }},
 
 	// Plex
 	{Key: "plex.stop_times", Label: "Stop streams at", Help: "Comma-separated, e.g. 23:00, 01:30. Empty: never.",
@@ -393,8 +398,8 @@ func settingShown(c *Config, s setting) bool {
 		return cleanupOn
 	case "cleanup":
 		return cleanupOn
-	case "seerr": // reminders: Seerr and Plex; new-episode emails: Seerr and Sonarr
-		if s.Key == "seerr.reminder_emails" {
+	case "seerr": // reminders and transcodes: Seerr and Plex; new-episode emails: Seerr and Sonarr
+		if s.Key == "seerr.reminder_emails" || s.Key == "seerr.transcode_emails" {
 			return c.SeerrURL != "" && c.PlexURL != "" && c.PlexToken != ""
 		}
 		return c.SeerrURL != "" && c.SonarrURL != ""

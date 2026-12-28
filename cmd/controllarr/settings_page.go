@@ -56,7 +56,7 @@ var settingsParts = []struct{ ID, Name, Blurb string }{
 	{"calendar", "Calendar", "Icons next to the date."},
 	{"plex", "Plex", "Bedtime stream stops, remembered tracks."},
 	{"cleanup", "Cleanup", "What gets deleted, and when."},
-	{"seerr", "Seerr", "Emails to requesters, sent via Seerr."},
+	{"seerr", "Seerr", "Emails to its users, sent via Seerr."},
 	{"qbit", "qBittorrent", "When finished torrents are removed."},
 	{"prowlarr", "Prowlarr", "Which indexers stay on between searches."},
 	{"notify", "Notifications", "What ntfy sends you."},
@@ -419,7 +419,7 @@ code { font-size: .74rem; color: var(--text-dim); }
         b.type = "button"; b.setAttribute("role", "option"); b.setAttribute("aria-selected", on);
         b.appendChild(el("span", "ck", "✓"));
         if (u.sub) t.appendChild(el("small", "", u.sub));
-        if (u.note && !(u.arrivals_only && input.name === "seerr.reminder_emails")) t.appendChild(el("small", "warn", u.note));
+        if (u.note && !(u.arrivals_only && input.name !== "seerr.episode_emails")) t.appendChild(el("small", "warn", u.note));
         b.appendChild(t);
         b.addEventListener("click", function (e) {
           e.stopPropagation();

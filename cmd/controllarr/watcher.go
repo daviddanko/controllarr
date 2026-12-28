@@ -64,7 +64,9 @@ func streamInfo(sessionKey, ratingKey string) (PlexSession, bool, error) {
 	return s, ok, err
 }
 
-func alertTranscodes() bool { return conf().NtfyURL != "" && conf().PlexTranscodeNotify }
+// ntfyTranscodes: transcodes go to ntfy; alertTranscodes: to ntfy, by email or both.
+func ntfyTranscodes() bool  { return conf().NtfyURL != "" && conf().PlexTranscodeNotify }
+func alertTranscodes() bool { return ntfyTranscodes() || transcodeEmailsOn(conf()) }
 func watcherWanted() bool   { return conf().PlexHistory || alertTranscodes() }
 
 type streamWatcher struct {
@@ -211,7 +213,7 @@ func startSessionWatcher(events <-chan plexEvent) {
 	w := newStreamWatcher()
 	for {
 		saved := settingsChanged()
-		if !watcherWanted() { // both can be switched on /settings
+		if !watcherWanted() { // all can be switched on /settings
 			w = newStreamWatcher()
 			w.needRead(time.Now())
 			select {

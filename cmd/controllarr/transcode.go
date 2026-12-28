@@ -7,8 +7,8 @@ import (
 
 // ── Plex transcode notifications ──────────────────────────────────────────────
 //
-// Fed by the watcher (watcher.go), it sends an
-// ntfy message whenever a stream switches into video transcoding and again
+// Fed by the watcher (watcher.go), it sends an ntfy message and, to the users
+// who get them, an email (transcode_emails.go) whenever a stream switches into video transcoding and again
 // when it stops. A player that keeps transcoding into the next episode (or
 // any other title) is reported once more for the new title. Audio
 // transcoding is deliberately ignored.
@@ -58,6 +58,10 @@ func notifyTranscode(s PlexSession, transcoding bool) {
 	}
 	msg := s.mediaLabel() + " on " + s.playerLabel()
 	logPlex("Plex: %s — %s", title, msg)
+	queueTranscodeEmail(s, transcoding)
+	if !ntfyTranscodes() {
+		return
+	}
 	if err := sendNtfy(title, msg); err != nil {
 		logError("Plex: ERROR sending transcode notification — %v", err)
 	}

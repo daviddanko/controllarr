@@ -807,9 +807,12 @@ func buildEpisodeEmail(m *seerrMail, show *seerrShow, u epRecipient, eps []epImp
 // draws it.
 func finishEmail(m *seerrMail, show *seerrShow, u epRecipient, v epEmailView) epEmail {
 	v.Show, v.Year, v.Preheader = show.Name, show.Year, v.Intro
-	v.Footer = fmt.Sprintf("You get this because you requested %s on %s.", show.Name, m.appTitle)
-	if u.Interested {
+	switch {
+	case v.Footer != "":
+	case u.Interested:
 		v.Footer = fmt.Sprintf("You get this because you're marked as interested in %s.", show.Name)
+	default:
+		v.Footer = fmt.Sprintf("You get this because you requested %s on %s.", show.Name, m.appTitle)
 	}
 	if u.Name != "" && u.Name != u.Email {
 		v.Greeting = u.Name
@@ -979,7 +982,7 @@ type seerrUserChoice struct {
 	Name  string `json:"name"`  // Seerr's display name
 	Sub   string `json:"sub"`   // the username, when it isn't the display name
 	Note  string `json:"note"`  // why they'd get no email, if so
-	// the note is about Request Available emails, which the reminders don't need
+	// the note is about Request Available emails, which only the new-episode emails need
 	ArrivalsOnly bool `json:"arrivals_only"`
 }
 
