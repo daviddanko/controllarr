@@ -170,7 +170,7 @@ func buildTranscodeEmail(m *seerrMail, show *seerrShow, u seerrUser, s PlexSessi
 		what += " " + e.code()
 		v.Episodes = append(v.Episodes, epEmailEpisode{e.code(), epTitle(e)})
 	}
-	v.Episodes = append(v.Episodes, epEmailEpisode{"On", s.playerLabel()})
+	v.Episodes = append(v.Episodes, epEmailEpisode{"Playing on", s.playerLabel()})
 	if on {
 		v.Label = "Transcoding"
 		v.Subject = what + " is transcoding"

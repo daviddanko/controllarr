@@ -29,7 +29,7 @@ func TestTranscodeEmails(t *testing.T) {
 	var got []string
 	old := epSendMail
 	epSendMail = func(_ *seerrMail, to string, e epEmail) error {
-		if !strings.Contains(e.Text, "On TV") || !strings.Contains(e.Text, "transcode emails are on") || !strings.Contains(e.HTML, "Heat") {
+		if !strings.Contains(e.Text, "Playing on TV") || !strings.Contains(e.Text, "transcode emails are on") || !strings.Contains(e.HTML, "Heat") {
 			t.Errorf("text: %s", e.Text)
 		}
 		got = append(got, to+" "+e.Subject)
@@ -94,7 +94,7 @@ func TestTranscodeEmailEpisode(t *testing.T) {
 	s := PlexSession{Type: "episode", Title: "Pilot", GrandparentTitle: "The Wire", ParentIndex: 1, Index: 2}
 	s.Player.Title = "Living Room"
 	e := buildTranscodeEmail(&seerrMail{appTitle: "Seerr"}, &seerrShow{Name: "The Wire"}, seerrUser{DisplayName: "Ann"}, s, true)
-	if e.Subject != "The Wire S01E02 is transcoding" || !strings.Contains(e.Text, "S01E02 Pilot\nOn Living Room") {
+	if e.Subject != "The Wire S01E02 is transcoding" || !strings.Contains(e.Text, "S01E02 Pilot\nPlaying on Living Room") {
 		t.Errorf("%q\n%s", e.Subject, e.Text)
 	}
 }
