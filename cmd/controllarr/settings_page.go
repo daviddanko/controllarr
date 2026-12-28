@@ -34,9 +34,9 @@ type stPart struct {
 
 // What a row of several settings is called on the page.
 var settingsRows = map[string]struct{ Label, Help string }{
-	"Untagged": {"Normal torrents", "Without a tag from below. Removed at whichever comes first."},
-	"Long":     {"Long seeding", "-1: no limit."},
-	"Short":    {"Short seeding", "-1: no limit."},
+	"Untagged": {"Normal torrents", "Torrents without a tag below. Removed at whichever limit is reached first."},
+	"Long":     {"Long seeding", "Use -1 for no limit."},
+	"Short":    {"Short seeding", "Use -1 for no limit."},
 }
 
 type stPage struct {
@@ -45,8 +45,8 @@ type stPage struct {
 	Saved    bool
 	Err      string
 	Changed  int
-	Overlays int    // Plex posters with days left on them: Purge posters shows
-	Purged   string // what Purge posters did
+	Overlays int    // Plex posters with days left on them: Restore posters shows
+	Purged   string // what Restore posters did
 	Version  string // the build running
 }
 
@@ -54,12 +54,12 @@ var settingsParts = []struct{ ID, Name, Blurb string }{
 	// in the sidebar's order: Calendar, Plex (History), Cleanup, then the parts without a
 	// page of their own, and General (Logs) last
 	{"calendar", "Calendar", "Icons next to the date."},
-	{"plex", "Plex", "Bedtime stream stops, remembered tracks."},
+	{"plex", "Plex", "Scheduled stream stops and remembered tracks."},
 	{"cleanup", "Cleanup", "What gets deleted, and when."},
-	{"seerr", "Seerr", "Emails to its users, sent via Seerr."},
+	{"seerr", "Seerr", "Emails sent to Seerr users."},
 	{"qbit", "qBittorrent", "When finished torrents are removed."},
 	{"prowlarr", "Prowlarr", "Which indexers stay on between searches."},
-	{"notify", "Notifications", "What ntfy sends you."},
+	{"notify", "Notifications", "What to send through ntfy."},
 	{"links", "Connections", "Links to the other apps."},
 	{"general", "General", ""},
 }
@@ -349,17 +349,17 @@ code { font-size: .74rem; color: var(--text-dim); }
   </div>
   {{range .Fields}}{{if .Note}}<div class="msg def">{{.Note}}</div>{{end}}{{end}}
   {{range .Fields}}{{if .Err}}<div class="msg err">{{if $multi}}{{.Label}}: {{end}}{{.Err}}</div>{{end}}{{end}}
-  {{range .Fields}}{{if eq .Key "cleanup.days_left_posters"}}{{if $.Purged}}<div class="msg def">{{$.Purged}}</div>{{else if $.Overlays}}<div class="msg def">{{$.Overlays}} Plex poster{{if gt $.Overlays 1}}s show{{else}} shows{{end}} days left now. <button type="submit" form="purge">Purge posters</button></div>{{end}}{{end}}{{end}}
+  {{range .Fields}}{{if eq .Key "cleanup.days_left_posters"}}{{if $.Purged}}<div class="msg def">{{$.Purged}}</div>{{else if $.Overlays}}<div class="msg def">{{$.Overlays}} Plex poster{{if gt $.Overlays 1}}s{{end}} currently show{{if eq $.Overlays 1}}s{{end}} days left. <button type="submit" form="purge">Restore posters</button></div>{{end}}{{end}}{{end}}
 </div>
 {{end}}</div></section>
 {{end}}
 <div class="save">
-  <span class="st {{if .Saved}}ok{{end}}{{if .Err}} bad{{end}}" id="st">{{if .Err}}{{.Err}}{{else if .Saved}}{{if .Changed}}Saved{{else}}Nothing changed{{end}}{{else}}Changes count at once, no restart.{{end}}</span>
+  <span class="st {{if .Saved}}ok{{end}}{{if .Err}} bad{{end}}" id="st">{{if .Err}}{{.Err}}{{else if .Saved}}{{if .Changed}}Saved{{else}}No changes{{end}}{{else}}Changes apply right away.{{end}}</span>
   <button id="sv">Save</button>
 </div>
 </form>
-{{if .Overlays}}<form method="post" action="/cleanup/purge-posters" id="purge" onsubmit="return confirm({{printf "Put the original poster back on %d items in Plex, and turn Days-left posters off?" .Overlays}})"></form>{{end}}
-<p class="note">Saved in <code>{{if .Path}}{{.Path}}{{else}}settings.json{{end}}</code>{{if not .Path}} (not kept: nothing mounted at /config){{end}}. Links need a restart; API keys and the Plex token stay in the env.<br>Controllarr {{.Version}}</p>
+{{if .Overlays}}<form method="post" action="/cleanup/purge-posters" id="purge" onsubmit="return confirm({{printf "Restore the original posters of %d items in Plex and turn off Days-left posters?" .Overlays}})"></form>{{end}}
+<p class="note">Saved in <code>{{if .Path}}{{.Path}}{{else}}settings.json{{end}}</code>{{if not .Path}} (lost on restart: nothing is mounted at /config){{end}}. New links apply after a restart. API keys and the Plex token are set as environment variables.<br>Controllarr {{.Version}}</p>
 </main>
 <script>
 (function () {
@@ -409,8 +409,8 @@ code { font-size: .74rem; color: var(--text-dim); }
     }
     function fill() {
       menu.textContent = "";
-      if (failed) { menu.appendChild(el("span", "pmsg", "Couldn't load Seerr's users (" + failed + "). Type the names in the box instead.")); return; }
-      if (!users) { menu.appendChild(el("span", "pmsg", "Loading Seerr's users…")); return; }
+      if (failed) { menu.appendChild(el("span", "pmsg", "Couldn't load Seerr users (" + failed + "). Type the names instead.")); return; }
+      if (!users) { menu.appendChild(el("span", "pmsg", "Loading Seerr users…")); return; }
       if (!users.length) { menu.appendChild(el("span", "pmsg", "Seerr has no users.")); return; }
       var chosen = names();
       users.forEach(function (u) {

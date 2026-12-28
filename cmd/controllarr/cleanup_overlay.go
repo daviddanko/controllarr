@@ -173,7 +173,7 @@ func overlayPurge() string {
 	if errs, _ := saveSettings(func(key string) (string, bool) {
 		return "false", key == "cleanup.days_left_posters"
 	}); len(errs) > 0 {
-		return "Couldn't turn Days-left posters off."
+		return "Couldn't turn off Days-left posters."
 	}
 	overlayMu.Lock()
 	defer overlayMu.Unlock()
@@ -192,7 +192,7 @@ func overlayPurge() string {
 	overlaySave()
 	done := len(keys) - len(fails)
 	logCleanup("Cleanup: days-left posters purged on the settings page — %d back to the original, switched off", done)
-	msg := fmt.Sprintf("Purged: %s back to the original, and Days-left posters switched off.", plural(done, "poster"))
+	msg := fmt.Sprintf("Restored %s and turned off Days-left posters.", plural(done, "poster"))
 	if len(fails) > 0 {
 		logError("Cleanup: ERROR putting %s back — %s", plural(len(fails), "original poster"), strings.Join(fails, "; "))
 		msg += fmt.Sprintf(" %d failed, tried again at the next run: %s", len(fails), strings.Join(fails, "; "))

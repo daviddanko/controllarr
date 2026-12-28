@@ -233,7 +233,7 @@ func (it *cleanupItem) factLines() []cuFact {
 	if it.Kind == "season" {
 		out = append(out, cuFact{"Watched", fmt.Sprintf("%d of %d episodes%s", f.ViewedEpisodes, f.Episodes, last)})
 		if len(f.AllEpisodesSeenBy) > 0 {
-			out = append(out, cuFact{"Seen all", strings.Join(f.AllEpisodesSeenBy, ", ")})
+			out = append(out, cuFact{"Fully watched by", strings.Join(f.AllEpisodesSeenBy, ", ")})
 		}
 		switch {
 		case !f.SonarrSeries:
@@ -284,11 +284,11 @@ func cuChecks(ev evalResult) []cuCheck {
 // cuReason is the short why: the first "or" check that holds.
 func cuReason(ev evalResult, manual bool) string {
 	if manual && !ev.Match {
-		return "Added by hand"
+		return "Added manually"
 	}
 	if !ev.Match {
 		if ev.Transient {
-			return "Couldn't check this run"
+			return "Couldn't be checked in this run"
 		}
 		return "No longer matches"
 	}
@@ -397,7 +397,7 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 			if ok {
 				row.Checks, row.Match, row.Reason = cuChecks(ev), ev.Match, cuReason(ev, e.Manual)
 			} else if e.Manual {
-				row.Reason = "Added by hand"
+				row.Reason = "Added manually"
 			}
 			counts[col.ID]++
 			if !row.Due && (nextOut.IsZero() || due.Before(nextOut)) {
@@ -473,10 +473,10 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 			switch col.ID {
 			case "movies":
 				c.Kind = "Movies"
-				c.Blurb = fmt.Sprintf("Watched by whoever requested it, or on the server for %d days.", r.MovieAgeDays)
+				c.Blurb = fmt.Sprintf("Watched by the requester, or on the server for %d days.", r.MovieAgeDays)
 			default:
 				c.Kind = "Seasons"
-				c.Blurb = "Watched or forgotten seasons. A show that has ended leaves Sonarr with its last season."
+				c.Blurb = "Seasons that were watched or left unwatched too long. An ended show is removed from Sonarr with its last season."
 			}
 			var keys []string
 			for _, row := range all { // soonest to leave first
@@ -511,7 +511,7 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 		if len(rows) > 0 {
 			pg.Groups = []cuGroup{{Head: "Kept", Right: cuItems(len(rows)) + " · never cleaned up", Rows: rows}}
 		}
-		pg.Empty = "Nothing kept. Keep on a queued item takes it out of every collection for good."
+		pg.Empty = "Nothing kept. Choose Keep on a queued item to never clean it up."
 	default:
 		pg.Grid = true
 		var rows []cuRow
@@ -645,7 +645,7 @@ func cleanupTest(run *cleanupRun, key, q string, now time.Time) *cuTest {
 
 // cleanupTestState says, for the test media list, whether an item is in a
 // collection or qualifies for one, and a short tag: days left, "next run"
-// (qualifies, joins on the next run) or "kept". The caller holds cleanupMu.
+// (qualifies, will be added on the next run) or "kept". The caller holds cleanupMu.
 func cleanupTestState(run *cleanupRun, it *cleanupItem, now time.Time) (bool, string) {
 	if cleanupState.Excluded[it.Key] != nil {
 		return false, "kept"
@@ -723,18 +723,18 @@ func cleanupTestItem(run *cleanupRun, it *cleanupItem, now time.Time) cuTestItem
 		case !now.Before(due):
 			ti.Status = "In " + col.Name + " · due"
 		case n == 0:
-			ti.Status = "In " + col.Name + " · leaves today"
+			ti.Status = "In " + col.Name + " · due today"
 		case n == 1:
-			ti.Status = "In " + col.Name + " · leaves tomorrow"
+			ti.Status = "In " + col.Name + " · due tomorrow"
 		default:
-			ti.Status = fmt.Sprintf("In %s · leaves %s, in %d days", col.Name, due.Local().Format("Mon 2 Jan"), n)
+			ti.Status = fmt.Sprintf("In %s · due %s, in %d days", col.Name, due.Local().Format("Mon 2 Jan"), n)
 		}
 		if e.Manual {
-			ti.Status += " · added by hand"
+			ti.Status += " · added manually"
 		}
 	case ev.Match:
 		ti.Hit = true
-		ti.Status = "Qualifies for " + col.Name + " · joins on the next run"
+		ti.Status = "Qualifies for " + col.Name + " · will be added on the next run"
 	case ev.Transient:
 		ti.Status = "Doesn't qualify for " + col.Name + " · couldn't check everything"
 	default:
@@ -1208,7 +1208,7 @@ a.btn { text-decoration: none; display: inline-block; }
 {{if not .Off}}<div class="stat">
 <div><b>{{.Queued}}</b><span>Queued</span></div>
 <div class="wide"><b>{{.ToFree}}</b><span>To free</span></div>
-<div><b>{{.NextOut}}</b><span>Next out</span></div>
+<div><b>{{.NextOut}}</b><span>Next due</span></div>
 </div>{{end}}
 </div></div>
 
@@ -1255,7 +1255,7 @@ a.btn { text-decoration: none; display: inline-block; }
   <div class="cbody">
     <h3><a href="/cleanup?c={{.ID}}">{{.Name}}</a><span class="n">{{.Count}}</span></h3>
     <p>{{.Blurb}}</p>
-    <div class="cfoot"><span>{{if .Kept}}Last kept{{else}}Next out{{end}} <b>{{.NextOut}}</b></span><span>{{.Size}}</span></div>
+    <div class="cfoot"><span>{{if .Kept}}Last kept{{else}}Next due{{end}} <b>{{.NextOut}}</b></span><span>{{.Size}}</span></div>
   </div>
 </div>{{end}}
 </div>
@@ -1275,7 +1275,7 @@ a.btn { text-decoration: none; display: inline-block; }
 <div class="fg qual"><h3>Qualifies when</h3>
 <div class="rgroups">{{range .RuleGroups}}<div class="rgroup">{{if .Head}}<div class="rhd">{{.Head}}</div>{{end}}<ul class="rules">{{range .Items}}<li>{{.}}</li>{{end}}</ul></div>{{end}}</div>
 <div class="manual"><h3>Then</h3><p class="after">Deleted {{.Delay}} after it qualifies.</p></div>
-{{if $.Candidates}}<div class="manual"><h3>Add by hand</h3>
+{{if $.Candidates}}<div class="manual"><h3>Add manually</h3>
 <form class="add" method="post" action="/cleanup/add"><input type="hidden" name="c" value="{{.ID}}"><input type="hidden" name="back" value="{{$.Back}}">
 <select name="key">{{range $.Candidates}}<option value="{{.ID}}">{{.Label}}</option>{{end}}</select>
 <button class="btn">Add to {{.Name}}</button></form></div>{{end}}</div>
@@ -1291,11 +1291,11 @@ a.btn { text-decoration: none; display: inline-block; }
   <div class="art" tabindex="0">
     <img src="/cleanup/poster?key={{.Key}}&amp;v=` + cuPosterVersion + `" alt="" loading="lazy">
     <span class="badge left {{if .Due}}due{{end}}">{{if .Due}}Due{{else if eq .DaysLeft 0}}Today{{else}}{{.DaysLeft}}d{{end}}</span>
-    {{if .Show}}<span class="badge show {{if eq .Show "Running"}}run{{end}}" title="{{if eq .Show "Running"}}Still running: the show stays in Sonarr for its next season{{else}}Ended: the show leaves Sonarr with its last season{{end}}">{{.Show}}</span>{{end}}
+    {{if .Show}}<span class="badge show {{if eq .Show "Running"}}run{{end}}" title="{{if eq .Show "Running"}}Still running: the show stays in Sonarr for its next season{{else}}Ended: the show is removed from Sonarr with its last season{{end}}">{{.Show}}</span>{{end}}
     <div class="shade">
       {{if .Episodes}}<span class="eps">{{.Episodes}} {{if eq .Episodes 1}}episode{{else}}episodes{{end}}</span>{{end}}
       <div class="sacts">
-        {{if .Manual}}<form method="post" action="/cleanup/drop"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="c" value="{{.ColID}}"><input type="hidden" name="back" value="{{$p.Back}}"><button class="kp" title="Take it out again">Take out</button></form>
+        {{if .Manual}}<form method="post" action="/cleanup/drop"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="c" value="{{.ColID}}"><input type="hidden" name="back" value="{{$p.Back}}"><button class="kp" title="Remove from the queue">Remove</button></form>
         {{else}}<form method="post" action="/cleanup/keep"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="back" value="{{$p.Back}}"><button class="kp" title="Keep: never clean this up">Keep</button></form>{{end}}
         {{if $p.Deleting}}<form method="post" action="/cleanup/delete" onsubmit="return confirm({{printf "Delete %s%s now? Its files are removed from disk." .Title (or (and .Season (printf " — %s" .Season)) "")}})"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="c" value="{{.ColID}}"><input type="hidden" name="back" value="{{$p.Back}}"><button class="kp del" title="Delete now: its files are removed from disk">Delete</button></form>{{end}}
       </div>
@@ -1309,7 +1309,7 @@ a.btn { text-decoration: none; display: inline-block; }
   </div>{{end}}
   <div class="tt" title="{{.Title}}">{{tname .Title}}</div>
   {{if or .Season (tyear .Title)}}<div class="tsn">{{with tyear .Title}}<span class="yr">{{.}}</span>{{end}}{{if .Season}}<span class="sx">{{.Season}}</span>{{end}}</div>{{end}}
-  <div class="ts tmeta"><span class="tday">{{if not .Due}}{{.LeaveDay}}{{end}}{{if .Manual}}{{if not .Due}} · {{end}}added by hand{{end}}{{if and .Checks (not .Match)}}{{if or (not .Due) .Manual}} · {{end}}<span class="nq" title="Doesn't qualify right now">doesn't qualify</span>{{end}}</span>{{if .Size}}<span class="tsz">{{.Size}}</span>{{end}}</div>
+  <div class="ts tmeta"><span class="tday">{{if not .Due}}{{.LeaveDay}}{{end}}{{if .Manual}}{{if not .Due}} · {{end}}added manually{{end}}{{if and .Checks (not .Match)}}{{if or (not .Due) .Manual}} · {{end}}<span class="nq" title="Doesn't qualify right now">doesn't qualify</span>{{end}}</span>{{if .Size}}<span class="tsz">{{.Size}}</span>{{end}}</div>
 </div>{{end}}
 </div>
 {{else}}
@@ -1327,7 +1327,7 @@ a.btn { text-decoration: none; display: inline-block; }
       {{with tyear .Title}}<span class="d">{{.}}</span>{{end}}
       {{if .Note}}<span class="d">{{.Note}}</span>{{else if $p.Kept}}<span class="d">Kept since {{.Since}}</span>{{else}}{{if ne $p.Sel .ColID}}<span class="d">{{.ColName}}</span>{{end}}{{if .Size}}<span class="d">{{.Size}}</span>{{end}}{{end}}
       {{if .Show}}<span class="tag show {{if eq .Show "Running"}}run{{end}}">{{.Show}}</span>{{end}}
-      {{if .Manual}}<span class="tag">added by hand</span>{{end}}
+      {{if .Manual}}<span class="tag">added manually</span>{{end}}
     </div>
   </div>
   {{if .Checks}}<div class="why" tabindex="0">
@@ -1340,7 +1340,7 @@ a.btn { text-decoration: none; display: inline-block; }
   </div>{{else}}<div></div>{{end}}
   <div class="when">{{if $p.Kept}}{{else if .Due}}<b class="due">Due</b><small>{{.LeaveDay}}</small>{{else if eq .DaysLeft 0}}<b class="due">Today</b><small>{{.LeaveDay}}</small>{{else}}<b>{{.DaysLeft}}</b> {{if eq .DaysLeft 1}}day{{else}}days{{end}}<small>{{.LeaveDay}}</small>{{end}}</div>
   {{if $p.Kept}}<form class="i" method="post" action="/cleanup/unkeep"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="back" value="{{$p.Back}}"><button class="ibtn" title="Undo: let the rules pick it again" aria-label="Undo keep"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button></form>
-  {{else if .Manual}}<form class="i" method="post" action="/cleanup/drop"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="c" value="{{.ColID}}"><input type="hidden" name="back" value="{{$p.Back}}"><button class="ibtn" title="Take it out again" aria-label="Take out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></form>
+  {{else if .Manual}}<form class="i" method="post" action="/cleanup/drop"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="c" value="{{.ColID}}"><input type="hidden" name="back" value="{{$p.Back}}"><button class="ibtn" title="Remove from the queue" aria-label="Remove"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></form>
   {{else}}<form class="i" method="post" action="/cleanup/keep"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="back" value="{{$p.Back}}"><button class="kp" title="Keep: never clean this up">Keep</button></form>{{end}}
 </div>{{end}}
 </div>

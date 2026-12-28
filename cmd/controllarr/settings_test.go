@@ -194,7 +194,7 @@ func TestSettingsPageRenders(t *testing.T) {
 	req := httptest.NewRequest("POST", "/settings", strings.NewReader("plex.stop_times=25:00"))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	handleSettings(rec, req)
-	if rec.Code != 422 || !strings.Contains(rec.Body.String(), "isn&#39;t a time") {
+	if rec.Code != 422 || !strings.Contains(rec.Body.String(), "isn&#39;t a valid time") {
 		t.Fatalf("bad time: status %d", rec.Code)
 	}
 }
@@ -230,14 +230,14 @@ func TestCleanupPagesRender(t *testing.T) {
 		}
 		switch q {
 		case "?c=test&key=1":
-			if !strings.Contains(body, "In Movies · leaves") || !strings.Contains(body, `tcard hit`) {
+			if !strings.Contains(body, "In Movies · due") || !strings.Contains(body, `tcard hit`) {
 				t.Fatalf("movie test result missing:\n%s", body)
 			}
 			if strings.Contains(body, "delete-show") {
 				t.Fatal("a movie got Delete show")
 			}
 		case "?c=test&key=2&q=wire":
-			if !strings.Contains(body, "Season 1") || !strings.Contains(body, "Qualifies for TV shows · joins on the next run") {
+			if !strings.Contains(body, "Season 1") || !strings.Contains(body, "Qualifies for TV shows · will be added on the next run") {
 				t.Fatalf("show test result missing:\n%s", body)
 			}
 			if !strings.Contains(body, `action="/cleanup/delete-show"`) || !strings.Contains(body, ">Delete show</button>") {
@@ -282,7 +282,7 @@ func TestLinkSavedForTheRestart(t *testing.T) {
 	rec := httptest.NewRecorder()
 	handleSettings(rec, httptest.NewRequest("GET", "/settings", nil))
 	body := rec.Body.String()
-	if !strings.Contains(body, "Restart to use it") || !strings.Contains(body, "SONARR_API_KEY missing") || !strings.Contains(body, `id="plex.url"`) {
+	if !strings.Contains(body, "Restart to apply") || !strings.Contains(body, "SONARR_API_KEY is missing") || !strings.Contains(body, `id="plex.url"`) {
 		t.Fatal("Connections card without its notes")
 	}
 }

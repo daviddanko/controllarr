@@ -779,7 +779,7 @@ const cardJS = `<script>
       if (!res.ok) throw 0;
       b.setAttribute('aria-pressed', on);
       return '';
-    }).catch(function () { return "Couldn't save it, try again"; }).then(function (err) {
+    }).catch(function () { return "Couldn't save. Try again."; }).then(function (err) {
       b.disabled = false;
       if (!card.contains(b)) return; // another title's card by now
       notes(err);

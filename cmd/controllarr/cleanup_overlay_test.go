@@ -170,7 +170,7 @@ func TestOverlayPurge(t *testing.T) {
 	if f.selected != "metadata://posters/agent" {
 		t.Fatal("overlay came back after the purge")
 	}
-	if !strings.Contains(msg, "1 poster back") {
+	if !strings.Contains(msg, "Restored 1 poster") {
 		t.Errorf("msg = %q", msg)
 	}
 }

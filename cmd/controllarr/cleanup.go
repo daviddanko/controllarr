@@ -584,7 +584,7 @@ func handleCleanupAction(w http.ResponseWriter, r *http.Request) {
 // progress. Returns a line for the page.
 func cleanupDeleteNow(key, colID string, any bool) string {
 	if !conf().CleanupDelete {
-		return "Deleting is off (Delete when due, on Settings)."
+		return "Deleting is off. Turn on Delete when due in Settings."
 	}
 	cleanupRunMu.Lock()
 	defer cleanupRunMu.Unlock()
