@@ -81,31 +81,21 @@ func planNewSeasons(keepers []string, newItems string, reqs []seerrRequest, seas
 	return p
 }
 
-// othersShow says whether a show was requested, and only by people who aren't
-// on the list: they request each season, which adds the show to Sonarr again,
-// so a running one needn't stay once it's empty. No request, a requester
-// without a name or an empty list: no, the show stays.
-func othersShow(keepers []string, reqs []seerrRequest) bool {
-	if len(keepers) == 0 {
-		return false
-	}
-	others := false
+// listedShow says whether someone on the list requested the show (a declined
+// request doesn't count). Only such a show stays in Sonarr while it's running
+// and empty; anyone else's comes back when its next season is requested.
+func listedShow(keepers []string, reqs []seerrRequest) bool {
 	for _, r := range reqs {
 		if r.Status == seerrDeclined {
 			continue
 		}
-		u := r.user()
-		if u == "" {
-			return false
-		}
 		for _, k := range keepers {
-			if strings.EqualFold(u, k) {
-				return false
+			if strings.EqualFold(r.user(), k) {
+				return true
 			}
 		}
-		others = true
 	}
-	return others
+	return false
 }
 
 // syncNewSeasons applies planNewSeasons to every Sonarr series.

@@ -21,8 +21,8 @@ import (
 //   - a movie is deleted from Radarr with its files (no import exclusion);
 //   - a season is unmonitored in Sonarr and its episode files deleted; a show
 //     goes too once it has no files left and Seerr holds no other open
-//     request for it. A running one only if nobody in cleanup.new_seasons_for
-//     requested it (see othersShow): theirs stays for its next season;
+//     request for it. Only a running one requested by someone in
+//     cleanup.new_seasons_for stays, for its next season (see listedShow);
 //   - then a movie, or a show that's gone whole, is marked Deleted in Seerr:
 //     its trash bin badge. Its requests stay, as they did with Maintainerr,
 //     and don't stop it being requested again. A single season gets the
@@ -449,8 +449,8 @@ func deleteSeason(col *cleanupCollection, it *cleanupItem) (sonarrAfter, error) 
 
 // deleteShowIfEmpty deletes the show once it holds no episode files, unless
 // Seerr still has an open request for another of its seasons (or can't say).
-// A running show also needs othersShow to say yes. Without Seerr or a TMDB id,
-// only an ended show goes.
+// A running show someone on the list requested stays (see listedShow). Without
+// Seerr or a TMDB id, only an ended show goes.
 func deleteShowIfEmpty(id int, it *cleanupItem) bool {
 	var s struct {
 		Title      string `json:"title"`
@@ -483,13 +483,13 @@ func deleteShowIfEmpty(id int, it *cleanupItem) bool {
 		logCleanupDebug("Cleanup: %s is empty but still running — the show stays in Sonarr", it.Title)
 		return false
 	}
-	if s.Status != "ended" {
+	if keepers := conf().CleanupNewSeasonsFor; s.Status != "ended" && len(keepers) > 0 {
 		requests, err := seerrRequests()
 		if err != nil {
 			logError("Cleanup: ERROR asking Seerr who requested %s — %v (the empty show stays in Sonarr)", it.Title, err)
 			return false
 		}
-		if !othersShow(conf().CleanupNewSeasonsFor, requests[fmt.Sprintf("tv:%d", it.TMDB)]) {
+		if listedShow(keepers, requests[fmt.Sprintf("tv:%d", it.TMDB)]) {
 			logCleanupDebug("Cleanup: %s is empty but still running — the show stays in Sonarr for its next season", it.Title)
 			return false
 		}

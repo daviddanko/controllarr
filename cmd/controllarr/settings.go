@@ -239,7 +239,7 @@ var settingsList = []setting{
 
 	// Seerr
 	{Key: "cleanup.new_seasons_for", Label: "Automatic new seasons",
-		Help: "For shows these users requested. For everyone else, new seasons wait for a request. Applied at Cleanup's daily check. Leave empty to turn off.",
+		Help: "Shows these users requested stay in Sonarr and get new seasons by themselves. Everyone else requests each new season. If empty, Sonarr's own new-season settings are left alone.",
 		Part: "seerr", Kind: "seerrusers",
 		get: func(c *Config) string { return strings.Join(c.CleanupNewSeasonsFor, ", ") },
 		set: func(c *Config, v string) error { c.CleanupNewSeasonsFor = splitList(v); return nil }},

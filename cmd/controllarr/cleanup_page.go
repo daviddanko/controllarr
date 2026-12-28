@@ -422,7 +422,7 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 		sel := &cuSel{ID: col.ID, Name: col.Name, Delay: fmt.Sprintf("%d days", col.DeleteAfterDays)}
 		switch {
 		case col.Action == "delete-show-if-empty":
-			sel.Action = "Deletes the season's files. The show leaves Sonarr with its last season, unless it's still running and someone in Automatic new seasons requested it, or nobody did."
+			sel.Action = "Deletes the season's files. The show leaves Sonarr with its last season, unless it's still running and someone in Automatic new seasons requested it."
 		case col.Seasons:
 			sel.Action = "Deletes the season's files and unmonitors it. The show stays in Sonarr for new seasons."
 		default:
@@ -1291,7 +1291,7 @@ a.btn { text-decoration: none; display: inline-block; }
   <div class="art" tabindex="0">
     <img src="/cleanup/poster?key={{.Key}}&amp;v=` + cuPosterVersion + `" alt="" loading="lazy">
     <span class="badge left {{if .Due}}due{{end}}">{{if .Due}}Due{{else if eq .DaysLeft 0}}Today{{else}}{{.DaysLeft}}d{{end}}</span>
-    {{if .Show}}<span class="badge show {{if eq .Show "Running"}}run{{end}}" title="{{if eq .Show "Running"}}Still running: removed from Sonarr with its last season, but stays if someone in Automatic new seasons requested it, or nobody did{{else}}Ended: the show is removed from Sonarr with its last season{{end}}">{{.Show}}</span>{{end}}
+    {{if .Show}}<span class="badge show {{if eq .Show "Running"}}run{{end}}" title="{{if eq .Show "Running"}}Still running: removed from Sonarr with its last season, unless someone in Automatic new seasons requested it{{else}}Ended: the show is removed from Sonarr with its last season{{end}}">{{.Show}}</span>{{end}}
     <div class="shade">
       {{if .Episodes}}<span class="eps">{{.Episodes}} {{if eq .Episodes 1}}episode{{else}}episodes{{end}}</span>{{end}}
       <div class="sacts">

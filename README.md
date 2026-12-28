@@ -57,7 +57,7 @@ It runs daily at `cleanup.time`. Deleting removes movies from Radarr, and season
 
 **Try it first:** set `cleanup.delete: false` (shadow mode: nothing is deleted) and look at `/cleanup` before turning on *Delete when due*.
 
-**New seasons wait for a request:** shows requested only by people outside `cleanup.new_seasons_for` stop downloading new seasons by themselves; those people request each season in Seerr. Once such a show's last season is deleted, it leaves Sonarr even if it's still running; a new request adds it back.
+**New seasons wait for a request:** shows requested only by people outside `cleanup.new_seasons_for` stop downloading new seasons by themselves; those people request each season in Seerr. Once a show's last season is deleted, it leaves Sonarr even if it's still running, unless someone in `cleanup.new_seasons_for` requested it; a new request adds it back.
 
 ### qBittorrent — replaces qbit_manage
 Every few hours, applies share limits and removes torrents past their ratio or seed time, or that their tracker calls unregistered on two runs in a row (with no other tracker still working). Tag a torrent `long` (90 days) or `short` (60 hours) for other limits. `POST /qbit/tag` runs it now. (If you want more than that, use [qbit_manage](https://github.com/StuffAnThings/qbit_manage).)

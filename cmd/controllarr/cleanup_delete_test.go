@@ -296,13 +296,14 @@ func TestDeleteCleansPlexBundles(t *testing.T) {
 	}
 }
 
-// A running show keeps the series, and Seerr is left alone: its
+// A show with another season on disk keeps the series, and Seerr is left alone: its
 // availability sync marks the season deleted, as with Maintainerr.
 func TestDeleteSeasonOfKeptShowLeavesSeerr(t *testing.T) {
 	f := &fakeArrs{
-		files:   []map[string]int{{"id": 2, "seasonNumber": 2}, {"id": 3, "seasonNumber": 3}},
-		tvMedia: `{"mediaInfo":{"id":30,"requests":[{"id":801,"status":5,"seasons":[{"seasonNumber":2,"status":5}]}]}}`,
-		status:  "continuing",
+		files:     []map[string]int{{"id": 2, "seasonNumber": 2}, {"id": 3, "seasonNumber": 3}},
+		tvMedia:   `{"mediaInfo":{"id":30,"requests":[{"id":801,"status":5,"seasons":[{"seasonNumber":2,"status":5}]}]}}`,
+		status:    "continuing",
+		showFiles: 1,
 	}
 	setupDeleteTest(t, f)
 	col := &cleanupCollection{ID: "tv", Name: "TV shows", Seasons: true, Action: "delete-show-if-empty"}
@@ -388,8 +389,8 @@ func TestDeleteShow(t *testing.T) {
 	}
 }
 
-// An emptied show that's still running leaves Sonarr only when it was
-// requested, and nobody in cleanup.new_seasons_for did.
+// An emptied show that's still running leaves Sonarr too, unless
+// someone in cleanup.new_seasons_for requested it.
 func TestDeleteLastSeasonOfRunningShow(t *testing.T) {
 	req := func(user string, status int) string {
 		return fmt.Sprintf(`{"id":%d,"type":"tv","status":%d,"media":{"tmdbId":1438},"requestedBy":{"plexUsername":%q},"seasons":[{"seasonNumber":2}]}`, len(user), status, user)
@@ -406,9 +407,9 @@ func TestDeleteLastSeasonOfRunningShow(t *testing.T) {
 		{"on the list", done, req("Owner", 5), []string{"owner"}, 0, false},
 		{"both requested it", done, req("friend", 5) + "," + req("owner", 5), []string{"owner"}, 0, false},
 		{"the owner's was declined", done, req("friend", 5) + "," + req("owner", 3), []string{"owner"}, 0, true},
-		{"nobody requested it", done, "", []string{"owner"}, 0, false},
-		{"requester without a name", done, req("", 5), []string{"owner"}, 0, false},
-		{"empty list", done, req("friend", 5), nil, 0, false},
+		{"nobody requested it", done, "", []string{"owner"}, 0, true},
+		{"requester without a name", done, req("", 5), []string{"owner"}, 0, true},
+		{"empty list", done, req("friend", 5), nil, 0, true},
 		{"another season on disk", done, req("friend", 5), []string{"owner"}, 8, false},
 		{"next season already requested", open, req("friend", 2), []string{"owner"}, 0, false},
 		{"Seerr can't say who", done, "error", []string{"owner"}, 0, false},
