@@ -88,7 +88,6 @@ type cleanupSettings struct {
 	SeasonDelayDays int      `json:"season_delay_days"`
 	Owner           string   `json:"owner"`
 	SharedUser      string   `json:"shared_user"`
-	AlwaysUser      string   `json:"always_user"`
 	NewSeasonsFor   []string `json:"new_seasons_for"`
 }
 
@@ -239,7 +238,6 @@ func (f settingsFile) apply(c *Config) error {
 	c.CleanupRules = cleanupRuleSettings{
 		Owner:         strings.TrimSpace(f.Cleanup.Owner),
 		SharedUser:    strings.TrimSpace(f.Cleanup.SharedUser),
-		AlwaysUser:    strings.TrimSpace(f.Cleanup.AlwaysUser),
 		MovieAgeDays:  f.Cleanup.MovieAgeDays,
 		MovieDelay:    f.Cleanup.MovieDelayDays,
 		SeasonAgeDays: f.Cleanup.SeasonAgeDays,
@@ -318,7 +316,7 @@ func settingsFromConfig(c *Config) settingsFile {
 	f.Plex = plexSettings{l.Plex, times, append([]string{}, c.PlexStopUsers...), c.PlexStopMsg, c.PlexTranscodeNotify, c.PlexHistory, c.PlexTracks}
 	r := c.CleanupRules
 	f.Cleanup = cleanupSettings{fmtTimes([]timeOfDay{c.CleanupTime}), c.CleanupDelete, c.CleanupOverlays,
-		r.MovieAgeDays, r.MovieDelay, r.SeasonAgeDays, r.SeasonDelay, r.Owner, r.SharedUser, r.AlwaysUser, append([]string{}, c.CleanupNewSeasonsFor...)}
+		r.MovieAgeDays, r.MovieDelay, r.SeasonAgeDays, r.SeasonDelay, r.Owner, r.SharedUser, append([]string{}, c.CleanupNewSeasonsFor...)}
 	f.Qbit.URL, f.Qbit.IntervalHours = l.Qbit, c.QbitInterval.Hours()
 	f.Qbit.Untagged.SeedDays, f.Qbit.Untagged.Ratio = c.QbitMaxSeedDays, c.QbitMaxRatio
 	f.Qbit.Long.Tag, f.Qbit.Long.SeedDays, f.Qbit.Long.Ratio = c.QbitLongTag, c.QbitLongDays, c.QbitLongRatio
@@ -387,7 +385,7 @@ func readSettingsFile() (settingsFile, []byte, bool, error) {
 // retiredSettings are keys older versions wrote that do nothing now. They
 // aren't reported as unknown, and the tidied file loadConfig writes leaves
 // them out.
-var retiredSettings = [][2]string{{"cleanup", "maintainerr_url"}}
+var retiredSettings = [][2]string{{"cleanup", "maintainerr_url"}, {"cleanup", "always_user"}}
 
 // dropRetired is raw without the retired keys (raw as it is if it isn't a
 // JSON object, so the strict decode still reports the real problem).

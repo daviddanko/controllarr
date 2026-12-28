@@ -61,3 +61,19 @@ func TestPlanNewSeasonsSeveralUsers(t *testing.T) {
 		t.Errorf("unlisted user's show: %+v", p)
 	}
 }
+
+// Someone off the list requested and finished seasons 1 and 2 (deleted since);
+// season 3 comes out later: it waits until they request it.
+func TestPlanNewSeasonsLaterSeason(t *testing.T) {
+	seasons := []planSeason{{1, false, 0}, {2, false, 0}, {3, true, 0}}
+	reqs := []seerrRequest{tvReq("friend", 5, 1, 2)}
+	if p := planNewSeasons([]string{"owner"}, "all", reqs, seasons); p.setNewItems != "none" || !reflect.DeepEqual(p.unmonitor, []int{3}) {
+		t.Errorf("season 3 should wait for a request: %+v", p)
+	}
+	if p := planNewSeasons([]string{"owner"}, "none", append(reqs, tvReq("friend", 2, 3)), seasons); p.setNewItems != "" || p.unmonitor != nil {
+		t.Errorf("season 3 was requested, so it's left on: %+v", p)
+	}
+	if p := planNewSeasons([]string{"owner"}, "all", []seerrRequest{tvReq("owner", 5, 1, 2)}, seasons); !reflect.DeepEqual(p, newSeasonsPlan{}) {
+		t.Errorf("the owner's season 3 should download by itself: %+v", p)
+	}
+}

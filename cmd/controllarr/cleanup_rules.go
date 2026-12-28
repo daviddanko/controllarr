@@ -35,7 +35,6 @@ type cleanupCollection struct {
 	Seasons         bool
 	DeleteAfterDays int
 	Action          string // delete | delete-show-if-empty (see removesShow)
-	alwaysUser      string // for removesShow
 	sections        []ruleSection
 }
 
@@ -81,7 +80,6 @@ var cleanupProps = map[string]bool{
 type cleanupRuleSettings struct {
 	Owner         string // the Plex account SharedUser watches on
 	SharedUser    string // Seerr user with no Plex account of their own
-	AlwaysUser    string // Seerr user whose requests go on schedule, watched or not
 	MovieAgeDays  int    // a movie qualifies once it has been on the server this long
 	MovieDelay    int
 	SeasonAgeDays int // a season qualifies this long after its last watch, or after its last episode came if never watched
@@ -126,12 +124,6 @@ func cleanupCollections(s cleanupRuleSettings) []*cleanupCollection {
 				cond("OR", "Plex.addDate", "BEFORE", "", days(s.MovieAgeDays)),
 			},
 		})
-	if s.AlwaysUser != "" {
-		movies.sections = append(movies.sections, ruleSection{
-			Label: "Requested by " + s.AlwaysUser, Op: "OR",
-			Rules: []ruleSpec{cond("", "Seerr.addUser", "EQUALS", "", text(s.AlwaysUser))},
-		})
-	}
 
 	seasonRules := func() []ruleSection {
 		secs := []ruleSection{
@@ -174,45 +166,24 @@ func cleanupCollections(s cleanupRuleSettings) []*cleanupCollection {
 
 	// One collection for every show. Ended and running shows go through the
 	// same season rules; they only differ after a season is deleted: a show
-	// that has ended (or that AlwaysUser requested) leaves Sonarr once it's
-	// empty, a running one stays for its next season. Maintainerr needed two
-	// collections for that, one per action.
+	// that has ended leaves Sonarr once it's empty, a running one stays for its
+	// next season. Maintainerr needed two collections for that, one per action.
 	tv := &cleanupCollection{ID: "tv", Name: "TV shows", Seasons: true, DeleteAfterDays: s.SeasonDelay, Action: "delete-show-if-empty",
-		alwaysUser: s.AlwaysUser, sections: seasonRules()}
-	// Both old collections' last sections, left to right: running (and, with
-	// AlwaysUser set, someone else requested it, which Seerr has to be able to
-	// say), or ended, or AlwaysUser requested it.
-	last := ruleSection{Label: "Show ended or still running", Op: "AND",
-		Rules: []ruleSpec{cond("", "Sonarr.status", "EQUALS", "", text("continuing"))}}
-	if s.AlwaysUser != "" {
-		last.Rules = append(last.Rules, cond("AND", "Seerr.addUser", "NOT_EQUALS", "", text(s.AlwaysUser)))
-	}
-	last.Rules = append(last.Rules, cond("OR", "Sonarr.status", "EQUALS", "", text("ended")))
-	if s.AlwaysUser != "" {
-		last.Label = "Show ended or still running, or requested by " + s.AlwaysUser
-		last.Rules = append(last.Rules, cond("OR", "Seerr.addUser", "EQUALS", "", text(s.AlwaysUser)))
-	}
-	tv.sections = append(tv.sections, last)
+		sections: seasonRules()}
+	tv.sections = append(tv.sections, ruleSection{Label: "Show ended or still running", Op: "AND",
+		Rules: []ruleSpec{
+			cond("", "Sonarr.status", "EQUALS", "", text("continuing")),
+			cond("OR", "Sonarr.status", "EQUALS", "", text("ended")),
+		}})
 
 	return []*cleanupCollection{movies, tv}
 }
 
 // removesShow says whether deleting this season also takes the show out of
-// Sonarr once it has nothing left: when the show has ended, or AlwaysUser
-// requested it, compared the way the rules compare it (as the old Ended
-// shows collection did).
+// Sonarr once it has nothing left: only when the show has ended. A running
+// one stays, whoever requested it.
 func (c *cleanupCollection) removesShow(f *itemFacts) bool {
-	if c.Action != "delete-show-if-empty" {
-		return false
-	}
-	if f.SonarrStatus == "ended" {
-		return true
-	}
-	if c.alwaysUser == "" {
-		return false
-	}
-	ok, _, _ := evalRule(cond("", "Seerr.addUser", "EQUALS", "", text(c.alwaysUser)), f, time.Now())
-	return ok
+	return c.Action == "delete-show-if-empty" && f.SonarrStatus == "ended"
 }
 
 // ── Values ────────────────────────────────────────────────────────────────────

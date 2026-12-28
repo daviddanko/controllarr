@@ -422,7 +422,7 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 		sel := &cuSel{ID: col.ID, Name: col.Name, Delay: fmt.Sprintf("%d days", col.DeleteAfterDays)}
 		switch {
 		case col.Action == "delete-show-if-empty":
-			sel.Action = "Deletes the season's files, and the show from Sonarr once no season is left."
+			sel.Action = "Deletes the season's files. An ended show is removed from Sonarr with its last season; a running one stays."
 		case col.Seasons:
 			sel.Action = "Deletes the season's files and unmonitors it. The show stays in Sonarr for new seasons."
 		default:

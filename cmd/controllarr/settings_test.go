@@ -89,7 +89,7 @@ func TestSettingsFileFirstStartAndReload(t *testing.T) {
 
 	// a retired key (from an older version): not reported, and tidied away
 	settingsProblems = nil
-	os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"cleanup": {"season_age_days": 8, "maintainerr_url": ""}}`), 0644)
+	os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"cleanup": {"season_age_days": 8, "maintainerr_url": "", "always_user": "friend"}}`), 0644)
 	if c = loadConfig(); c.CleanupRules.SeasonAgeDays != 8 || len(settingsProblems) > 0 {
 		t.Fatalf("retired key: age %d, problems %v", c.CleanupRules.SeasonAgeDays, settingsProblems)
 	}

@@ -236,8 +236,6 @@ var settingsList = []setting{
 		func(c *Config) *string { return &c.CleanupRules.Owner }),
 	textSetting("cleanup", "cleanup.shared_user", "Shared user", "The Seerr user who watches on the shared account.",
 		func(c *Config) *string { return &c.CleanupRules.SharedUser }),
-	textSetting("cleanup", "cleanup.always_user", "Always clean up requests from", "A Seerr user whose requests are deleted on schedule, watched or not.",
-		func(c *Config) *string { return &c.CleanupRules.AlwaysUser }),
 
 	// Seerr
 	{Key: "cleanup.new_seasons_for", Label: "Automatic new seasons",

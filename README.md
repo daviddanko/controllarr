@@ -127,7 +127,6 @@ On first start controllarr writes `/config/settings.json` with these defaults. F
     "season_delay_days": 15,
     "owner": "owner-plex-username",
     "shared_user": "shared-seerr-username",
-    "always_user": "seerr-username",
     "new_seasons_for": []
   },
   "qbittorrent": {
@@ -164,7 +163,6 @@ On first start controllarr writes `/config/settings.json` with these defaults. F
 | `cleanup.delete` | `false` = shadow mode |
 | `cleanup.*_age_days`, `cleanup.*_delay_days` | When items qualify, and how long they stay queued |
 | `cleanup.owner`, `cleanup.shared_user` | A Seerr user who watches on the owner's Plex profile: their requests count as watched once the owner watched them |
-| `cleanup.always_user` | Their requests leave on schedule, watched or not |
 | `cleanup.new_seasons_for` | Users whose shows get new seasons by themselves |
 | `qbittorrent.*` | Limits per tag; `-1` = no limit. `short` wins over `long` |
 | `ntfy.url` | Full topic URL for every push |

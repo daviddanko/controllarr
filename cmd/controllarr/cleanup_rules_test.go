@@ -7,7 +7,7 @@ import (
 )
 
 func testCols() []*cleanupCollection {
-	return cleanupCollections(cleanupRuleSettings{Owner: "owner", SharedUser: "Partner", AlwaysUser: "friend",
+	return cleanupCollections(cleanupRuleSettings{Owner: "owner", SharedUser: "Partner",
 		MovieAgeDays: 30, MovieDelay: 30, SeasonAgeDays: 15, SeasonDelay: 15})
 }
 
@@ -34,8 +34,8 @@ func TestCleanupMovieRules(t *testing.T) {
 			itemFacts{SeenBy: []string{"owner"}, Requesters: []string{"Partner"}, AddDate: now.Add(-2 * day), RequestDate: now.Add(-3 * day), LastViewedAt: now.Add(-day), ViewCount: 1}, true},
 		{"Partner request with a second requester isn't 'equals Partner'",
 			itemFacts{SeenBy: []string{"owner"}, Requesters: []string{"Partner", "amy"}, AddDate: now.Add(-2 * day), RequestDate: now.Add(-3 * day), LastViewedAt: now.Add(-day), ViewCount: 1}, false},
-		{"friend's request goes whatever else is true",
-			itemFacts{Requesters: []string{"friend"}, AddDate: now.Add(-time.Hour)}, true},
+		{"requested and fresh, not watched yet: stays, whoever asked",
+			itemFacts{Requesters: []string{"friend"}, AddDate: now.Add(-time.Hour)}, false},
 		{"Seerr couldn't be asked: no match, transient",
 			itemFacts{SeerrUnknown: true, SeenBy: []string{"bob"}, AddDate: now.Add(-2 * day)}, false},
 	}
@@ -78,13 +78,6 @@ func TestCleanupSeasonRules(t *testing.T) {
 	if r := evalCollection(col, &f, now); r.Match || r.Transient {
 		t.Errorf("series missing from Sonarr: want a plain no match, got %+v", r)
 	}
-	// NOT_EQUALS against an empty requester list is true (Maintainerr compares
-	// [] with ["friend"] by length), so unrequested seasons pass section 2.
-	f = base
-	f.Requesters = nil
-	if !evalCollection(col, &f, now).Match {
-		t.Error("[] not_equals friend should be true")
-	}
 }
 
 func TestRuleActionQuirks(t *testing.T) {
@@ -111,18 +104,14 @@ func TestRuleActionQuirks(t *testing.T) {
 }
 
 // Ended and running shows share one collection; only removing the empty
-// show afterwards differs, and the always-user's shows go as ended ones.
+// show afterwards differs.
 func TestCleanupShowRemoval(t *testing.T) {
 	tv := testCols()[1]
 	now := time.Now()
 	f := itemFacts{Episodes: 8, ViewedEpisodes: 8, SonarrSeries: true, SonarrSeasonListed: true, SonarrStatus: "continuing",
-		Requesters: []string{"friend"}, RequestDate: now.Add(-40 * 24 * time.Hour), LastViewedAt: now.Add(-20 * 24 * time.Hour)}
-	if !evalCollection(tv, &f, now).Match || !tv.removesShow(&f) {
-		t.Error("a running show the always-user requested queues up and leaves Sonarr when empty")
-	}
-	f.Requesters = []string{"bob"}
+		Requesters: []string{"bob"}, RequestDate: now.Add(-40 * 24 * time.Hour), LastViewedAt: now.Add(-20 * 24 * time.Hour)}
 	if !evalCollection(tv, &f, now).Match || tv.removesShow(&f) {
-		t.Error("anyone else's running show queues up and stays in Sonarr")
+		t.Error("a running show queues up and stays in Sonarr")
 	}
 	f.SonarrStatus = "ended"
 	if !evalCollection(tv, &f, now).Match || !tv.removesShow(&f) {
