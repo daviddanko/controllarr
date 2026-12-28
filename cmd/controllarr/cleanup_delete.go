@@ -156,7 +156,11 @@ func cleanupDeleteOne(col *cleanupCollection, it *cleanupItem, why string) error
 	cleanupState.Handled[it.Key] = &cleanupHandled{Title: it.Label(), At: time.Now(), Size: it.Size}
 	cleanupSaveState()
 	cleanupMu.Unlock()
-	logCleanup("Cleanup: deleted %s from %s — %s freed (%s)", name, col.Name, humanSize(it.Size), why)
+	showToo := ""
+	if it.Kind != "movie" && gone.showGone {
+		showToo = " — no other seasons left, so the show was removed from Sonarr too"
+	}
+	logCleanup("Cleanup: deleted %s from %s — %s freed (%s)%s", name, col.Name, humanSize(it.Size), why, showToo)
 	plexCleanBundlesSoon()
 	return nil
 }
@@ -474,7 +478,7 @@ func deleteShowIfEmpty(id int, it *cleanupItem) bool {
 		logError("Cleanup: ERROR deleting the empty show %s from Sonarr — %v", it.Title, err)
 		return false
 	}
-	logCleanup("Cleanup: %s had nothing left — deleted from Sonarr", it.Title)
+	logCleanupDebug("Cleanup: %s — that was its last season with files, so the show is deleted from Sonarr too", it.Title)
 	return true
 }
 
