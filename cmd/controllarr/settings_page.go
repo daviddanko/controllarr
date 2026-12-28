@@ -28,8 +28,8 @@ type stRow struct {
 }
 
 type stPart struct {
-	ID, Name, Blurb string
-	Rows            []stRow
+	ID, Name string
+	Rows     []stRow
 }
 
 // What a row of several settings is called on the page.
@@ -50,18 +50,18 @@ type stPage struct {
 	Version  string // the build running
 }
 
-var settingsParts = []struct{ ID, Name, Blurb string }{
+var settingsParts = []struct{ ID, Name string }{
 	// in the sidebar's order: Calendar, Plex (History), Cleanup, then the parts without a
 	// page of their own, and General (Logs) last
-	{"calendar", "Calendar", "Icons next to the date."},
-	{"plex", "Plex", "Scheduled stream stops and remembered tracks."},
-	{"cleanup", "Cleanup", "What gets deleted, and when."},
-	{"seerr", "Seerr", "Emails sent to Seerr users."},
-	{"qbit", "qBittorrent", "When finished torrents are removed."},
-	{"prowlarr", "Prowlarr", "Which indexers stay on between searches."},
-	{"notify", "Notifications", "What to send through ntfy."},
-	{"links", "Connections", "Links to the other apps."},
-	{"general", "General", ""},
+	{"calendar", "Calendar"},
+	{"plex", "Plex"},
+	{"cleanup", "Cleanup"},
+	{"seerr", "Seerr"},
+	{"qbit", "qBittorrent"},
+	{"prowlarr", "Prowlarr"},
+	{"notify", "Notifications"},
+	{"links", "Connections"},
+	{"general", "General"},
 }
 
 func handleSettings(w http.ResponseWriter, r *http.Request) {
@@ -103,7 +103,7 @@ func handleSettings(w http.ResponseWriter, r *http.Request) {
 	c := conf()
 	settingsMu.Lock()
 	for _, p := range settingsParts {
-		part := stPart{ID: p.ID, Name: p.Name, Blurb: p.Blurb}
+		part := stPart{ID: p.ID, Name: p.Name}
 		for _, s := range settingsList {
 			if s.Part != p.ID || !settingShown(c, s) {
 				continue
@@ -217,8 +217,6 @@ main { max-width: 820px; margin: 0 auto; }
 .pbody { background: var(--surface); border-radius: 10px; overflow: hidden; }
 .part h2 { display: flex; align-items: center; gap: .55rem; margin: 0; font-size: 1.02rem; font-weight: 650; color: #14161c; }
 .part h2 i { display: none; }
-.part header p { margin: 0; font-size: .82rem; color: rgba(20, 22, 28, .72); font-weight: 500; text-align: right; }
-@media (max-width: 640px) { .part header p { text-align: left; } }
 .field { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 18rem); gap: .4rem 1.5rem; align-items: center; padding: .8rem 1.2rem; border-top: 1px solid var(--line-soft); }
 .pbody > .field:first-child { border-top: 0; }
 .field label { font-size: .9rem; font-weight: 600; color: var(--text); }
@@ -338,7 +336,7 @@ code { font-size: .74rem; color: var(--text-dim); }
 <main>
 <form method="post" action="/settings" id="f">
 {{range .Parts}}<section class="part p-{{.ID}}" id="{{.ID}}">
-<header><h2><i></i>{{.Name}}</h2>{{if .Blurb}}<p>{{.Blurb}}</p>{{end}}</header>
+<header><h2><i></i>{{.Name}}</h2></header>
 <div class="pbody">
 {{range .Rows}}{{$multi := .Multi}}<div class="field{{range .Fields}}{{if .Err}} bad{{end}}{{end}}{{if .Multi}} multi{{end}}">
   <label{{if not .Multi}} for="{{(index .Fields 0).Key}}"{{end}}>{{.Label}}{{if .Help}}<span class="help">{{.Help}}</span>{{end}}</label>
