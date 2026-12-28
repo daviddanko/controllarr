@@ -51,13 +51,13 @@ Two fixed collections, movies and TV seasons, with one household's rules built i
 - **Requested again since the last watch?** It stays.
 - **Grace period:** qualifying items are queued 30 days (movies) or 15 days (seasons), with "N DAYS LEFT" on their Plex poster.
 
-It runs daily at `cleanup.time`. Deleting removes movies from Radarr, and season files from Sonarr (the show leaves too once nothing is left), marks them deleted in Seerr and rescans Plex. At most 10 a run.
+It runs daily at `cleanup.time`. Deleting removes movies from Radarr, and season files from Sonarr (and usually the show with its last season, see below), marks them deleted in Seerr and rescans Plex. At most 10 a run.
 
 `/cleanup` shows each collection and what goes when. Hover a poster for every rule check, **Keep** it for good, or delete it now. **Test media** explains any title in the library.
 
 **Try it first:** set `cleanup.delete: false` (shadow mode: nothing is deleted) and look at `/cleanup` before turning on *Delete when due*.
 
-**New seasons wait for a request:** shows requested only by people outside `cleanup.new_seasons_for` stop downloading new seasons by themselves; those people request each season in Seerr. Once a show's last season is deleted, it leaves Sonarr even if it's still running, unless someone in `cleanup.new_seasons_for` requested it; a new request adds it back.
+**New seasons on request:** list the users who follow shows to the end in `cleanup.new_seasons_for` (*Automatic new seasons* under Seerr on `/settings`). Shows they requested stay in Sonarr and get new seasons by themselves. Everyone else requests each season in Seerr: once the last season on disk is deleted, the show leaves Sonarr, even if it's still running, and a new request adds it back. With nobody listed, every emptied show leaves, and Sonarr's own new-season settings are left alone.
 
 ### qBittorrent — replaces qbit_manage
 Every few hours, applies share limits and removes torrents past their ratio or seed time, or that their tracker calls unregistered on two runs in a row (with no other tracker still working). Tag a torrent `long` (90 days) or `short` (60 hours) for other limits. `POST /qbit/tag` runs it now. (If you want more than that, use [qbit_manage](https://github.com/StuffAnThings/qbit_manage).)
@@ -163,7 +163,7 @@ On first start controllarr writes `/config/settings.json` with these defaults. F
 | `cleanup.delete` | `false` = shadow mode |
 | `cleanup.*_age_days`, `cleanup.*_delay_days` | When items qualify, and how long they stay queued |
 | `cleanup.owner`, `cleanup.shared_user` | A Seerr user who watches on the owner's Plex profile: their requests count as watched once the owner watched them |
-| `cleanup.new_seasons_for` | Users whose shows get new seasons by themselves |
+| `cleanup.new_seasons_for` | Users whose shows stay in Sonarr and get new seasons by themselves; others request each one |
 | `qbittorrent.*` | Limits per tag; `-1` = no limit. `short` wins over `long` |
 | `ntfy.url` | Full topic URL for every push |
 | `ntfy.*`, `plex.transcode_alerts` | Which pushes are sent; `errors` covers every logged error and restored connections |
