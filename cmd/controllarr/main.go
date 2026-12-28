@@ -45,6 +45,7 @@ func main() {
 	setupInterest()
 	setupEpisodeEmails()
 	setupSentReminders()
+	go logEmailsOn()
 	go startReminders()
 	go startTranscodeEmails()
 	go startReminderForecast()

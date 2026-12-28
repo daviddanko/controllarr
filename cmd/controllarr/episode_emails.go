@@ -120,29 +120,46 @@ func setupEpisodeEmails() {
 			epMu.Unlock()
 		}
 	}
-	c := conf()
-	if len(c.SeerrEpisodeEmails) > 0 {
-		if episodeEmailsOn(c) {
-			go func() {
-				m, err := epStartupMailer()
-				switch {
-				case err != nil:
-					logError("Seerr email: failed — %v", err)
-				case m == nil:
-					logError("Seerr email: off — email is off in Seerr, no new-episode emails")
-				default:
-					logSeerr("Seerr email: new-episode emails on")
-				}
-			}()
-		} else {
-			logError("Seerr email: not configured — seerr.episode_emails needs seerr.url and sonarr.url (and their API keys), no new-episode emails")
-		}
-	}
 	epMu.Lock()
 	if len(epState.Pending)+len(epState.Movies) > 0 {
 		epSchedule(time.Minute)
 	}
 	epMu.Unlock()
+}
+
+// logEmailsOn logs once at startup which emails are on, after checking that
+// Seerr can send them. One that's missing settings gets its own error.
+func logEmailsOn() {
+	c := conf()
+	var on []string
+	add := func(users int, ok bool, name, missing string) {
+		switch {
+		case users == 0:
+		case ok:
+			on = append(on, name)
+		default:
+			logError("Seerr email: not configured — %s", missing)
+		}
+	}
+	add(len(c.SeerrEpisodeEmails), episodeEmailsOn(c), "new episodes",
+		"seerr.episode_emails needs seerr.url and sonarr.url (and their API keys), no new-episode emails")
+	add(len(c.SeerrReminderEmails), remindersOn(c), "weekly reminders",
+		"seerr.reminder_emails needs seerr.url and plex.url (and SEERR_API_KEY and PLEX_TOKEN), no weekly reminders")
+	add(len(c.SeerrTranscodeEmails), transcodeEmailsOn(c), "transcodes",
+		"seerr.transcode_emails needs seerr.url and plex.url (and SEERR_API_KEY and PLEX_TOKEN), no transcode emails")
+	if len(on) == 0 {
+		return
+	}
+	list := strings.Join(on, ", ")
+	m, err := epStartupMailer()
+	switch {
+	case err != nil:
+		logError("Seerr email: failed (%s) — %v", list, err)
+	case m == nil:
+		logError("Seerr email: off (%s) — email is off in Seerr", list)
+	default:
+		logSeerr("Seerr email: on (%s)", list)
+	}
 }
 
 // epStartupWaits are the pauses between tries of the check at startup: after a

@@ -42,13 +42,6 @@ func queueTranscodeEmail(s PlexSession, on bool) {
 }
 
 func startTranscodeEmails() {
-	if len(conf().SeerrTranscodeEmails) > 0 {
-		if transcodeEmailsOn(conf()) {
-			logSeerr("Seerr email: transcode emails on")
-		} else {
-			logError("Seerr email: not configured — seerr.transcode_emails needs seerr.url and plex.url (and SEERR_API_KEY and PLEX_TOKEN), no transcode emails")
-		}
-	}
 	for m := range transcodeMails {
 		if err := sendTranscodeEmails(m.session, m.on); err != nil {
 			logError("Seerr email: ERROR sending the transcode email for %s — %v", m.session.User.Title, err)

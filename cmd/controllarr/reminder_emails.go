@@ -135,14 +135,6 @@ func startReminders() {
 		}
 		saved = raw
 	}
-	if len(conf().SeerrReminderEmails) > 0 {
-		if remindersOn(conf()) {
-			logSeerr("Seerr email: weekly reminders on")
-		} else {
-			logError("Seerr email: not configured — seerr.reminder_emails needs seerr.url and plex.url (and SEERR_API_KEY and PLEX_TOKEN), no weekly reminders")
-		}
-	}
-
 	failing := false
 	for {
 		changed := settingsChanged()
