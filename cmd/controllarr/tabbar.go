@@ -187,7 +187,7 @@ var dialColors = map[string][2]string{
 	"":          {"#ffd166", "#ff8a5b"}, // Ember
 	"/calendar": {"#35d0e0", "#6e7bff"}, // Ocean
 	"/history":  {"#ffdc5a", "#ffab45"}, // Honey: Ember, but yellower at the bottom
-	"/cleanup":  {"#ffa94d", "#ff6a1f"}, // Tangerine: amber into deep orange
+	"/cleanup":  {"#ffa06a", "#ff7544"}, // Tangerine: around the coral of its button
 	"/logs":     {"#86efa0", "#2cc98a"}, // Mint, without the yellow at the top
 	"/settings": {"#ff7b7b", "#e8364f"}, // Ruby: the tab red into crimson
 }
