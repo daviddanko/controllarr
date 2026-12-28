@@ -1226,7 +1226,7 @@ a.btn { text-decoration: none; display: inline-block; }
 {{if .Items}}{{if .Head}}<h2>{{.Head}}<span class="hr">{{len .Items}} {{if eq (len .Items) 1}}season{{else}}seasons{{end}}{{if .WholeShow}}<form method="post" action="/cleanup/delete-show" onsubmit="return confirm({{printf "Delete all of %s? The whole show is deleted from Sonarr with all its files (no new seasons either), marked deleted in Seerr and removed from Plex." .Head}})"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="back" value="{{$.Back}}"><button class="kp del" title="Delete the whole show everywhere, now">Delete show</button></form>{{end}}</span></h2>{{end}}
 <div class="tcards">
 {{range .Items}}<div class="tcard {{if .Hit}}hit{{end}}">
-  <img src="/cleanup/poster?key={{.Key}}&amp;v=` + posterVersion + `" alt="" loading="lazy">
+  <img src="/cleanup/poster?key={{.Key}}&amp;v=` + cuPosterVersion + `" alt="" loading="lazy">
   <div class="tb">
     <div class="thd"><div class="tnm"><span class="tt">{{tname .Title}}</span><span class="ts">{{with tyear .Title}}{{.}} · {{end}}{{.Sub}}</span></div>{{if and $.Deleting (not .Gone) (not $show)}}<form class="tdel" method="post" action="/cleanup/delete" onsubmit="return confirm({{printf "Delete %s now? Its files are removed from disk and it's marked deleted in Seerr." .Name}})"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="c" value="{{.ColID}}"><input type="hidden" name="any" value="1"><input type="hidden" name="back" value="{{$.Back}}"><button class="kp del" title="Delete now: its files are removed from disk">Delete</button></form>{{end}}</div>
     <div class="tstat">{{.Status}}</div>
@@ -1247,7 +1247,7 @@ a.btn { text-decoration: none; display: inline-block; }
 {{if not .Ran}}<div class="empty" style="margin-bottom:1.1rem">The first run starts a minute after Controllarr does.</div>{{end}}
 <div class="cols">
 {{range .Cards}}<div class="ccard" data-href="/cleanup?c={{.ID}}">
-  <div class="fan">{{range .Posters}}<span style="--o: {{.Off}}; z-index: {{.Z}}"><img src="/cleanup/poster?key={{.Key}}&amp;v=` + posterVersion + `" alt="" loading="lazy"></span>{{else}}<span class="none">Nothing queued</span>{{end}}{{if .More}}<em class="more">+{{.More}}</em>{{end}}</div>
+  <div class="fan">{{range .Posters}}<span style="--o: {{.Off}}; z-index: {{.Z}}"><img src="/cleanup/poster?key={{.Key}}&amp;v=` + cuPosterVersion + `" alt="" loading="lazy"></span>{{else}}<span class="none">Nothing queued</span>{{end}}{{if .More}}<em class="more">+{{.More}}</em>{{end}}</div>
   <div class="cbody">
     <h3><a href="/cleanup?c={{.ID}}">{{.Name}}</a><span class="n">{{.Count}}</span></h3>
     <p>{{.Blurb}}</p>
@@ -1285,7 +1285,7 @@ a.btn { text-decoration: none; display: inline-block; }
 <div class="grid">
 {{range .Rows}}<div class="tile">
   <div class="art" tabindex="0">
-    <img src="/cleanup/poster?key={{.Key}}&amp;v=` + posterVersion + `" alt="" loading="lazy">
+    <img src="/cleanup/poster?key={{.Key}}&amp;v=` + cuPosterVersion + `" alt="" loading="lazy">
     <span class="badge left {{if .Due}}due{{end}}">{{if .Due}}Due{{else if eq .DaysLeft 0}}Today{{else}}{{.DaysLeft}}d{{end}}</span>
     {{if .Show}}<span class="badge show {{if eq .Show "Running"}}run{{end}}" title="{{if eq .Show "Running"}}Still running: the show stays in Sonarr for its next season{{else}}Ended: the show leaves Sonarr with its last season{{end}}">{{.Show}}</span>{{end}}
     <div class="shade">
@@ -1452,6 +1452,10 @@ document.querySelectorAll(".why").forEach(function (w) {
 // The collection grid wants more than the 96 px history thumbnails: Plex
 // scales the item's own art (the season's, for a season) to 300×450. Kept in
 // memory for six hours, so new artwork shows up the same day.
+
+// cuPosterVersion is in the grid's poster links; bump it when browsers should
+// drop the copies they have.
+const cuPosterVersion = posterVersion + "b"
 
 type bigPoster struct {
 	img []byte

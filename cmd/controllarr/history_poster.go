@@ -18,11 +18,13 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	xdraw "golang.org/x/image/draw"
 )
 
 // ── /history/poster — artwork for history rows ────────────────────────────────
 //
-// Posters are saved once to /config/history/posters (~6 KB each) and kept, so they
+// Posters are saved once to /config/history/posters (~10 KB each) and kept, so they
 // survive the item being removed from Plex. Episodes share their show's
 // poster. Lookup order: Plex (by ratingKey), then Sonarr/Radarr's lookup
 // search, which knows the TVDB/TMDB artwork even for titles no longer in the
@@ -141,47 +143,67 @@ func posterFile(ck string) string {
 	return filepath.Join(posterDir, hex.EncodeToString(h[:])+".jpg")
 }
 
-// shrinkPoster scales any poster down to posterW×posterH (box filter, cover
-// crop) and re-encodes it as JPEG.
+// shrinkPoster scales any poster down to posterW×posterH.
 func shrinkPoster(raw []byte) ([]byte, error) { return resizePoster(raw, posterW, posterH) }
 
-func resizePoster(raw []byte, posterW, posterH int) ([]byte, error) {
+// resizePoster scales a poster to w×h (cropped around the centre to that
+// shape) and re-encodes it as JPEG.
+func resizePoster(raw []byte, w, h int) ([]byte, error) {
 	src, _, err := image.Decode(bytes.NewReader(raw))
 	if err != nil {
 		return nil, err
 	}
+	return scalePoster(src, w, h, 0)
+}
+
+// scalePoster also sharpens by the given amount (0 = not), which gives back
+// the crispness a small copy loses.
+func scalePoster(src image.Image, w, h int, sharpen float64) ([]byte, error) {
 	b := src.Bounds()
 	sw, sh := b.Dx(), b.Dy()
 	if sw == 0 || sh == 0 {
 		return nil, fmt.Errorf("empty image")
 	}
-	// Crop to 2:3 around the centre.
-	cw, ch := sw, sw*3/2
+	cw, ch := sw, sw*h/w
 	if ch > sh {
-		ch, cw = sh, sh*2/3
+		ch, cw = sh, sh*w/h
 	}
-	x0, y0 := b.Min.X+(sw-cw)/2, b.Min.Y+(sh-ch)/2
-	dst := image.NewRGBA(image.Rect(0, 0, posterW, posterH))
-	for y := 0; y < posterH; y++ {
-		sy0, sy1 := y0+y*ch/posterH, y0+(y+1)*ch/posterH
-		for x := 0; x < posterW; x++ {
-			sx0, sx1 := x0+x*cw/posterW, x0+(x+1)*cw/posterW
-			var r, g, bl, n uint32
-			for yy := sy0; yy < max(sy1, sy0+1); yy++ {
-				for xx := sx0; xx < max(sx1, sx0+1); xx++ {
-					cr, cg, cb, _ := src.At(xx, yy).RGBA()
-					r, g, bl, n = r+cr, g+cg, bl+cb, n+1
-				}
-			}
-			i := dst.PixOffset(x, y)
-			dst.Pix[i], dst.Pix[i+1], dst.Pix[i+2], dst.Pix[i+3] = uint8(r/n>>8), uint8(g/n>>8), uint8(bl/n>>8), 255
-		}
+	crop := image.Rect(0, 0, cw, ch).Add(b.Min).Add(image.Pt((sw-cw)/2, (sh-ch)/2))
+	dst := image.NewRGBA(image.Rect(0, 0, w, h))
+	xdraw.CatmullRom.Scale(dst, dst.Bounds(), src, crop, xdraw.Src, nil)
+	if sharpen > 0 {
+		dst = sharpenImage(dst, sharpen)
 	}
 	var out bytes.Buffer
-	if err := jpeg.Encode(&out, dst, &jpeg.Options{Quality: 82}); err != nil {
+	if err := jpeg.Encode(&out, dst, &jpeg.Options{Quality: 92}); err != nil {
 		return nil, err
 	}
 	return out.Bytes(), nil
+}
+
+// sharpenImage is an unsharp mask: each pixel moves away from the soft (1-2-1)
+// average around it.
+func sharpenImage(src *image.RGBA, amount float64) *image.RGBA {
+	b := src.Bounds()
+	w, h := b.Dx(), b.Dy()
+	dst := image.NewRGBA(b)
+	at := func(x, y, c int) float64 {
+		x, y = min(max(x, 0), w-1), min(max(y, 0), h-1)
+		return float64(src.Pix[y*src.Stride+x*4+c])
+	}
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			i := y*dst.Stride + x*4
+			for c := 0; c < 3; c++ {
+				v := at(x, y, c)
+				soft := (4*v + 2*(at(x-1, y, c)+at(x+1, y, c)+at(x, y-1, c)+at(x, y+1, c)) +
+					at(x-1, y-1, c) + at(x+1, y-1, c) + at(x-1, y+1, c) + at(x+1, y+1, c)) / 16
+				dst.Pix[i+c] = uint8(min(max(v+amount*(v-soft)+.5, 0), 255))
+			}
+			dst.Pix[i+3] = 255
+		}
+	}
+	return dst
 }
 
 func fetchBytes(req *http.Request) ([]byte, error) {

@@ -1,10 +1,11 @@
 package main
 
 import (
+	"bytes"
 	_ "embed"
 	"fmt"
 	"html/template"
-	"io"
+	"image"
 	"net/http"
 	"sort"
 	"strconv"
@@ -231,8 +232,28 @@ func calWarnSuffix(w []string) string {
 // ── Poster proxy ──────────────────────────────────────────────────────────────
 //
 // Sonarr/Radarr artwork needs the API key, so the browser can't fetch it
-// directly. This proxies /api/v3/mediacover/{id}/poster.jpg with the key
-// attached and caches the bytes in memory (posters rarely change).
+// directly. This fetches it with the key attached, and scales it here to the
+// exact size it is shown at: browsers (Chrome on Windows above all) shrink a
+// big poster to a small one softly. One size per screen density, in the img's
+// srcset. Kept in memory (posters rarely change).
+
+const (
+	calPosterW, calPosterH = 110, 166 // .pw in the page's styles
+	calPosterSharpen       = .6
+)
+
+// calPosterDensities are the screen scalings there is a size for, in percent
+// (125, 150 and 175 are Windows' own).
+var calPosterDensities = []int{100, 125, 150, 175, 200, 300}
+
+// calPosterSrcset is the srcset for a poster link.
+func calPosterSrcset(link string) string {
+	var out []string
+	for _, d := range calPosterDensities {
+		out = append(out, fmt.Sprintf("%s&d=%d %gx", link, d, float64(d)/100))
+	}
+	return strings.Join(out, ", ")
+}
 
 const posterTTL = 24 * time.Hour
 
@@ -242,9 +263,8 @@ const posterPlaceholder = `<svg xmlns="http://www.w3.org/2000/svg" width="120" h
 	`<path d="M60 72a15 15 0 100 30 15 15 0 000-30zM30 138c0-16 13-26 30-26s30 10 30 26z" fill="#3a414b"/></svg>`
 
 type posterEntry struct {
-	body []byte
-	ct   string
-	at   time.Time
+	sizes map[int][]byte // density in percent → JPEG
+	at    time.Time
 }
 
 var (
@@ -275,27 +295,41 @@ func fetchPoster(src, id string) (posterEntry, bool) {
 	if baseURL == "" {
 		return posterEntry{}, false
 	}
-	resp, err := arrRequest(baseURL, apiKey, "/api/v3/mediacover/"+id+"/poster.jpg")
+	// their own 500 px high copy covers every size here and is quick to scale
+	body, err := fetchArrCover(baseURL, apiKey, id, "poster-500.jpg")
+	if err != nil {
+		if body, err = fetchArrCover(baseURL, apiKey, id, "poster.jpg"); err != nil {
+			return posterEntry{}, false
+		}
+	}
+	img, _, err := image.Decode(bytes.NewReader(body))
 	if err != nil {
 		return posterEntry{}, false
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return posterEntry{}, false
+	e := posterEntry{sizes: map[int][]byte{}, at: time.Now()}
+	for _, d := range calPosterDensities {
+		if e.sizes[d], err = scalePoster(img, (calPosterW*d+50)/100, (calPosterH*d+50)/100, calPosterSharpen); err != nil {
+			return posterEntry{}, false
+		}
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 5<<20))
+	return e, true
+}
+
+func fetchArrCover(baseURL, apiKey, id, file string) ([]byte, error) {
+	req, err := http.NewRequest("GET", baseURL+"/api/v3/mediacover/"+id+"/"+file, nil)
 	if err != nil {
-		return posterEntry{}, false
+		return nil, err
 	}
-	ct := resp.Header.Get("Content-Type")
-	if ct == "" {
-		ct = "image/jpeg"
-	}
-	return posterEntry{body: body, ct: ct, at: time.Now()}, true
+	req.Header.Set("X-Api-Key", apiKey)
+	return fetchBytes(req)
 }
 
 func cachedPoster(src, id string) (posterEntry, bool) {
 	key := src + "/" + id
+	// a page asks while the prewarm is at it: fetched and scaled once
+	mu, _ := posterLocks.LoadOrStore("calendar|"+key, &sync.Mutex{})
+	mu.(*sync.Mutex).Lock()
+	defer mu.(*sync.Mutex).Unlock()
 	posterMu.Lock()
 	e, ok := posterCache[key]
 	posterMu.Unlock()
@@ -328,9 +362,14 @@ func handleCalendarPoster(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if e, ok := cachedPoster(src, id); ok {
-		w.Header().Set("Content-Type", e.ct)
+		d, _ := strconv.Atoi(r.URL.Query().Get("d"))
+		body := e.sizes[d]
+		if body == nil {
+			body = e.sizes[200]
+		}
+		w.Header().Set("Content-Type", "image/jpeg")
 		w.Header().Set("Cache-Control", "public, max-age=86400")
-		w.Write(e.body)
+		w.Write(body)
 		return
 	}
 	w.Header().Set("Content-Type", "image/svg+xml")
@@ -368,6 +407,7 @@ type calItemView struct {
 	Badge2       string // second badge when a merged range both opens and closes a season
 	BadgeKind2   string
 	PosterURL    string
+	PosterSet    template.Srcset
 	Card         string // what the details card asks for: "movie=12", "eps=34,35"
 	Link         string
 	HasFile      bool
@@ -534,9 +574,10 @@ func handleCalendar(w http.ResponseWriter, r *http.Request) {
 	byDay := map[string][]calItemView{}
 	for _, e := range entries {
 		key := dateOnly(e.When, loc).Format("2006-01-02")
-		poster := ""
+		poster, posterSet := "", template.Srcset("")
 		if e.PosterID > 0 {
 			poster = fmt.Sprintf("/calendar/poster?src=%s&id=%d", e.Source, e.PosterID)
+			posterSet = template.Srcset(calPosterSrcset(poster))
 		}
 		card := ""
 		if e.Source == "movie" && e.PosterID > 0 {
@@ -552,6 +593,7 @@ func handleCalendar(w http.ResponseWriter, r *http.Request) {
 			Badge:     e.Badge,
 			BadgeKind: e.BadgeKind,
 			PosterURL: poster,
+			PosterSet: posterSet,
 			Card:      card,
 			Link:      e.Link,
 			HasFile:   e.HasFile,
@@ -1125,7 +1167,7 @@ a.item:hover .cap-t { color: #fff; }
 <span class="daynum"><span class="dnum"><span class="wd"><span class="ws">{{.Weekday}}</span><span class="wf">{{.WeekdayFull}}</span></span><span class="n">{{.DayNum}}</span></span><span class="mon{{if .MonStart}} at-start{{end}}{{if .ListPill}} pill-l{{end}}">{{.Month}}</span>{{if or .Reminders .Deletions}}<span class="rems">{{with .Deletions}}` + deletionHTML + `{{end}}{{with .Reminders}}` + reminderHTML + `{{end}}</span>{{end}}</span>
 {{if .Items}}<div class="items">
 {{range .Items}}<a class="item {{.Source}}{{if .HasFile}} done{{end}}"{{if .Card}} data-card="{{.Card}}"{{else}} title="{{.Title}}{{if .Code}} {{.Code}}{{if .CodeLast}}–{{.CodeLast}}{{end}}{{end}}{{if .EpTitle}} · {{.EpTitle}}{{end}}{{if .Badge}} · {{.Badge}}{{end}}{{if .Badge2}} · {{.Badge2}}{{end}}"{{end}}{{if .Link}} href="{{.Link}}" target="_blank" rel="noopener noreferrer"{{end}}>
-<span class="pw">{{if .PosterURL}}<img class="poster" src="{{.PosterURL}}" alt="{{.Title}}" loading="lazy">{{else}}<span class="poster"></span>{{end}}</span>
+<span class="pw">{{if .PosterURL}}<img class="poster" src="{{.PosterURL}}" srcset="{{.PosterSet}}" alt="{{.Title}}" loading="lazy">{{else}}<span class="poster"></span>{{end}}</span>
 <span class="cap"><span class="cap-t">{{if .HasFile}}<span class="th">{{.TitleHead}}</span><span class="nw"><span class="tl">{{.TitleLast}}</span><svg class="tick" viewBox="0 0 16 16" role="img" aria-label="Downloaded"><path d="M3.5 8.4l2.9 2.9 6.1-6.3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>{{else}}{{.Title}}{{end}}</span>{{if .Code}}<span class="cap-c"><span class="{{.CodeKind}}">{{.Code}}</span>{{if .CodeLast}}<span class="rdash">–</span><span class="{{.CodeLastKind}}">{{.CodeLast}}</span>{{end}}</span>{{end}}{{if .EpTitle}}<span class="cap-s">{{.EpTitle}}</span>{{end}}{{if .Badge}}<span class="cap-b {{.BadgeKind}}">{{.Badge}}</span>{{end}}{{if .Badge2}}<span class="cap-b {{.BadgeKind2}}">{{.Badge2}}</span>{{end}}</span>
 </a>{{end}}
 </div>{{end}}

@@ -63,7 +63,10 @@ func setupOverlays() {
 	if overlayState == nil {
 		overlayState = map[string]*overlayEntry{}
 	}
-	go overlayLoop()
+	go func() {
+		overlaySharpenAll()
+		overlayLoop()
+	}()
 }
 
 // overlayKick asks for the posters to be brought up to date.
@@ -240,6 +243,9 @@ func overlayPut(key, title, text string) error {
 		cur = &overlayEntry{Title: title, Orig: sel}
 		overlayState[key] = cur
 	}
+	if sharp := overlaySharpen(key, cur, orig); sharp != nil {
+		orig = sharp
+	}
 	img, err := renderOverlay(orig, text)
 	if err != nil {
 		return err
@@ -322,6 +328,7 @@ func plexCheck(resp *http.Response, err error) error {
 }
 
 type plexPosterChoice struct {
+	Key       string `json:"key"`       // where the image is
 	RatingKey string `json:"ratingKey"` // the url to select it by
 	Selected  bool   `json:"selected"`
 }
