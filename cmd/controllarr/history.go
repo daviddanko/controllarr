@@ -320,6 +320,23 @@ func readHistory() ([]playRecord, error) {
 	return recs, sc.Err()
 }
 
+// historyRecords returns the saved plays, and those that have stopped but
+// aren't saved yet: a stream is kept for streamGoneAfter in case it comes back,
+// and without them its last session would be on neither list until then.
+func historyRecords() (saved, ended []playRecord, err error) {
+	historyMu.Lock() // so none is saved between the two
+	defer historyMu.Unlock()
+	if saved, err = readHistory(); err != nil || historyPath == "" {
+		return saved, nil, err
+	}
+	for _, ap := range historyActive {
+		if ap.gone && time.Duration(ap.rec.PlayedSec)*time.Second >= historyMinPlayed {
+			ended = append(ended, ap.rec)
+		}
+	}
+	return saved, ended, nil
+}
+
 // setupHistory picks the history file (in /config/history) and reports it.
 func setupHistory() {
 	if !conf().PlexHistory || conf().PlexURL == "" || conf().PlexToken == "" {
@@ -809,7 +826,8 @@ const (
 )
 
 func handleHistory(w http.ResponseWriter, r *http.Request) {
-	recs, err := readHistory()
+	refreshLive()
+	recs, ended, err := historyRecords()
 	if err != nil {
 		logError("Plex history: ERROR reading — %v", err)
 		http.Error(w, "could not read history", http.StatusInternalServerError)
@@ -868,6 +886,7 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 		return (user == "" || strings.EqualFold(p.last().User, user)) && matchExceptUser(p)
 	}
 
+	recs = append(recs, ended...)
 	sort.SliceStable(recs, func(i, j int) bool { return recs[i].Start.Before(recs[j].Start) })
 	plays := groupPlays(recs)
 
@@ -895,13 +914,12 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 
 	// Now playing: a live stream that resumes a recent play shows its earlier
 	// sessions too.
-	refreshLive()
 	var now []historyRow
 	resumed := map[*play]time.Time{} // play → the day it is live on, shown in Now playing
 	historyMu.Lock()
 	for _, ap := range historyActive {
 		if ap.gone {
-			continue // still tracked in case it comes back, but not playing
+			continue // still tracked in case it comes back, but not playing: listed with the ended ones
 		}
 		types[ap.rec.Type] = true
 		if _, ok := userSec[ap.rec.User]; !ok {

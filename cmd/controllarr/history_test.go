@@ -71,6 +71,12 @@ func TestHistoryPageKeepsEarlierDay(t *testing.T) {
 		t.Errorf("live: %d rows, want the live card and yesterday's row", rows(h))
 	}
 
+	// just stopped and not saved yet: already listed as finished
+	historyActive["x"] = &activePlay{rec: rec(today, 22, 100), sessionKey: "x", state: "stopped", gone: true}
+	if h := page(""); rows(h) != 2 || !strings.Contains(h, "22 → 100%") {
+		t.Errorf("just stopped: %d rows, want today's finished one and yesterday's", rows(h))
+	}
+
 	historyActive = map[string]*activePlay{}
 	saveRecord(rec(today, 22, 100))
 	if h := page(""); rows(h) != 2 || !strings.Contains(h, "Yesterday") {
