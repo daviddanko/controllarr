@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"html/template"
 	"image"
 	"image/jpeg"
 	_ "image/png"
@@ -15,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -24,20 +26,24 @@ import (
 
 // ── /history/poster — artwork for history rows ────────────────────────────────
 //
-// Posters are saved once to /config/history/posters (~10 KB each) and kept, so they
+// Posters are saved once to /config/history/posters (~50 KB each) and kept, so they
 // survive the item being removed from Plex. Episodes share their show's
 // poster. Lookup order: Plex (by ratingKey), then Sonarr/Radarr's lookup
 // search, which knows the TVDB/TMDB artwork even for titles no longer in the
-// library. The token and API keys never reach the browser.
+// library. Each is saved bigger than it is shown, and scaled here to the size
+// the page asks for (&w=), as on the calendar. The token and API keys never
+// reach the browser.
 
 // posterVersion is in every poster link and saved next to the posters. Bump it
 // to fetch them all again, e.g. once Maintainerr's "days left" overlays (which
 // Plex served as the poster) were taken off: the saved ones and the browsers'
-// copies would otherwise keep them.
-const posterVersion = "2"
+// copies would otherwise keep them. The old ones stay as .old until there is a
+// new one, for titles that can't be found any more.
+const posterVersion = "3"
 
 const (
-	posterW, posterH = 96, 144
+	posterW, posterH = 300, 450
+	posterSharpen    = .6
 	posterRetryAfter = 6 * time.Hour // after a miss, don't look again for this long
 )
 
@@ -65,11 +71,11 @@ func setupPosterStore() {
 	if b, _ := os.ReadFile(stamp); strings.TrimSpace(string(b)) != posterVersion {
 		old, _ := filepath.Glob(filepath.Join(dir, "*.jpg"))
 		for _, f := range old {
-			os.Remove(f)
+			os.Rename(f, strings.TrimSuffix(f, ".jpg")+".old")
 		}
 		os.WriteFile(stamp, []byte(posterVersion+"\n"), 0644)
 		if len(old) > 0 {
-			logPlexDebug("Plex history: %s cleared, fetched again as they're needed", plural(len(old), "saved poster"))
+			logPlexDebug("Plex history: %s set aside, fetched again as they're needed", plural(len(old), "saved poster"))
 		}
 	}
 }
@@ -125,7 +131,7 @@ func posterLoad(ck string) ([]byte, bool) {
 func posterSave(ck string, img []byte) {
 	if posterDir == "" {
 		posterMemMu.Lock()
-		if len(posterMem) > 2000 {
+		if len(posterMem) > 300 {
 			posterMem = map[string][]byte{}
 		}
 		posterMem[ck] = img
@@ -135,7 +141,45 @@ func posterSave(ck string, img []byte) {
 	tmp := posterFile(ck) + ".tmp"
 	if os.WriteFile(tmp, img, 0644) == nil {
 		os.Rename(tmp, posterFile(ck))
+		os.Remove(posterOldFile(ck))
 	}
+}
+
+// posterOld is the copy saved before the last posterVersion bump, if any.
+func posterOld(ck string) ([]byte, bool) {
+	if posterDir == "" {
+		return nil, false
+	}
+	b, err := os.ReadFile(posterOldFile(ck))
+	return b, err == nil
+}
+
+func posterOldFile(ck string) string { return strings.TrimSuffix(posterFile(ck), ".jpg") + ".old" }
+
+// posterSet is the srcset for a history poster shown w CSS pixels wide.
+func posterSet(link string, w int) template.Srcset {
+	var out []string
+	for _, d := range calPosterDensities {
+		out = append(out, fmt.Sprintf("%s&w=%d %gx", link, (w*d+50)/100, float64(d)/100))
+	}
+	return template.Srcset(strings.Join(out, ", "))
+}
+
+// posterAt is a saved poster scaled to w pixels wide; as it is if w is 0, or
+// no smaller than what was saved.
+func posterAt(img []byte, w int) []byte {
+	if w <= 0 {
+		return img
+	}
+	src, _, err := image.Decode(bytes.NewReader(img))
+	if err != nil || w >= src.Bounds().Dx() {
+		return img
+	}
+	out, err := scalePoster(src, w, w*posterH/posterW, posterSharpen)
+	if err != nil {
+		return img
+	}
+	return out
 }
 
 func posterFile(ck string) string {
@@ -312,7 +356,7 @@ func arrPoster(show, movie, year string) ([]byte, error) {
 	if src == "" {
 		return nil, fmt.Errorf("no poster")
 	}
-	src = strings.Replace(src, "/t/p/original/", "/t/p/w185/", 1) // TMDB: ask for a small one
+	src = strings.Replace(src, "/t/p/original/", "/t/p/w500/", 1) // TMDB: big enough
 	req, err := http.NewRequest("GET", src, nil)
 	if err != nil {
 		return nil, err
@@ -364,9 +408,16 @@ func handleHistoryPoster(w http.ResponseWriter, r *http.Request) {
 		}
 		mu.(*sync.Mutex).Unlock()
 	}
+	maxAge := 2592000
+	if !ok {
+		img, ok = posterOld(ck)
+		maxAge = 600 // the new one may still be found
+	}
 	if ok {
+		pw, _ := strconv.Atoi(q.Get("w"))
+		img = posterAt(img, pw)
 		w.Header().Set("Content-Type", http.DetectContentType(img))
-		w.Header().Set("Cache-Control", "public, max-age=2592000")
+		w.Header().Set("Cache-Control", fmt.Sprintf("public, max-age=%d", maxAge))
 		w.Write(img)
 		return
 	}

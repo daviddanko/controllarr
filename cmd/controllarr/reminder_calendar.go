@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"html/template"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -228,6 +229,9 @@ type reminderRow struct {
 	Poster string // as on /history: saved, so it's there after a cleanup too
 }
 
+// PosterSet is the poster at the size of the card (.rm-p).
+func (r reminderRow) PosterSet() template.Srcset { return posterSet(r.Poster, 44) }
+
 type reminderUser struct {
 	Name string
 	Sent bool
@@ -292,7 +296,7 @@ func groupReminders(coming, sent []comingReminder, now time.Time) map[string]*re
 }
 
 // reminderHTML sits in the day's heading; the template is what the card shows.
-const reminderHTML = `<button type="button" class="rem{{if .TV}} r-tv{{end}}{{if .Movie}} r-movie{{end}}" aria-label="Reminder, {{.When}}"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7.5l6.8 4.8a3 3 0 0 0 3.4 0l6.8-4.8"/></svg><template><div class="rm-l">{{range .Rows}}<div class="{{if .TV}}tv{{else}}movie{{end}}"><span class="rm-p">{{if .Poster}}<img src="{{.Poster}}" alt="">{{end}}</span><div><b>{{.Name}}</b>
+const reminderHTML = `<button type="button" class="rem{{if .TV}} r-tv{{end}}{{if .Movie}} r-movie{{end}}" aria-label="Reminder, {{.When}}"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7.5l6.8 4.8a3 3 0 0 0 3.4 0l6.8-4.8"/></svg><template><div class="rm-l">{{range .Rows}}<div class="{{if .TV}}tv{{else}}movie{{end}}"><span class="rm-p">{{if .Poster}}<img src="{{.Poster}}" srcset="{{.PosterSet}}" alt="">{{end}}</span><div><b>{{.Name}}</b>
 <div class="rm-w">{{if .TV}}{{range $i, $c := .Codes}}{{if $i}}, {{end}}<span class="rm-c"><span class="{{.FirstKind}}">{{.First}}</span>{{if .Last}}<span class="rdash">–</span><span class="{{.LastKind}}">{{.Last}}</span>{{end}}</span>{{end}}{{else}}Movie{{end}}</div>
 <div class="rm-u">{{range $i, $u := .Users}}{{if $i}}, {{end}}<span class="nw">{{.Name}}{{if .Sent}}<svg class="tick" viewBox="0 0 16 16" role="img" aria-label="Sent"><path d="M3.5 8.4l2.9 2.9 6.1-6.3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>{{end}}</span>{{end}}</div></div></div>{{end}}</div></template></button>`
 

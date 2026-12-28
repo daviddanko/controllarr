@@ -503,6 +503,9 @@ type sessionNote struct {
 	When, Range, Spent string
 }
 
+// PosterSet is the poster's srcset, shown w CSS pixels wide.
+func (r historyRow) PosterSet(w int) template.Srcset { return posterSet(r.Poster, w) }
+
 type historyRow struct {
 	Time, User, Media, Title, Player, Quality, Played, State, Where string
 	Device, Res, IP                                                 string
@@ -1431,7 +1434,7 @@ a.media:hover { color: var(--accent); }
 {{if not .Disabled}}<div class="stat"><div><b>{{.Total}}</b><span>plays</span></div><div><b>{{.Played}}</b><span>watched</span></div></div>{{end}}
 </div></div>
 {{define "row"}}<div class="row{{if .Abandoned}} ab{{end}}"{{if .Abandoned}} title="Not finished: stopped at {{.Progress}}"{{end}}>
-{{if .Poster}}<img class="poster" src="{{.Poster}}" loading="lazy" alt="">{{else}}<div class="poster"></div>{{end}}
+{{if .Poster}}<img class="poster" src="{{.Poster}}" srcset="{{.PosterSet 64}}" loading="lazy" alt="">{{else}}<div class="poster"></div>{{end}}
 <div class="what">
 <div class="l1"><a class="media" href="{{.ItemURL}}">{{.Media}}</a>{{if .Title}}<span class="title">{{.Title}}</span>{{end}}{{if .Finished}}<span class="done" title="Finished" aria-label="Finished"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6.6"/><path d="M5.3 8.2l1.8 1.8 3.6-3.8"/></svg></span>{{end}}</div>
 <div class="l2"><span class="tm">{{.Time}}</span><span class="d user">{{.User}}</span><span class="d" title="{{.Player}}">{{.Device}}</span>{{if .Res}}<span class="tag" title="{{.Quality}}">{{.Res}}</span>{{end}}{{if .Remote}}<span class="tag" title="{{if .IP}}{{.IP}}{{else}}remote{{end}}">remote</span>{{end}}{{if .VideoTC}}<span class="pill vtc tip" tabindex="0" data-tip="{{tip "video"}}">video transcode</span>{{else if .AudioTC}}<span class="pill atc tip" tabindex="0" data-tip="{{tip "audio"}}">audio transcode</span>{{else if .DirectStream}}<span class="pill ds tip" tabindex="0" data-tip="{{tip "direct"}}">direct stream</span>{{end}}{{if and .State (ne .State "playing")}}<span class="pill st">{{.State}}</span>{{end}}{{if .StopKey}}<button class="stop" data-session="{{.StopKey}}" data-what="{{.Media}} for {{.User}}">Stop</button>{{end}}</div>
@@ -1444,7 +1447,7 @@ a.media:hover { color: var(--accent); }
 </div>
 </div>{{end}}
 {{define "nowrow"}}<div class="nrow">
-{{if .Poster}}<img class="poster" src="{{.Poster}}" loading="lazy" alt="">{{else}}<div class="poster"></div>{{end}}
+{{if .Poster}}<img class="poster" src="{{.Poster}}" srcset="{{.PosterSet 78}}" loading="lazy" alt="">{{else}}<div class="poster"></div>{{end}}
 <div class="l1"><span class="nt"><a class="media" href="{{.ItemURL}}">{{.Media}}</a>{{if .Title}}<span class="title">{{.Title}}</span>{{end}}</span>{{if and .State (ne .State "playing")}}<span class="pst"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="3.5" width="2.6" height="9" rx="1" fill="currentColor"/><rect x="9.4" y="3.5" width="2.6" height="9" rx="1" fill="currentColor"/></svg>{{.State}}{{if .StateFor}}<em>· {{.StateFor}}</em>{{end}}</span>{{end}}</div>
 <div class="l2"><span class="d user">{{.User}}</span><span class="d" title="{{.Player}}">{{.Device}}</span></div>
 {{if .StopKey}}<button class="stop nstop" data-session="{{.StopKey}}" data-what="{{.Media}} for {{.User}}" title="Stop this stream"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor"/></svg></button>{{end}}

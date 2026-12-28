@@ -753,6 +753,7 @@ func render(w http.ResponseWriter, pg cuPage) {
 var cleanupTmpl = template.Must(template.New("cleanup").Funcs(template.FuncMap{
 	"q":     url.QueryEscape,
 	"ttl":   titleHTML,
+	"pset":  func(key string) template.Srcset { return posterSet("/history/poster?key="+key+"&v="+posterVersion, 42) },
 	"tname": func(s string) string { n, _ := splitYear(s); return n },
 	"tyear": func(s string) string { _, y := splitYear(s); return y },
 }).Parse(`<!doctype html>
@@ -1318,7 +1319,7 @@ a.btn { text-decoration: none; display: inline-block; }
 <h2 class="{{if .Due}}due{{end}}">{{.Head}}<span>{{.Right}}</span></h2>
 <div class="list">
 {{range .Rows}}<div class="row">
-  {{if .Key}}<img class="poster" src="/history/poster?key={{.Key}}&amp;v=` + posterVersion + `" alt="" loading="lazy">{{else}}<div class="poster"></div>{{end}}
+  {{if .Key}}<img class="poster" src="/history/poster?key={{.Key}}&amp;v=` + posterVersion + `" srcset="{{pset .Key}}" alt="" loading="lazy">{{else}}<div class="poster"></div>{{end}}
   <div class="what">
     <div class="l1">{{tname .Title}}{{if .Season}}<span class="sn">{{.Season}}</span>{{end}}</div>
     <div class="l2">
