@@ -240,7 +240,7 @@ var settingsList = []setting{
 		func(c *Config) *string { return &c.CleanupRules.AlwaysUser }),
 
 	// Seerr
-	{Key: "cleanup.new_seasons_for", Label: "Add new seasons automatically for",
+	{Key: "cleanup.new_seasons_for", Label: "Automatic new seasons",
 		Help: "For shows these users requested. For everyone else, new seasons wait for a request. Applied at Cleanup's daily check. Leave empty to turn off.",
 		Part: "seerr", Kind: "seerrusers",
 		get: func(c *Config) string { return strings.Join(c.CleanupNewSeasonsFor, ", ") },
@@ -262,7 +262,7 @@ var settingsList = []setting{
 		set: func(c *Config, v string) error { c.SeerrTranscodeEmails = splitList(v); return nil }},
 
 	// Plex
-	{Key: "plex.stop_times", Label: "Stop streams at", Help: "Comma-separated, e.g. 23:00, 01:30. Leave empty to turn off.",
+	{Key: "plex.stop_times", Label: "Stop times", Help: "When streams are stopped, comma-separated, e.g. 23:00, 01:30. Leave empty to turn off.",
 		Part: "plex", Kind: "times",
 		get: func(c *Config) string { return fmtTimes(c.PlexStopTimes) },
 		set: func(c *Config, v string) error {
@@ -276,7 +276,7 @@ var settingsList = []setting{
 			}
 			return err
 		}},
-	{Key: "plex.stop_users", Label: "Stop streams for", Help: "Plex users, comma-separated. Leave empty to turn off.",
+	{Key: "plex.stop_users", Label: "Users to stop", Help: "Plex users, comma-separated. Leave empty to turn off.",
 		Part: "plex", Kind: "list",
 		get: func(c *Config) string { return strings.Join(c.PlexStopUsers, ", ") },
 		set: func(c *Config, v string) error { c.PlexStopUsers = splitList(v); return nil }},
