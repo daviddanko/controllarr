@@ -639,6 +639,7 @@ const cardCSS = `
   transition: opacity .14s, visibility .14s, transform .14s;
 }
 #mcard.on { opacity: 1; visibility: visible; transform: none; pointer-events: auto; }
+#mcard.plain:not(.tap) { pointer-events: none; } /* the mouse goes through it, to what's under it */
 .mc-t { font-size: .9rem; font-weight: 650; line-height: 1.35; }
 .mc-m { color: var(--text-faint); margin-top: .1rem; font-variant-numeric: tabular-nums; }
 .mc-r { display: flex; gap: 1rem; margin-top: .5rem; font-weight: 650; font-variant-numeric: tabular-nums; }
@@ -728,9 +729,11 @@ const cardJS = `<script>
     card.style.left = (x + window.scrollX) + 'px';
     card.style.top = (y + window.scrollY) + 'px';
   }
-  // the card stays while the mouse crosses the gap to it, and for as long as it is on it
+  // a title's card stays while the mouse crosses the gap to it, and for as long as it is on it,
+  // for its links and bell; a reminder's or cleanup's has nothing to click, so it goes at once
   var timer = 0;
-  function leave() { clearTimeout(timer); timer = setTimeout(hide, 250); }
+  function plain(a) { return !!a.querySelector('template'); }
+  function leave() { clearTimeout(timer); if (cur && plain(cur)) hide(); else timer = setTimeout(hide, 250); }
   function stay() { clearTimeout(timer); }
   function hide() { stay(); cur = null; card.classList.remove('on', 'tap'); }
   function show(a, tap) {
@@ -746,6 +749,7 @@ const cardJS = `<script>
       card.innerHTML = html;
       notes();
       card.classList.toggle('tap', tap);
+      card.classList.toggle('plain', plain(a));
       place(a);
       card.classList.add('on');
     }).catch(function () {
