@@ -29,7 +29,8 @@ var settingChoices = map[string]func() ([]settingChoice, error){
 		}
 		return seerrUserChoices()
 	},
-	// by plex.tv username: what Cleanup's watch history uses
+	// by plex.tv username: what Cleanup's watch history uses. Shown by their
+	// Seerr display name, as the Seerr pickers do.
 	"plex-users": func() ([]settingChoice, error) {
 		if conf().PlexURL == "" || conf().PlexToken == "" {
 			return nil, errNotSetUp
@@ -42,10 +43,10 @@ var settingChoices = map[string]func() ([]settingChoice, error){
 		for _, id := range order {
 			list = append(list, names[id])
 		}
-		return namedChoices(list), nil
+		return withSeerrNames(namedChoices(list), func(username string) string { return username }), nil
 	},
-	// by the server's own name for them: what a playing stream carries. Shown
-	// by their Seerr display name, as the Seerr pickers do.
+	// by the server's own name for them: what a playing stream carries. Also
+	// shown by their Seerr display name.
 	"plex-accounts": func() ([]settingChoice, error) {
 		if conf().PlexURL == "" || conf().PlexToken == "" {
 			return nil, errNotSetUp
@@ -73,22 +74,17 @@ var settingChoices = map[string]func() ([]settingChoice, error){
 		if conf().SeerrURL == "" || conf().SeerrAPIKey == "" {
 			return choices, nil
 		}
-		// without Seerr or plex.tv the picker still works, by the plain names
-		users, err := seerrUsersByID()
-		if err != nil {
-			logError("Settings: Seerr's names for the Plex users — %v", err)
-			return choices, nil
-		}
+		// without plex.tv the picker still works, by the plain names
 		usernames, _, err := plexUserNames()
 		if err != nil {
 			logError("Settings: usernames of the Plex users — %v", err)
 		}
-		return seerrNamedChoices(choices, func(account string) string {
+		return withSeerrNames(choices, func(account string) string {
 			if n := usernames[ids[account]]; n != "" {
 				return n
 			}
 			return account
-		}, users), nil
+		}), nil
 	},
 	"indexers": func() ([]settingChoice, error) {
 		if conf().ProwlarrURL == "" || conf().ProwlarrAPIKey == "" {
@@ -119,6 +115,20 @@ func namedChoices(names []string) []settingChoice {
 	}
 	sortChoices(out)
 	return out
+}
+
+// withSeerrNames is seerrNamedChoices with Seerr's current users. Without Seerr
+// the accounts keep their plain names.
+func withSeerrNames(accounts []settingChoice, username func(string) string) []settingChoice {
+	if conf().SeerrURL == "" || conf().SeerrAPIKey == "" {
+		return accounts
+	}
+	users, err := seerrUsersByID()
+	if err != nil {
+		logError("Settings: Seerr's names for the Plex users — %v", err)
+		return accounts
+	}
+	return seerrNamedChoices(accounts, username, users)
 }
 
 // seerrNamedChoices shows Plex accounts by the Seerr display name of the user
