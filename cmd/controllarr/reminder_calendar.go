@@ -329,7 +329,7 @@ html[data-f="tv"] .rm-l .movie, html[data-f="movie"] .rm-l .tv { display: none; 
 /* size on the left, DELETED at the right edge */
 .rm-l > div > div { flex: 1; min-width: 0; }
 .rm-d { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; white-space: nowrap; }
-.rm-del { font-size: .75em; font-weight: 700; letter-spacing: .03em; color: #ff6b6b; }
+.rm-del { font-size: .85em; font-weight: 700; letter-spacing: .03em; color: #ff6b6b; }
 #mcard:has(.rm-l) { width: max-content; max-width: min(23rem, calc(100vw - 1rem)); padding: .7rem 1rem .7rem .7rem; }
 @media (max-width: 760px) {
   .rems { margin: -.6rem -.6rem -.6rem auto; }
