@@ -388,11 +388,16 @@ code { font-size: .74rem; color: var(--text-dim); }
   var lists = {}; // each list is fetched once, however many pickers use it
   function load(list) {
     return lists[list] = lists[list] || fetch("/settings/choices/" + list, { headers: { "Accept": "application/json" } })
-      .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.error || r.status); return d; }); });
+      .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.error || r.status); return d; }); })
+      .then(function (d) { try { localStorage.setItem("choices:" + list, JSON.stringify(d)); } catch (e) {} return d; });
+  }
+  // the list as it was last time, so the chips have their display names at once
+  function remembered(list) {
+    try { var d = JSON.parse(localStorage.getItem("choices:" + list)); return Array.isArray(d) ? d : null; } catch (e) { return null; }
   }
   f.querySelectorAll("[data-pick]").forEach(function (box) {
     var input = box.querySelector("input"), chips = box.querySelector(".chips"), menu = box.querySelector(".pmenu"), add = box.querySelector(".padd");
-    var users = null, failed = "", one = box.hasAttribute("data-one"), what = whats[box.dataset.pick];
+    var users = remembered(box.dataset.pick), failed = "", one = box.hasAttribute("data-one"), what = whats[box.dataset.pick];
     function names() { return (one ? [input.value] : input.value.split(",")).map(function (s) { return s.trim(); }).filter(Boolean); }
     function same(a, b) { return a.toLowerCase() === b.toLowerCase(); }
     function userOf(n) {
@@ -455,9 +460,13 @@ code { font-size: .74rem; color: var(--text-dim); }
     document.addEventListener("keydown", function (e) { if (e.key === "Escape") open(false); });
     input.addEventListener("input", render);
     render();
+    // nothing remembered yet: hold the chips back a moment rather than show
+    // the stored names and then swap them
+    function reveal() { chips.style.visibility = ""; }
+    if (!users) { chips.style.visibility = "hidden"; setTimeout(reveal, 3000); }
     load(box.dataset.pick)
-      .then(function (d) { users = d; render(); })
-      .catch(function (err) { failed = err.message; input.hidden = false; render(); });
+      .then(function (d) { users = d; render(); reveal(); })
+      .catch(function (err) { failed = err.message; input.hidden = false; render(); reveal(); });
   });
 })();
 </script>
