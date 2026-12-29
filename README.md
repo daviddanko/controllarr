@@ -32,7 +32,7 @@ Seerr emails a requester only when their season first arrives. For the users in 
 **Transcode emails:** users in `seerr.transcode_emails` are emailed when their own stream starts transcoding video, and again when it no longer does. Works with or without ntfy. Needs Seerr and Plex.
 
 ### Calendar
-`/calendar` (also `/`): a month-style grid of upcoming Sonarr episodes and Radarr digital releases, with posters, premiere/finale colours and a ✓ for what's already downloaded. Point at a title (or tap it) for its plot, scores, cast and languages; a show's cast and Rotten Tomatoes score need Seerr. A bin marks the days Cleanup deletes something, with a ✓ once it has. Becomes a day list on phones. Works with either app or both.
+`/calendar` (also `/`): a month-style grid of upcoming Sonarr episodes and Radarr digital releases, with posters, premiere/finale colours and a ✓ for what's already downloaded. Point at a title (or tap it) for its plot, scores, cast and languages; a show's cast and Rotten Tomatoes score need Seerr. A bin marks the days Cleanup deletes something, with a red DELETED once it has. Becomes a day list on phones. Works with either app or both.
 
 ### Plex — session kills and transcode alerts
 At set times, stops streams for chosen users with a message explaining why. `GET /plex/sessions` lists streams and `POST /plex/stop?session=<id>` stops one. An ntfy push, or an email to whoever is watching, can go out when a stream starts or stops transcoding video.

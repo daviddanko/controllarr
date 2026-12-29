@@ -326,6 +326,7 @@ html[data-f="tv"] .rm-l .movie, html[data-f="movie"] .rm-l .tv { display: none; 
 .rm-l .finale { color: var(--ep-fin); }
 .rm-l .rdash { color: var(--text-faint); margin: 0 .1em; }
 .rm-u { color: var(--text-dim); }
+.rm-del { font-size: .85em; font-weight: 700; letter-spacing: .03em; color: #ff6b6b; }
 #mcard:has(.rm-l) { width: max-content; max-width: min(23rem, calc(100vw - 1rem)); padding: .7rem 1rem .7rem .7rem; }
 @media (max-width: 760px) {
   .rems { margin: -.6rem -.6rem -.6rem auto; }
