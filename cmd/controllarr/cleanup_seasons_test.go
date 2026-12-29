@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"testing"
+	"time"
 )
 
 func tvReq(user string, status int, seasons ...int) seerrRequest {
@@ -135,5 +136,41 @@ func TestPlanNewSeasonsRequest(t *testing.T) {
 	// not 2 (declined), 3 (already here) or 5 (not monitored)
 	if !reflect.DeepEqual(p, newSeasonsPlan{request: []int{4}, requestAs: 4}) {
 		t.Errorf("%+v", p)
+	}
+}
+
+// A new season Seerr took no request for still counts as the listed user's.
+func TestFillFollowed(t *testing.T) {
+	reqs := []seerrRequest{tvReq("friend", 5, 1), tvReq("Owner", 5, 2)}
+	for _, c := range []struct {
+		name    string
+		season  int
+		keepers []string
+		want    []string
+	}{
+		{"later season", 3, []string{"owner"}, []string{"Owner"}},
+		{"earlier season", 1, []string{"owner"}, nil},
+		{"specials", 0, []string{"owner"}, nil},
+		{"nobody listed", 3, nil, nil},
+		{"only the listed user's request counts", 2, []string{"owner"}, nil},
+	} {
+		f := itemFacts{}
+		fillFollowed(&f, reqs, c.season, c.keepers)
+		if !reflect.DeepEqual(f.Requesters, c.want) || f.Followed != (c.want != nil) {
+			t.Errorf("%s: %+v", c.name, f)
+		}
+	}
+	// someone else watching all of it doesn't queue it; the user doing so does
+	now := time.Now()
+	f := itemFacts{Episodes: 8, ViewedEpisodes: 8, SonarrSeries: true, SonarrSeasonListed: true, SonarrStatus: "continuing",
+		LastViewedAt: now.Add(-time.Hour), AllEpisodesSeenBySinceAdded: []string{"friend"}}
+	reqs[1].created = now.Add(-100 * 24 * time.Hour)
+	fillFollowed(&f, reqs, 3, []string{"owner"})
+	if evalCollection(testCols()[1], &f, now).Match {
+		t.Error("queued though the listed user hasn't watched it")
+	}
+	f.AllEpisodesSeenBySinceAdded = []string{"friend", "Owner"}
+	if !evalCollection(testCols()[1], &f, now).Match {
+		t.Error("not queued though the listed user watched it all")
 	}
 }

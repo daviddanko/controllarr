@@ -513,6 +513,27 @@ func fillSeerr(f *itemFacts, requests map[string][]seerrRequest, typ string, tmd
 	}
 }
 
+// fillFollowed gives a season nobody requested to the listed user (see
+// cleanup.new_seasons_for) who requested an earlier one. Seerr refuses to
+// request a season it has already seen Sonarr monitoring, so not every new
+// season of theirs gets a request of its own.
+func fillFollowed(f *itemFacts, reqs []seerrRequest, season int, keepers []string) {
+	if f.SeerrUnknown || len(f.Requesters) > 0 || season <= 0 {
+		return
+	}
+	for _, r := range reqs { // oldest first: the newest one stays
+		if !listedShow(keepers, []seerrRequest{r}) {
+			continue
+		}
+		for _, s := range r.Seasons {
+			if s.SeasonNumber > 0 && s.SeasonNumber < season {
+				f.Requesters, f.RequestDate, f.Followed = []string{r.user()}, r.created, true
+				break
+			}
+		}
+	}
+}
+
 func snapshotSeasons(secKey string, names map[int64]string, requests map[string][]seerrRequest, series []sonarrSeries, seerr bool) ([]*cleanupItem, error) {
 	shows, err := plexPaged[plexLibItem]("/library/sections/" + secKey + "/all?type=2&includeGuids=1")
 	if err != nil {
@@ -626,6 +647,7 @@ func snapshotSeasons(secKey string, names map[int64]string, requests map[string]
 		}
 
 		fillSeerr(f, requests, "tv", it.TMDB, s.Index, seerr)
+		fillFollowed(f, requests[fmt.Sprintf("tv:%d", it.TMDB)], s.Index, conf().CleanupNewSeasonsFor)
 
 		ser := sonarrByTvdb[it.TVDB]
 		if ser == nil && it.TMDB != 0 {

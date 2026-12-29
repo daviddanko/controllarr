@@ -115,8 +115,9 @@ func listedShow(keepers []string, reqs []seerrRequest) bool {
 }
 
 // requestSeason requests one season in Seerr as that user. False without an
-// error: Seerr has nothing to request yet (it knows no episodes of the
-// season), so the next daily check tries again.
+// error: Seerr won't take it, as it already saw Sonarr monitoring the season
+// or knows no episodes of it yet. Cleanup counts it as theirs all the same
+// (fillFollowed), and the next daily check tries again.
 func requestSeason(tmdb, season, user int) (bool, error) {
 	var out struct {
 		ID int `json:"id"`
