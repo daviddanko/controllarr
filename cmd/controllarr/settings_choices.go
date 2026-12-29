@@ -44,7 +44,8 @@ var settingChoices = map[string]func() ([]settingChoice, error){
 		}
 		return namedChoices(list), nil
 	},
-	// by the server's own name for them: what a playing stream carries
+	// by the server's own name for them: what a playing stream carries. Shown
+	// by their Seerr display name, as the Seerr pickers do.
 	"plex-accounts": func() ([]settingChoice, error) {
 		if conf().PlexURL == "" || conf().PlexToken == "" {
 			return nil, errNotSetUp
@@ -61,12 +62,33 @@ var settingChoices = map[string]func() ([]settingChoice, error){
 			return nil, err
 		}
 		var list []string
+		ids := map[string]int64{}
 		for _, a := range accts.MediaContainer.Account {
 			if a.ID != 0 {
 				list = append(list, a.Name)
+				ids[strings.TrimSpace(a.Name)] = a.ID
 			}
 		}
-		return namedChoices(list), nil
+		choices := namedChoices(list)
+		if conf().SeerrURL == "" || conf().SeerrAPIKey == "" {
+			return choices, nil
+		}
+		// without Seerr or plex.tv the picker still works, by the plain names
+		users, err := seerrUsersByID()
+		if err != nil {
+			logError("Settings: Seerr's names for the Plex users — %v", err)
+			return choices, nil
+		}
+		usernames, _, err := plexUserNames()
+		if err != nil {
+			logError("Settings: usernames of the Plex users — %v", err)
+		}
+		return seerrNamedChoices(choices, func(account string) string {
+			if n := usernames[ids[account]]; n != "" {
+				return n
+			}
+			return account
+		}, users), nil
 	},
 	"indexers": func() ([]settingChoice, error) {
 		if conf().ProwlarrURL == "" || conf().ProwlarrAPIKey == "" {
@@ -95,8 +117,34 @@ func namedChoices(names []string) []settingChoice {
 		seen[strings.ToLower(n)] = true
 		out = append(out, settingChoice{Value: n, Name: n})
 	}
-	sort.SliceStable(out, func(i, j int) bool { return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name) })
+	sortChoices(out)
 	return out
+}
+
+// seerrNamedChoices shows Plex accounts by the Seerr display name of the user
+// with the same plex.tv username, that username below it. What the setting
+// keeps stays the account's own name.
+func seerrNamedChoices(accounts []settingChoice, username func(string) string, users map[int]seerrUser) []settingChoice {
+	for i := range accounts {
+		c := &accounts[i]
+		n := username(c.Value)
+		for _, u := range users {
+			if u.PlexUsername == "" || !strings.EqualFold(u.PlexUsername, n) {
+				continue
+			}
+			c.Name = u.name()
+			if !strings.EqualFold(c.Name, n) {
+				c.Sub = n
+			}
+			break
+		}
+	}
+	sortChoices(accounts)
+	return accounts
+}
+
+func sortChoices(cs []settingChoice) {
+	sort.SliceStable(cs, func(i, j int) bool { return strings.ToLower(cs[i].Name) < strings.ToLower(cs[j].Name) })
 }
 
 // seerrUserChoices are Seerr's users, for the pickers on /settings.
@@ -141,7 +189,7 @@ func seerrUserChoices() ([]settingChoice, error) {
 		}
 		out = append(out, c)
 	}
-	sort.SliceStable(out, func(i, j int) bool { return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name) })
+	sortChoices(out)
 	return out, nil
 }
 

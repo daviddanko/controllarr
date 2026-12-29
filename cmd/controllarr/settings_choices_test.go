@@ -57,3 +57,27 @@ func TestPickersHaveLists(t *testing.T) {
 		}
 	}
 }
+
+// Plex accounts show by their Seerr name, but the setting keeps the account's.
+func TestSeerrNamedChoices(t *testing.T) {
+	usernames := map[string]string{"Full Name": "fulln", "own": "own", "guest": "guest", "same": "same"}
+	users := map[int]seerrUser{
+		1: {ID: 1, DisplayName: "Zoe", PlexUsername: "own"},
+		2: {ID: 2, DisplayName: "Ann", PlexUsername: "fulln"},
+		3: {ID: 3, DisplayName: "same", PlexUsername: "same"},
+		4: {ID: 4, DisplayName: "guest"}, // no Plex account of their own
+	}
+	got := seerrNamedChoices(namedChoices([]string{"Full Name", "own", "guest", "same"}),
+		func(a string) string { return usernames[a] }, users)
+	want := []settingChoice{
+		{Value: "Full Name", Name: "Ann", Sub: "fulln"},
+		{Value: "guest", Name: "guest"},
+		{Value: "same", Name: "same"},
+		{Value: "own", Name: "Zoe", Sub: "own"},
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("%d: %+v, want %+v", i, got[i], want[i])
+		}
+	}
+}
