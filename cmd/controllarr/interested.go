@@ -161,7 +161,7 @@ const interestUsersTTL = 5 * time.Minute
 
 var (
 	interestUsersMu  sync.Mutex
-	interestUsers    []seerrUserChoice
+	interestUsers    []settingChoice
 	interestUsersAt  time.Time
 	interestFetching chan struct{} // closed when the fetch under way is done
 )
@@ -169,7 +169,7 @@ var (
 // cardUsers are Seerr's users. Reading them takes a request per user, so an
 // old list is shown while a new one is fetched, and a card that opens before
 // there is any waits no longer than extrasWait.
-func cardUsers() []seerrUserChoice {
+func cardUsers() []settingChoice {
 	if conf().SeerrURL == "" || conf().SeerrAPIKey == "" {
 		return nil
 	}
@@ -234,7 +234,7 @@ func handleInterested(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	users := cardUsers()
-	i := slices.IndexFunc(users, func(u seerrUserChoice) bool { return u.ID == user })
+	i := slices.IndexFunc(users, func(u settingChoice) bool { return u.ID == user })
 	if i < 0 {
 		http.Error(w, "no such Seerr user", http.StatusBadRequest)
 		return

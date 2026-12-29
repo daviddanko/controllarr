@@ -124,7 +124,7 @@ func main() {
 	http.HandleFunc("/history/poster", handleHistoryPoster)
 	http.HandleFunc("/history/rows", handleHistoryRows)
 	http.HandleFunc("/settings", handleSettings)
-	http.HandleFunc("/settings/seerr-users", handleSeerrUsers)
+	http.HandleFunc("/settings/choices/", handleSettingsChoices)
 	http.HandleFunc("/cleanup", handleCleanup)
 	http.HandleFunc("/cleanup/poster", handleCleanupPoster)
 	http.HandleFunc("/cleanup/", handleCleanupAction)

@@ -20,7 +20,9 @@ import (
 type setting struct {
 	Key, Label, Help string
 	Part             string                          // calendar | cleanup | seerr | plex | qbit | prowlarr | notify | links | general
-	Kind             string                          // number | text | list | times | bool
+	Kind             string                          // number | text | times | bool | link | pick
+	Pick             string                          // pick: whose list, see settings_choices.go
+	One              bool                            // pick: a single name, not several
 	Unit             string                          // shown after the box
 	Row, Lead        string                          // fields sharing a Row sit on one line; Lead goes before the box ("or")
 	get              func(c *Config) string          // the value as the page shows it
@@ -174,6 +176,9 @@ func switchSetting(part, key, label, help string, field func(c *Config) *bool) s
 		set: func(c *Config, v string) error { *field(c) = v == "true"; return nil }}
 }
 
+// pickOne makes a text setting a picker of a single name.
+func pickOne(s setting, list string) setting { s.Kind, s.Pick, s.One = "pick", list, true; return s }
+
 // inRow puts s on one line with the other fields of that row.
 func inRow(s setting, row, lead string) setting { s.Row, s.Lead = row, lead; return s }
 
@@ -232,30 +237,30 @@ var settingsList = []setting{
 		func(c *Config) *int { return &c.CleanupRules.SeasonAgeDays }),
 	daysSetting("cleanup.season_delay_days", "Delete seasons after", "Counted from when they qualify.",
 		func(c *Config) *int { return &c.CleanupRules.SeasonDelay }),
-	textSetting("cleanup", "cleanup.owner", "Shared Plex account", "The account the shared user watches on.",
-		func(c *Config) *string { return &c.CleanupRules.Owner }),
-	textSetting("cleanup", "cleanup.shared_user", "Shared user", "The Seerr user who watches on the shared account.",
-		func(c *Config) *string { return &c.CleanupRules.SharedUser }),
+	pickOne(textSetting("cleanup", "cleanup.owner", "Shared Plex account", "The account the shared user watches on.",
+		func(c *Config) *string { return &c.CleanupRules.Owner }), "plex-users"),
+	pickOne(textSetting("cleanup", "cleanup.shared_user", "Shared user", "The Seerr user who watches on the shared account.",
+		func(c *Config) *string { return &c.CleanupRules.SharedUser }), "seerr-users"),
 
 	// Seerr
 	{Key: "cleanup.new_seasons_for", Label: "Automatic new seasons",
 		Help: "Shows these users requested stay in Sonarr and get new seasons by themselves. Everyone else requests each new season. If empty, Sonarr's own new-season settings are left alone.",
-		Part: "seerr", Kind: "seerrusers",
+		Part: "seerr", Kind: "pick", Pick: "seerr-users",
 		get: func(c *Config) string { return strings.Join(c.CleanupNewSeasonsFor, ", ") },
 		set: func(c *Config, v string) error { c.CleanupNewSeasonsFor = splitList(v); return nil }},
 	{Key: "seerr.episode_emails", Label: "New episode emails",
 		Help: "Email these users when a show they requested gets new episodes.",
-		Part: "seerr", Kind: "seerrusers",
+		Part: "seerr", Kind: "pick", Pick: "seerr-users",
 		get: func(c *Config) string { return strings.Join(c.SeerrEpisodeEmails, ", ") },
 		set: func(c *Config, v string) error { c.SeerrEpisodeEmails = splitList(v); return nil }},
 	{Key: "seerr.reminder_emails", Label: "Weekly reminder emails",
 		Help: "Email these users about titles they requested or are interested in but haven't started: a week after download, then weekly.",
-		Part: "seerr", Kind: "seerrusers",
+		Part: "seerr", Kind: "pick", Pick: "seerr-users",
 		get: func(c *Config) string { return strings.Join(c.SeerrReminderEmails, ", ") },
 		set: func(c *Config, v string) error { c.SeerrReminderEmails = splitList(v); return nil }},
 	{Key: "seerr.transcode_emails", Label: "Transcode emails",
 		Help: "Email these users when their stream starts or stops transcoding video.",
-		Part: "seerr", Kind: "seerrusers",
+		Part: "seerr", Kind: "pick", Pick: "seerr-users",
 		get: func(c *Config) string { return strings.Join(c.SeerrTranscodeEmails, ", ") },
 		set: func(c *Config, v string) error { c.SeerrTranscodeEmails = splitList(v); return nil }},
 
@@ -274,8 +279,8 @@ var settingsList = []setting{
 			}
 			return err
 		}},
-	{Key: "plex.stop_users", Label: "Users to stop", Help: "Plex users, comma-separated. Leave empty to turn off.",
-		Part: "plex", Kind: "list",
+	{Key: "plex.stop_users", Label: "Users to stop", Help: "Whose streams are stopped. Leave empty to turn off.",
+		Part: "plex", Kind: "pick", Pick: "plex-accounts",
 		get: func(c *Config) string { return strings.Join(c.PlexStopUsers, ", ") },
 		set: func(c *Config, v string) error { c.PlexStopUsers = splitList(v); return nil }},
 	{Key: "plex.stop_message", Label: "Stop message", Help: "Shown on the player when a stream is stopped.",
@@ -318,13 +323,13 @@ var settingsList = []setting{
 		func(c *Config) *float64 { return &c.QbitShortRatio }), "Short", "or"),
 
 	// Prowlarr
-	{Key: "prowlarr.indexers_always_on", Label: "Always-on indexers", Help: "Comma-separated. All others turn on only for searches.",
-		Part: "prowlarr", Kind: "list",
+	{Key: "prowlarr.indexers_always_on", Label: "Always-on indexers", Help: "All others turn on only for searches.",
+		Part: "prowlarr", Kind: "pick", Pick: "indexers",
 		get: func(c *Config) string { return strings.Join(c.DefaultIndexerNames, ", ") },
 		set: func(c *Config, v string) error {
 			c.DefaultIndexerNames = splitList(v)
 			if len(c.DefaultIndexerNames) == 0 {
-				return fmt.Errorf("enter at least one indexer")
+				return fmt.Errorf("choose at least one indexer")
 			}
 			return nil
 		}},

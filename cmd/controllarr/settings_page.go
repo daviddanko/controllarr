@@ -15,8 +15,8 @@ import (
 
 type stField struct {
 	Key, Label, Help, Kind, Unit, Lead string
-	Value, Err, Note                   string
-	On                                 bool
+	Value, Err, Note, Pick             string
+	On, One                            bool
 }
 
 // stRow is one line of a card: a single setting, or several that belong
@@ -108,7 +108,7 @@ func handleSettings(w http.ResponseWriter, r *http.Request) {
 			if s.Part != p.ID || !settingShown(c, s) {
 				continue
 			}
-			f := stField{Key: s.Key, Label: s.Label, Help: s.Help, Kind: s.Kind, Unit: s.Unit, Lead: s.Lead,
+			f := stField{Key: s.Key, Label: s.Label, Help: s.Help, Kind: s.Kind, Unit: s.Unit, Lead: s.Lead, Pick: s.Pick, One: s.One,
 				Value: s.get(c), Err: errs[s.Key]}
 			if s.note != nil {
 				f.Note = s.note(c)
@@ -257,7 +257,7 @@ main { max-width: 820px; margin: 0 auto; }
 .sw span::after { content: ""; position: absolute; top: .2rem; left: .2rem; width: 1.1rem; height: 1.1rem; border-radius: 50%; background: var(--text-dim); transition: transform .15s, background .15s; }
 .sw input:checked + span { background: color-mix(in srgb, var(--c) 35%, transparent); }
 .sw input:checked + span::after { transform: translateX(1.1rem); background: var(--c); }
-/* a picker of Seerr users: the chosen ones as chips, a menu to tick them */
+/* a picker of users or indexers: the chosen ones as chips, a menu to tick them */
 .pbody:has(.pick) { overflow: visible; }
 .fx.pick { position: relative; flex-wrap: wrap; gap: .3rem; padding: .3rem .35rem .3rem .4rem; min-height: 2.3rem; cursor: pointer; }
 .fx.pick.open { border-color: var(--c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 18%, transparent); }
@@ -342,7 +342,7 @@ code { font-size: .74rem; color: var(--text-dim); }
   <label{{if not .Multi}} for="{{(index .Fields 0).Key}}"{{end}}>{{.Label}}{{if .Help}}<span class="help">{{.Help}}</span>{{end}}</label>
   <div class="box">
   {{range .Fields}}{{if .Lead}}<span class="lead">{{.Lead}}</span>{{end}}{{if eq .Kind "bool"}}<input type="hidden" name="{{.Key}}" value="false"><span class="sw"><input type="checkbox" id="{{.Key}}" name="{{.Key}}" value="true" {{if .On}}checked{{end}} data-field><span></span></span>
-  {{else if eq .Kind "seerrusers"}}<span class="fx pick" data-pick><span class="chips"></span><button type="button" class="padd" aria-haspopup="listbox">Choose</button><input type="text" id="{{.Key}}" name="{{.Key}}" value="{{.Value}}" data-field hidden autocomplete="off" spellcheck="false" placeholder="Names, comma-separated"><span class="pmenu" role="listbox" aria-multiselectable="true" hidden></span></span>
+  {{else if eq .Kind "pick"}}<span class="fx pick" data-pick="{{.Pick}}"{{if .One}} data-one="1"{{end}}><span class="chips"></span><button type="button" class="padd" aria-haspopup="listbox">Choose</button><input type="text" id="{{.Key}}" name="{{.Key}}" value="{{.Value}}" data-field hidden autocomplete="off" spellcheck="false" placeholder="{{if .One}}Name{{else}}Names, comma-separated{{end}}"><span class="pmenu" role="listbox" aria-multiselectable="{{if .One}}false{{else}}true{{end}}" hidden></span></span>
   {{else}}<span class="fx{{if eq .Kind "text"}} tag{{end}}"><input type="text" id="{{.Key}}" name="{{.Key}}" value="{{.Value}}" data-field {{if eq .Kind "number"}}inputmode="decimal"{{else if eq .Kind "link"}}inputmode="url"{{end}} autocomplete="off" spellcheck="false"{{if $multi}} aria-label="{{.Label}}"{{end}}>{{if .Unit}}<label class="unit" for="{{.Key}}">{{.Unit}}</label>{{else if $multi}}<label class="unit" for="{{.Key}}">tag</label>{{end}}</span>{{end}}{{end}}
   </div>
   {{range .Fields}}{{if .Note}}<div class="msg def">{{.Note}}</div>{{end}}{{end}}
@@ -382,12 +382,18 @@ code { font-size: .74rem; color: var(--text-dim); }
   f.addEventListener("change", update);
   update();
 
-  // Seerr-user pickers: the box keeps the names, comma-separated; chips show
-  // them by their Seerr display name and the menu ticks them on and off
+  // pickers: the box keeps the names, comma-separated (or the one name); chips
+  // show them by their display name and the menu ticks them on and off
+  var whats = { "seerr-users": "Seerr users", "plex-users": "Plex users", "plex-accounts": "Plex users", "indexers": "indexers" };
+  var lists = {}; // each list is fetched once, however many pickers use it
+  function load(list) {
+    return lists[list] = lists[list] || fetch("/settings/choices/" + list, { headers: { "Accept": "application/json" } })
+      .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.error || r.status); return d; }); });
+  }
   f.querySelectorAll("[data-pick]").forEach(function (box) {
     var input = box.querySelector("input"), chips = box.querySelector(".chips"), menu = box.querySelector(".pmenu"), add = box.querySelector(".padd");
-    var users = null, failed = "";
-    function names() { return input.value.split(",").map(function (s) { return s.trim(); }).filter(Boolean); }
+    var users = null, failed = "", one = box.hasAttribute("data-one"), what = whats[box.dataset.pick];
+    function names() { return (one ? [input.value] : input.value.split(",")).map(function (s) { return s.trim(); }).filter(Boolean); }
     function same(a, b) { return a.toLowerCase() === b.toLowerCase(); }
     function userOf(n) {
       return (users || []).find(function (u) { return [u.value, u.name, u.sub].some(function (x) { return x && same(x, n); }); });
@@ -402,14 +408,14 @@ code { font-size: .74rem; color: var(--text-dim); }
         x.addEventListener("click", function (e) { e.stopPropagation(); set(names().filter(function (m) { return m !== n; })); });
         c.appendChild(x); chips.appendChild(c);
       });
-      add.textContent = names().length ? "Add" : "Choose";
+      add.textContent = !names().length ? "Choose" : one ? "Change" : "Add";
       if (!menu.hidden) { fill(); place(); }
     }
     function fill() {
       menu.textContent = "";
-      if (failed) { menu.appendChild(el("span", "pmsg", "Couldn't load Seerr users (" + failed + "). Type the names instead.")); return; }
-      if (!users) { menu.appendChild(el("span", "pmsg", "Loading Seerr users…")); return; }
-      if (!users.length) { menu.appendChild(el("span", "pmsg", "Seerr has no users.")); return; }
+      if (failed) { menu.appendChild(el("span", "pmsg", "Couldn't load " + what + " (" + failed + "). Type the name" + (one ? "" : "s") + " instead.")); return; }
+      if (!users) { menu.appendChild(el("span", "pmsg", "Loading " + what + "…")); return; }
+      if (!users.length) { menu.appendChild(el("span", "pmsg", "No " + what + " found.")); return; }
       var chosen = names();
       users.forEach(function (u) {
         var on = chosen.some(function (n) { return userOf(n) === u; });
@@ -417,11 +423,12 @@ code { font-size: .74rem; color: var(--text-dim); }
         b.type = "button"; b.setAttribute("role", "option"); b.setAttribute("aria-selected", on);
         b.appendChild(el("span", "ck", "✓"));
         if (u.sub) t.appendChild(el("small", "", u.sub));
-        if (u.note && input.name !== "cleanup.new_seasons_for" && !(u.arrivals_only && input.name !== "seerr.episode_emails")) t.appendChild(el("small", "warn", u.note));
+        if (u.note && input.name.indexOf("cleanup.") !== 0 && !(u.arrivals_only && input.name !== "seerr.episode_emails")) t.appendChild(el("small", "warn", u.note));
         b.appendChild(t);
         b.addEventListener("click", function (e) {
           e.stopPropagation();
-          set(on ? chosen.filter(function (n) { return userOf(n) !== u; }) : chosen.concat([u.value]));
+          set(on ? chosen.filter(function (n) { return userOf(n) !== u; }) : one ? [u.value] : chosen.concat([u.value]));
+          if (one) open(false);
         });
         menu.appendChild(b);
       });
@@ -448,8 +455,7 @@ code { font-size: .74rem; color: var(--text-dim); }
     document.addEventListener("keydown", function (e) { if (e.key === "Escape") open(false); });
     input.addEventListener("input", render);
     render();
-    fetch("/settings/seerr-users", { headers: { "Accept": "application/json" } })
-      .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.error || r.status); return d; }); })
+    load(box.dataset.pick)
       .then(function (d) { users = d; render(); })
       .catch(function (err) { failed = err.message; input.hidden = false; render(); });
   });

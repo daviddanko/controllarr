@@ -1,0 +1,167 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"sort"
+	"strings"
+)
+
+// ── /settings/choices/<list>: what the pickers on /settings offer ─────────────
+
+type settingChoice struct {
+	ID    int    `json:"id"`    // Seerr users only
+	Value string `json:"value"` // what the setting keeps
+	Name  string `json:"name"`  // what the picker shows
+	Sub   string `json:"sub"`   // a second line, e.g. the username when it isn't the display name
+	Note  string `json:"note"`  // Seerr users: why they'd get no email, if so
+	// the note is about Request Available emails, which only the new-episode emails need
+	ArrivalsOnly bool `json:"arrivals_only"`
+}
+
+var errNotSetUp = errors.New("not set up")
+
+var settingChoices = map[string]func() ([]settingChoice, error){
+	"seerr-users": func() ([]settingChoice, error) {
+		if conf().SeerrURL == "" || conf().SeerrAPIKey == "" {
+			return nil, errNotSetUp
+		}
+		return seerrUserChoices()
+	},
+	// by plex.tv username: what Cleanup's watch history uses
+	"plex-users": func() ([]settingChoice, error) {
+		if conf().PlexURL == "" || conf().PlexToken == "" {
+			return nil, errNotSetUp
+		}
+		names, order, err := plexUserNames()
+		if err != nil {
+			return nil, err
+		}
+		var list []string
+		for _, id := range order {
+			list = append(list, names[id])
+		}
+		return namedChoices(list), nil
+	},
+	// by the server's own name for them: what a playing stream carries
+	"plex-accounts": func() ([]settingChoice, error) {
+		if conf().PlexURL == "" || conf().PlexToken == "" {
+			return nil, errNotSetUp
+		}
+		var accts struct {
+			MediaContainer struct {
+				Account []struct {
+					ID   int64  `json:"id"`
+					Name string `json:"name"`
+				} `json:"Account"`
+			} `json:"MediaContainer"`
+		}
+		if err := plexGetJSON("/accounts", &accts); err != nil {
+			return nil, err
+		}
+		var list []string
+		for _, a := range accts.MediaContainer.Account {
+			if a.ID != 0 {
+				list = append(list, a.Name)
+			}
+		}
+		return namedChoices(list), nil
+	},
+	"indexers": func() ([]settingChoice, error) {
+		if conf().ProwlarrURL == "" || conf().ProwlarrAPIKey == "" {
+			return nil, errNotSetUp
+		}
+		indexers, err := getIndexers()
+		if err != nil {
+			return nil, err
+		}
+		var list []string
+		for _, i := range indexers {
+			list = append(list, i.Name)
+		}
+		return namedChoices(list), nil
+	},
+}
+
+// namedChoices are plain names, sorted, each once.
+func namedChoices(names []string) []settingChoice {
+	out := []settingChoice{}
+	seen := map[string]bool{}
+	for _, n := range names {
+		if n = strings.TrimSpace(n); n == "" || seen[strings.ToLower(n)] {
+			continue
+		}
+		seen[strings.ToLower(n)] = true
+		out = append(out, settingChoice{Value: n, Name: n})
+	}
+	sort.SliceStable(out, func(i, j int) bool { return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name) })
+	return out
+}
+
+// seerrUserChoices are Seerr's users, for the pickers on /settings.
+func seerrUserChoices() ([]settingChoice, error) {
+	var page struct {
+		Results []seerrUser `json:"results"`
+	}
+	if err := seerrGet("/user?take=500&sort=displayname", &page); err != nil {
+		return nil, err
+	}
+	agentOn := true
+	var agent struct {
+		Enabled bool `json:"enabled"`
+	}
+	if seerrGet("/settings/notifications/email", &agent) == nil {
+		agentOn = agent.Enabled
+	}
+	out := []settingChoice{}
+	for _, u := range page.Results {
+		c := settingChoice{ID: u.ID, Name: u.name()}
+		for _, n := range []string{u.PlexUsername, u.JellyfinUsername, u.Username, u.DisplayName} {
+			if n != "" {
+				c.Value = n
+				break
+			}
+		}
+		if c.Value == "" {
+			continue
+		}
+		if !strings.EqualFold(c.Value, c.Name) {
+			c.Sub = c.Value
+		}
+		switch {
+		case !agentOn:
+			c.Note = "Email is off in Seerr"
+		case u.Email == "":
+			c.Note = "No email address in Seerr"
+		default:
+			if ok, err := seerrWantsAvailableEmails(u.ID); err == nil && !ok {
+				c.Note, c.ArrivalsOnly = "Request Available emails are off in their Seerr settings", true
+			}
+		}
+		out = append(out, c)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name) })
+	return out, nil
+}
+
+func handleSettingsChoices(w http.ResponseWriter, r *http.Request) {
+	list, ok := settingChoices[strings.TrimPrefix(r.URL.Path, "/settings/choices/")]
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	choices, err := list()
+	if err != nil {
+		code := http.StatusBadGateway
+		if errors.Is(err, errNotSetUp) {
+			code = http.StatusServiceUnavailable
+		}
+		w.WriteHeader(code)
+		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+		return
+	}
+	json.NewEncoder(w).Encode(choices)
+}
