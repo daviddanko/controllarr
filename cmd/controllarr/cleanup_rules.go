@@ -255,7 +255,7 @@ type itemFacts struct {
 	SeerrUnknown bool // no TMDB id: Seerr values are transient
 	Requesters   []string
 	RequestDate  time.Time
-	Followed     bool // not requested itself, but an earlier season was: see fillFollowed
+	Followed     bool // not requested itself, but counts as theirs: see fillFollowed
 
 	SonarrSeries       bool   // series found in Sonarr
 	SonarrSeasonListed bool   // the season is in Sonarr's season list

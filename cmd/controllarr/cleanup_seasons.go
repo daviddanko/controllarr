@@ -100,7 +100,11 @@ func planNewSeasons(keepers []string, newItems string, reqs []seerrRequest, seas
 // listedShow says whether someone on the list requested the show (a declined
 // request doesn't count). Only such a show stays in Sonarr while it's running
 // and empty; anyone else's comes back when its next season is requested.
+// A show nobody ever requested was added in Sonarr by hand: it's theirs too.
 func listedShow(keepers []string, reqs []seerrRequest) bool {
+	if len(reqs) == 0 {
+		return len(keepers) > 0
+	}
 	for _, r := range reqs {
 		if r.Status == seerrDeclined {
 			continue

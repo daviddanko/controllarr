@@ -22,7 +22,8 @@ import (
 //   - a season is unmonitored in Sonarr and its episode files deleted; a show
 //     goes too once it has no files left and Seerr holds no other open
 //     request for it. Only a running one requested by someone in
-//     cleanup.new_seasons_for stays, for its next season (see listedShow);
+//     cleanup.new_seasons_for, or by nobody, stays for its next season (see
+//     listedShow);
 //   - then a movie, or a show that's gone whole, is marked Deleted in Seerr:
 //     its trash bin badge. Its requests stay, as they did with Maintainerr,
 //     and don't stop it being requested again. A single season gets the
@@ -449,7 +450,7 @@ func deleteSeason(col *cleanupCollection, it *cleanupItem) (sonarrAfter, error) 
 
 // deleteShowIfEmpty deletes the show once it holds no episode files, unless
 // Seerr still has an open request for another of its seasons (or can't say).
-// A running show someone on the list requested stays (see listedShow). Without
+// A running show that someone on the list requested, or nobody did, stays (see listedShow). Without
 // Seerr or a TMDB id, only an ended show goes.
 func deleteShowIfEmpty(id int, it *cleanupItem) bool {
 	var s struct {

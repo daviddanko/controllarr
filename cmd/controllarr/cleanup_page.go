@@ -221,6 +221,8 @@ func (it *cleanupItem) factLines() []cuFact {
 	switch {
 	case f.SeerrUnknown:
 		out = append(out, cuFact{"Requested", "couldn't look it up in Seerr"})
+	case f.Followed && f.RequestDate.Unix() == 0:
+		out = append(out, cuFact{"Requested", "nobody, so it counts as " + strings.Join(f.Requesters, ", ") + "'s"})
 	case f.Followed:
 		out = append(out, cuFact{"Requested", strings.Join(f.Requesters, ", ") + " · an earlier season, new ones are automatic"})
 	case len(f.Requesters) > 0:

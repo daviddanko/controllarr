@@ -516,9 +516,17 @@ func fillSeerr(f *itemFacts, requests map[string][]seerrRequest, typ string, tmd
 // fillFollowed gives a season nobody requested to the listed user (see
 // cleanup.new_seasons_for) who requested an earlier one. Seerr refuses to
 // request a season it has already seen Sonarr monitoring, so not every new
-// season of theirs gets a request of its own.
+// season of theirs gets a request of its own. A show nobody ever requested
+// goes to the first one listed (see listedShow).
 func fillFollowed(f *itemFacts, reqs []seerrRequest, season int, keepers []string) {
 	if f.SeerrUnknown || len(f.Requesters) > 0 || season <= 0 {
+		return
+	}
+	if len(reqs) == 0 {
+		if len(keepers) > 0 {
+			// no request, so any watch comes after it
+			f.Requesters, f.RequestDate, f.Followed = []string{keepers[0]}, time.Unix(0, 0), true
+		}
 		return
 	}
 	for _, r := range reqs { // oldest first: the newest one stays

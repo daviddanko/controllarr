@@ -174,3 +174,25 @@ func TestFillFollowed(t *testing.T) {
 		t.Error("not queued though the listed user watched it all")
 	}
 }
+
+// A show nobody requested counts as the first listed user's.
+func TestFillFollowedUnrequested(t *testing.T) {
+	now := time.Now()
+	base := itemFacts{Episodes: 8, ViewedEpisodes: 8, SonarrSeries: true, SonarrSeasonListed: true, SonarrStatus: "continuing", LastViewedAt: now.Add(-time.Hour)}
+	for _, c := range []struct {
+		seen, keepers []string
+		want          bool
+	}{
+		{[]string{"friend"}, []string{"owner", "Partner"}, false},
+		{[]string{"Partner"}, []string{"owner", "Partner"}, false},
+		{[]string{"owner"}, []string{"owner", "Partner"}, true},
+		{[]string{"friend"}, nil, true}, // nobody listed: anyone's views, as before
+	} {
+		f := base
+		f.AllEpisodesSeenBySinceAdded = c.seen
+		fillFollowed(&f, nil, 2, c.keepers)
+		if got := evalCollection(testCols()[1], &f, now).Match; got != c.want {
+			t.Errorf("seen by %v, listed %v: match %v, want %v", c.seen, c.keepers, got, c.want)
+		}
+	}
+}
