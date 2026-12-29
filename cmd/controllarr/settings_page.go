@@ -261,7 +261,7 @@ main { max-width: 820px; margin: 0 auto; }
 .pbody:has(.pick) { overflow: visible; }
 .fx.pick { position: relative; flex-wrap: wrap; gap: .3rem; padding: .3rem .35rem .3rem .4rem; min-height: 2.3rem; cursor: pointer; }
 .fx.pick.open { border-color: var(--c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 18%, transparent); }
-/* the chips wrap in their own column, so Add never ends up alone on a row */
+/* the chips wrap in their own column, so the + never ends up alone on a row */
 .pick .chips { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; gap: .3rem; }
 .pick .chip {
   display: inline-flex; align-items: center; gap: .15rem; padding: .05rem .15rem .05rem .55rem; border-radius: 99px;
@@ -269,8 +269,10 @@ main { max-width: 820px; margin: 0 auto; }
 }
 .pick .chip button { background: none; border: 0; padding: 0 .3rem; color: inherit; opacity: .65; font-size: .95rem; line-height: 1; cursor: pointer; border-radius: 99px; }
 .pick .chip button:hover { opacity: 1; }
-.pick .padd { flex: none; align-self: flex-end; background: none; border: 0; padding: .15rem .35rem; color: var(--text-faint); font-size: .84rem; cursor: pointer; }
+.pick .padd { flex: none; background: none; border: 0; padding: .15rem .35rem; color: var(--text-faint); font-size: .84rem; cursor: pointer; }
 .pick .padd:hover { color: var(--text); }
+/* with names in the box it's a narrow +, which leaves them the width */
+.pick .padd.plus { width: 1.1rem; padding: 0; font-size: 1.15rem; line-height: 1; text-align: center; }
 .pick input[type=text]:not([hidden]) { flex-basis: 100%; padding: .3rem .2rem; }
 .pmenu {
   position: absolute; z-index: 20; top: calc(100% + .35rem); left: -1px; right: -1px; max-height: 20rem; overflow: auto; cursor: default;
@@ -414,7 +416,10 @@ code { font-size: .74rem; color: var(--text-dim); }
         x.addEventListener("click", function (e) { e.stopPropagation(); set(names().filter(function (m) { return m !== n; })); });
         c.appendChild(x); chips.appendChild(c);
       });
-      add.textContent = !names().length ? "Choose" : one ? "Change" : "Add";
+      var plus = !one && names().length > 0;
+      add.textContent = plus ? "+" : one && names().length ? "Change" : "Choose";
+      add.classList.toggle("plus", plus);
+      if (plus) add.setAttribute("aria-label", "Add"); else add.removeAttribute("aria-label");
       if (!menu.hidden) { fill(); place(); }
     }
     function fill() {
