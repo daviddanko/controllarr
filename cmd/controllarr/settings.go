@@ -300,7 +300,7 @@ var settingsList = []setting{
 		set: func(c *Config, v string) error { c.PlexTracks = v == "true"; return nil }},
 
 	// qBittorrent
-	{Key: "qbittorrent.interval_hours", Label: "Check torrents every", Part: "qbit", Kind: "number", Unit: "hours",
+	{Key: "qbittorrent.interval_hours", Label: "Torrent check interval", Help: "How often seeding limits are checked.", Part: "qbit", Kind: "number", Unit: "hours",
 		get: func(c *Config) string { return hours(c.QbitInterval) },
 		set: func(c *Config, v string) error {
 			f, err := parseNum(v, 0, false)
@@ -333,7 +333,7 @@ var settingsList = []setting{
 			}
 			return nil
 		}},
-	{Key: "prowlarr.all_on_minutes", Label: "Turn extra indexers off after", Help: "Counted from when a search starts.",
+	{Key: "prowlarr.all_on_minutes", Label: "Search window", Help: "How long the other indexers stay on after a search starts.",
 		Part: "prowlarr", Kind: "number", Unit: "minutes",
 		get: func(c *Config) string { return fmtNum(c.EnableDuration.Minutes()) },
 		set: func(c *Config, v string) error {

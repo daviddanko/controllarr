@@ -226,8 +226,8 @@ main { max-width: 820px; margin: 0 auto; }
 .box:has(> .sw) { justify-content: flex-end; }
 /* several boxes on one line: tag · time · or · ratio */
 .field.multi { grid-template-columns: minmax(0, 1fr) auto; }
-/* days · or · ratio add up to the 18rem of a single box, so "Check torrents
-   every" lines up with them: 2 × 7.85rem + 2 × .55rem gaps + 1.2rem "or" */
+/* days · or · ratio add up to the 18rem of a single box, so "Torrent check
+   interval" lines up with them: 2 × 7.85rem + 2 × .55rem gaps + 1.2rem "or" */
 .field.multi .fx { flex: none; width: 7.85rem; }
 .field.multi .fx.tag { width: 8rem; }
 .lead { font-size: .82rem; color: var(--text-faint); }
