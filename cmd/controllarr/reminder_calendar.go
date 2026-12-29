@@ -237,6 +237,17 @@ type reminderUser struct {
 	Sent bool
 }
 
+// UserNames are those whose email went out, or those whose is still to come:
+// a line each on the card.
+func (r reminderRow) UserNames(sent bool) (names []string) {
+	for _, u := range r.Users {
+		if u.Sent == sent {
+			names = append(names, u.Name)
+		}
+	}
+	return names
+}
+
 func reminderPoster(t remindTitle) string {
 	if t.TV {
 		return posterURL(playRecord{Type: "episode", RatingKey: t.Key, Show: t.Name})
@@ -298,7 +309,7 @@ func groupReminders(coming, sent []comingReminder, now time.Time) map[string]*re
 // reminderHTML sits in the day's heading; the template is what the card shows.
 const reminderHTML = `<button type="button" class="rem{{if .TV}} r-tv{{end}}{{if .Movie}} r-movie{{end}}" aria-label="Reminder, {{.When}}"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7.5l6.8 4.8a3 3 0 0 0 3.4 0l6.8-4.8"/></svg><template><div class="rm-l">{{range .Rows}}<div class="{{if .TV}}tv{{else}}movie{{end}}"><span class="rm-p">{{if .Poster}}<img src="{{.Poster}}" srcset="{{.PosterSet}}" alt="">{{end}}</span><div><b>{{.Name}}</b>
 <div class="rm-w">{{if .TV}}{{range $i, $c := .Codes}}{{if $i}}, {{end}}<span class="rm-c"><span class="{{.FirstKind}}">{{.First}}</span>{{if .Last}}<span class="rdash">–</span><span class="{{.LastKind}}">{{.Last}}</span>{{end}}</span>{{end}}{{else}}Movie{{end}}</div>
-<div class="rm-u">{{range $i, $u := .Users}}{{if $i}}, {{end}}<span class="nw">{{.Name}}{{if .Sent}}<svg class="tick" viewBox="0 0 16 16" role="img" aria-label="Sent"><path d="M3.5 8.4l2.9 2.9 6.1-6.3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>{{end}}</span>{{end}}</div></div></div>{{end}}</div></template></button>`
+{{with .UserNames true}}<div class="rm-u rm-d"><span>{{range $i, $n := .}}{{if $i}}, {{end}}<span class="nw">{{$n}}</span>{{end}}</span><span class="rm-sent">SENT</span></div>{{end}}{{with .UserNames false}}<div class="rm-u rm-d"><span>{{range $i, $n := .}}{{if $i}}, {{end}}<span class="nw">{{$n}}</span>{{end}}</span></div>{{end}}</div></div>{{end}}</div></template></button>`
 
 const reminderCSS = `
 /* a day reminder emails go out or Cleanup deletes: a dim envelope or bin at the end of its heading */
@@ -326,10 +337,11 @@ html[data-f="tv"] .rm-l .movie, html[data-f="movie"] .rm-l .tv { display: none; 
 .rm-l .finale { color: var(--ep-fin); }
 .rm-l .rdash { color: var(--text-faint); margin: 0 .1em; }
 .rm-u { color: var(--text-dim); }
-/* size on the left, DELETED at the right edge */
+/* size or names on the left, DELETED or SENT at the right edge */
 .rm-l > div > div { flex: 1; min-width: 0; }
-.rm-d { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; white-space: nowrap; }
-.rm-del { font-size: .85em; font-weight: 700; letter-spacing: .03em; color: #ff6b6b; }
+.rm-d { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+.rm-del, .rm-sent { flex: none; font-size: .85em; font-weight: 700; letter-spacing: .03em; color: #ff6b6b; }
+.rm-sent { color: var(--done); }
 #mcard:has(.rm-l) { width: max-content; max-width: min(23rem, calc(100vw - 1rem)); padding: .7rem 1rem .7rem .7rem; }
 @media (max-width: 760px) {
   .rems { margin: -.6rem -.6rem -.6rem auto; }

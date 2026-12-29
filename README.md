@@ -27,7 +27,7 @@ Seerr emails a requester only when their season first arrives. For the users in 
 
 **Also interested:** Seerr only tells the requester. Click the bell on a title's card in the calendar, tick other Seerr users, and they're emailed too: when the movie arrives, or for every new episode of the show. Movies need the Radarr webhook. Cleanup doesn't wait for them.
 
-**Weekly reminders:** users in `seerr.reminder_emails` are emailed when something they requested is still not started a week after it was downloaded (at the next midday), and weekly after that. New episodes count once they were up to date with the show; anything else they started is in their Continue Watching, so it's left out. Titles they're ticked for as *Also interested* count too, but only what arrived after the tick. An envelope on the calendar marks the days reminders go out, with a ✓ once they have. Needs Seerr and Plex.
+**Weekly reminders:** users in `seerr.reminder_emails` are emailed when something they requested is still not started a week after it was downloaded (at the next midday), and weekly after that. New episodes count once they were up to date with the show; anything else they started is in their Continue Watching, so it's left out. Titles they're ticked for as *Also interested* count too, but only what arrived after the tick. An envelope on the calendar marks the days reminders go out, with a green SENT once they have. Needs Seerr and Plex.
 
 **Transcode emails:** users in `seerr.transcode_emails` are emailed when their own stream starts transcoding video, and again when it no longer does. Works with or without ntfy. Needs Seerr and Plex.
 
