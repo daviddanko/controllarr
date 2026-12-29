@@ -212,7 +212,7 @@ var settingsList = []setting{
 			c.CleanupDelete = v == "true"
 			return nil
 		}},
-	{Key: "cleanup.time", Label: "Daily check time", Help: "When the rules are checked. Days-left posters update right after.",
+	{Key: "cleanup.time", Label: "Daily check time", Help: "When the rules are checked and the posters updated.",
 		Part: "cleanup", Kind: "times",
 		get: func(c *Config) string { return fmtTimes([]timeOfDay{c.CleanupTime}) },
 		set: func(c *Config, v string) error {
@@ -233,7 +233,7 @@ var settingsList = []setting{
 		func(c *Config) *int { return &c.CleanupRules.MovieAgeDays }),
 	daysSetting("cleanup.movie_delay_days", "Delete movies after", "Counted from when they qualify.",
 		func(c *Config) *int { return &c.CleanupRules.MovieDelay }),
-	daysSetting("cleanup.season_age_days", "Seasons qualify after", "Counted from the last watch, or from the last episode added if never watched.",
+	daysSetting("cleanup.season_age_days", "Seasons qualify after", "Counted from the last watch, or the last added episode if never watched.",
 		func(c *Config) *int { return &c.CleanupRules.SeasonAgeDays }),
 	daysSetting("cleanup.season_delay_days", "Delete seasons after", "Counted from when they qualify.",
 		func(c *Config) *int { return &c.CleanupRules.SeasonDelay }),
@@ -244,7 +244,7 @@ var settingsList = []setting{
 
 	// Seerr
 	{Key: "cleanup.new_seasons_for", Label: "Automatic new seasons",
-		Help: "New seasons of shows these users requested are requested for them in Seerr. Shows nobody requested count as the first user's. Everyone else requests each new season. If empty, Sonarr's own new-season settings are left alone.",
+		Help: "Shows these users requested get new seasons by themselves. Shows nobody requested count as the first user's.",
 		Part: "seerr", Kind: "pick", Pick: "seerr-users",
 		get: func(c *Config) string { return strings.Join(c.CleanupNewSeasonsFor, ", ") },
 		set: func(c *Config, v string) error { c.CleanupNewSeasonsFor = splitList(v); return nil }},
@@ -254,7 +254,7 @@ var settingsList = []setting{
 		get: func(c *Config) string { return strings.Join(c.SeerrEpisodeEmails, ", ") },
 		set: func(c *Config, v string) error { c.SeerrEpisodeEmails = splitList(v); return nil }},
 	{Key: "seerr.reminder_emails", Label: "Weekly reminder emails",
-		Help: "Email these users about titles they requested or are interested in but haven't started: a week after download, then weekly.",
+		Help: "Email these users weekly about their downloaded titles they haven't started.",
 		Part: "seerr", Kind: "pick", Pick: "seerr-users",
 		get: func(c *Config) string { return strings.Join(c.SeerrReminderEmails, ", ") },
 		set: func(c *Config, v string) error { c.SeerrReminderEmails = splitList(v); return nil }},
@@ -265,7 +265,7 @@ var settingsList = []setting{
 		set: func(c *Config, v string) error { c.SeerrTranscodeEmails = splitList(v); return nil }},
 
 	// Plex
-	{Key: "plex.stop_times", Label: "Stop times", Help: "When streams are stopped, comma-separated, e.g. 23:00, 01:30. Leave empty to turn off.",
+	{Key: "plex.stop_times", Label: "Stop times", Help: "Comma-separated, e.g. 23:00, 01:30. Leave empty to turn off.",
 		Part: "plex", Kind: "times",
 		get: func(c *Config) string { return fmtTimes(c.PlexStopTimes) },
 		set: func(c *Config, v string) error {
@@ -294,7 +294,7 @@ var settingsList = []setting{
 		}},
 
 	{Key: "plex.remember_tracks", Label: "Remember audio and subtitle choices",
-		Help: "A track changed in one episode is also used for the show's later episodes, per Plex user. Turn off Plex-Auto-Languages first.",
+		Help: "A track changed in one episode is kept for the show's later episodes, per user.",
 		Part: "plex", Kind: "bool",
 		get: func(c *Config) string { return strconv.FormatBool(c.PlexTracks) },
 		set: func(c *Config, v string) error { c.PlexTracks = v == "true"; return nil }},
