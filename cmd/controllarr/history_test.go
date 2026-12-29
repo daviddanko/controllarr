@@ -177,6 +177,37 @@ func TestResumeInCredits(t *testing.T) {
 	}
 }
 
+// Plex marked it watched at 87% and forgot the position, so the next sessions
+// start at 0 and skip ahead: they show where they picked it up. Really starting
+// over stays a start from 0.
+func TestSkipBackToPosition(t *testing.T) {
+	at := time.Date(2026, 12, 29, 13, 0, 0, 0, time.Local)
+	rec := func(h, from, to, minutes int) playRecord { // of a 200-minute film
+		start := at.Add(time.Duration(h) * time.Hour)
+		return playRecord{User: "u", RatingKey: "f", Media: "F", Player: "tv", Runtime: 200 * 60 * 1000,
+			Start: start, Stop: start.Add(time.Duration(minutes) * time.Minute), From: from, Progress: to, PlayedSec: int64(minutes) * 60}
+	}
+	for _, c := range []struct {
+		name  string
+		recs  []playRecord
+		plays int
+		from  int // of the last session
+	}{
+		{"skipped to where it was", []playRecord{rec(0, 0, 87, 174), rec(4, 0, 88, 2)}, 1, 87},
+		{"twice", []playRecord{rec(0, 0, 87, 174), rec(4, 0, 88, 2), rec(5, 0, 97, 18)}, 1, 88},
+		{"a bit further back", []playRecord{rec(0, 0, 87, 174), rec(4, 0, 88, 16)}, 1, 80},
+		{"after 90%", []playRecord{rec(0, 0, 92, 184), rec(4, 0, 99, 14)}, 1, 92},
+		{"from the top again", []playRecord{rec(0, 0, 87, 174), rec(4, 0, 30, 60)}, 1, 0},
+		{"watched again", []playRecord{rec(0, 0, 97, 194), rec(4, 0, 97, 194)}, 2, 0},
+		{"first session skips", []playRecord{rec(0, 0, 60, 10)}, 1, 0},
+	} {
+		plays := groupPlays(c.recs)
+		if got := plays[len(plays)-1].last().From; len(plays) != c.plays || got != c.from {
+			t.Errorf("%s: %d plays, from %d, want %d and %d", c.name, len(plays), got, c.plays, c.from)
+		}
+	}
+}
+
 // A first session that barely played must not cut off the bar's round start:
 // the next one is drawn from 0, while its popup keeps the real range.
 func TestBarStartAfterSliver(t *testing.T) {

@@ -528,6 +528,26 @@ func (p *play) resumes(r playRecord) bool {
 		r.Start.Sub(p.last().Stop) < playResumeWithin
 }
 
+// skipSlackPct is how much more than its watch time a session may cover before
+// it must have skipped ahead: positions are whole percents, read every 30s.
+const skipSlackPct = 5
+
+// skippedTo is where r really picked this play up. Once Plex marks an item
+// watched (at its own threshold, before the end) it forgets the position, so
+// the next session starts at 0 and the viewer skips to where they were. Such
+// a session covers far more than it played: count back from where it ended,
+// but not past what was already watched.
+func (p *play) skippedTo(r playRecord) int {
+	if r.From > barStartPct || r.Runtime <= 0 {
+		return r.From
+	}
+	start := r.Progress - int(r.PlayedSec*1000*100/r.Runtime)
+	if start <= r.From+skipSlackPct {
+		return r.From
+	}
+	return min(start, p.progress())
+}
+
 // groupPlays joins each user's sessions of the same item, also when they
 // watched something else in between.
 // recs must be sorted oldest first.
@@ -536,11 +556,15 @@ func groupPlays(recs []playRecord) []*play {
 	open := map[string]*play{} // user and item → the latest play of it
 	for _, r := range recs {
 		k := playItemKey(r)
-		if p := open[k]; p != nil && p.resumes(r) {
+		p := open[k]
+		if p != nil {
+			r.From = p.skippedTo(r)
+		}
+		if p != nil && p.resumes(r) {
 			p.sessions = append(p.sessions, r)
 			continue
 		}
-		p := &play{sessions: []playRecord{r}}
+		p = &play{sessions: []playRecord{r}}
 		plays = append(plays, p)
 		open[k] = p
 	}
@@ -953,8 +977,10 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 		for i := len(plays) - 1; i >= 0; i-- {
 			prev := plays[i]
 			if playItemKey(prev.last()) == playItemKey(ap.rec) {
-				if prev.resumes(ap.rec) {
-					p.sessions = append(append([]playRecord{}, prev.sessions...), ap.rec)
+				rec := ap.rec
+				rec.From = prev.skippedTo(rec)
+				if prev.resumes(rec) {
+					p.sessions = append(append([]playRecord{}, prev.sessions...), rec)
 					resumed[prev] = dateOnly(p.sittingStart(), time.Local)
 				}
 				break
