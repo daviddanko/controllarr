@@ -225,6 +225,7 @@ type seerrRequest struct {
 		TmdbID int `json:"tmdbId"`
 	} `json:"media"`
 	RequestedBy struct {
+		ID               int    `json:"id"`
 		PlexUsername     string `json:"plexUsername"`
 		JellyfinUsername string `json:"jellyfinUsername"`
 		Username         string `json:"username"`

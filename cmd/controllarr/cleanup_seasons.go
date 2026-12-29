@@ -9,8 +9,10 @@ import (
 // New seasons of a show that only other people requested in Seerr aren't
 // downloaded by themselves: they ask for each one (they may not keep
 // watching). Shows requested by someone in cleanup.new_seasons_for keep
-// Sonarr's monitorNewItems=all. A show with no request is left as Sonarr
-// has it. Once someone on the list requests a season of another person's
+// Sonarr's monitorNewItems=all, and a season Sonarr adds is requested in Seerr
+// in their name, so it's them who must have watched it for the "all watched"
+// rule (with no request, anyone's views count). A show with no request is left
+// as Sonarr has it. Once someone on the list requests a season of another person's
 // show, it counts as theirs. With the list empty nothing is changed.
 
 const seerrDeclined = 3
@@ -20,6 +22,8 @@ type newSeasonsPlan struct {
 	others      []string // requesters, when none of them is on the list
 	setNewItems string   // "" leaves monitorNewItems alone
 	unmonitor   []int    // seasons Sonarr added by itself
+	request     []int    // the same, on a listed user's show: to request in Seerr
+	requestAs   int      // their Seerr user id
 }
 
 type planSeason struct {
@@ -33,15 +37,19 @@ func planNewSeasons(keepers []string, newItems string, reqs []seerrRequest, seas
 	requested := map[int]bool{}
 	maxReq := -1
 	seen := map[string]bool{}
-	mine := false
+	declined := map[int]bool{}
+	mine, mineID := false, 0
 	for _, r := range reqs {
 		if r.Status == seerrDeclined {
+			for _, s := range r.Seasons {
+				declined[s.SeasonNumber] = true
+			}
 			continue
 		}
 		u := r.user()
 		for _, k := range keepers {
 			if strings.EqualFold(u, k) {
-				mine = true
+				mine, mineID = true, r.RequestedBy.ID // the newest one's
 			}
 		}
 		if !seen[u] {
@@ -65,6 +73,14 @@ func planNewSeasons(keepers []string, newItems string, reqs []seerrRequest, seas
 		if newItems == "none" {
 			p.setNewItems = "all"
 		}
+		// Once files are there Seerr counts the season as available and takes
+		// no request. One declined in Seerr isn't requested again.
+		for _, s := range seasons {
+			if s.Monitored && s.Number > 0 && s.Number > maxReq && !declined[s.Number] && s.Files == 0 && mineID != 0 {
+				p.request, p.requestAs = append(p.request, s.Number), mineID
+			}
+		}
+		sort.Ints(p.request)
 		return p
 	}
 	if newItems != "none" {
@@ -98,6 +114,30 @@ func listedShow(keepers []string, reqs []seerrRequest) bool {
 	return false
 }
 
+// requestSeason requests one season in Seerr as that user. False without an
+// error: Seerr has nothing to request yet (it knows no episodes of the
+// season), so the next daily check tries again.
+func requestSeason(tmdb, season, user int) (bool, error) {
+	var out struct {
+		ID int `json:"id"`
+	}
+	err := arrCall("POST", conf().SeerrURL+"/api/v1", conf().SeerrAPIKey, "/request",
+		map[string]interface{}{"mediaType": "tv", "mediaId": tmdb, "seasons": []int{season}, "userId": user}, &out)
+	return out.ID != 0, err
+}
+
+func requestSeasons(title string, tmdb int, p newSeasonsPlan) {
+	for _, n := range p.request {
+		if ok, err := requestSeason(tmdb, n, p.requestAs); err != nil {
+			logError("Cleanup: ERROR requesting %s season %d in Seerr — %v (tried again at the next check)", title, n, err)
+		} else if ok {
+			logCleanup("Cleanup: requested %s season %d in Seerr (Automatic new seasons)", title, n)
+		} else {
+			logCleanupDebug("Cleanup: %s season %d can't be requested in Seerr yet", title, n)
+		}
+	}
+}
+
 // syncNewSeasons applies planNewSeasons to every Sonarr series.
 func syncNewSeasons() {
 	c := conf()
@@ -115,6 +155,7 @@ func syncNewSeasons() {
 		logCleanup("Cleanup: new seasons not checked — Sonarr: %v", err)
 		return
 	}
+	var later []func()
 	for _, series := range all {
 		tmdb := int(jsonNum(series["tmdbId"]))
 		if tmdb == 0 {
@@ -136,6 +177,10 @@ func syncNewSeasons() {
 			seasons = append(seasons, ps)
 		}
 		p := planNewSeasons(keepers, newItems, requests[fmt.Sprintf("tv:%d", tmdb)], seasons)
+		if series["monitored"] == true { // off in Sonarr: they're done with it
+			// at the end, after the change below: Seerr edits the same series
+			later = append(later, func() { requestSeasons(title, tmdb, p) })
+		}
 		if p.setNewItems == "" && len(p.unmonitor) == 0 {
 			continue
 		}
@@ -156,6 +201,9 @@ func syncNewSeasons() {
 			logCleanup("Cleanup: %s — couldn't change new-season monitoring: %v", title, err)
 			continue
 		}
+	}
+	for _, request := range later {
+		request()
 	}
 }
 
