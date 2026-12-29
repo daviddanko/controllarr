@@ -263,8 +263,8 @@ main { max-width: 820px; margin: 0 auto; }
 .fx.pick.open { border-color: var(--c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 18%, transparent); }
 .pick .chips { display: contents; }
 .pick .chip {
-  display: inline-flex; align-items: center; gap: .15rem; padding: .1rem .15rem .1rem .55rem; border-radius: 99px;
-  background: var(--c); color: #14161c; font-size: .82rem; font-weight: 600; cursor: default;
+  display: inline-flex; align-items: center; gap: .15rem; padding: .05rem .15rem .05rem .55rem; border-radius: 99px;
+  border: 1px solid color-mix(in srgb, var(--c) 55%, transparent); color: var(--c); font-size: .82rem; font-weight: 600; cursor: default;
 }
 .pick .chip button { background: none; border: 0; padding: 0 .3rem; color: inherit; opacity: .65; font-size: .95rem; line-height: 1; cursor: pointer; border-radius: 99px; }
 .pick .chip button:hover { opacity: 1; }
