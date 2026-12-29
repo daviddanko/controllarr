@@ -261,14 +261,15 @@ main { max-width: 820px; margin: 0 auto; }
 .pbody:has(.pick) { overflow: visible; }
 .fx.pick { position: relative; flex-wrap: wrap; gap: .3rem; padding: .3rem .35rem .3rem .4rem; min-height: 2.3rem; cursor: pointer; }
 .fx.pick.open { border-color: var(--c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 18%, transparent); }
-.pick .chips { display: contents; }
+/* the chips wrap in their own column, so Add never ends up alone on a row */
+.pick .chips { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; gap: .3rem; }
 .pick .chip {
   display: inline-flex; align-items: center; gap: .15rem; padding: .05rem .15rem .05rem .55rem; border-radius: 99px;
   border: 1px solid color-mix(in srgb, var(--c) 55%, transparent); color: var(--c); font-size: .82rem; font-weight: 600; cursor: default;
 }
 .pick .chip button { background: none; border: 0; padding: 0 .3rem; color: inherit; opacity: .65; font-size: .95rem; line-height: 1; cursor: pointer; border-radius: 99px; }
 .pick .chip button:hover { opacity: 1; }
-.pick .padd { margin-left: auto; background: none; border: 0; padding: .15rem .35rem; color: var(--text-faint); font-size: .84rem; cursor: pointer; }
+.pick .padd { flex: none; align-self: flex-end; background: none; border: 0; padding: .15rem .35rem; color: var(--text-faint); font-size: .84rem; cursor: pointer; }
 .pick .padd:hover { color: var(--text); }
 .pick input[type=text]:not([hidden]) { flex-basis: 100%; padding: .3rem .2rem; }
 .pmenu {
