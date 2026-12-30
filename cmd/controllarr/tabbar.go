@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"html"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -39,7 +40,7 @@ aside.rail { view-transition-name: rail; }
 ::view-transition-old(rail), ::view-transition-old(topbar) { display: none; }
 /* Same header height on every page, whatever sits in it. */
 .topbar .bar { min-height: 2.85rem; }
-.tabbar { display: none; }
+.tabbar, .tabedge { display: none; }
 
 /* Sidebar */
 .rail .rhead { display: none; }
@@ -105,24 +106,85 @@ aside.rail { view-transition-name: rail; }
   .topbar .bar { min-height: 2.6rem; flex-wrap: nowrap; }
   .topbar .bar form { flex: 1; min-width: 0; justify-content: flex-end; }
   .topbar .bar input[type=search] { min-width: 0; flex: 1; }
-  body { padding-bottom: calc(5.75rem + env(safe-area-inset-bottom)); }
   .subs, .swap { display: none !important; }
+}
+/* Phones: a floating bar of liquid glass. Glass only on what floats (the bar
+   and Settings' save bar), never on cards. px on purpose: the pages use
+   different root font sizes, and the bar must not change size between them. */
+@media (max-width: 900px) {
+  :root { --tb-gap: max(14px, calc(env(safe-area-inset-bottom) - 12px)); --tb-h: 62px; }
+  body { padding-bottom: calc(var(--tb-h) + var(--tb-gap) + 28px); }
+
+  /* scroll edge: the page fades out a little towards the bottom of the screen */
+  .tabedge {
+    display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 49; pointer-events: none;
+    height: calc(var(--tb-h) + var(--tb-gap) + 34px);
+    background: linear-gradient(to top, rgba(20, 22, 28, .82), rgba(20, 22, 28, .5) 45%, rgba(20, 22, 28, 0));
+  }
+
+  .tabbar, .save.on {
+    --rim: inset 0 1px 0 rgba(255, 255, 255, .3), inset 0 0 0 1px rgba(255, 255, 255, .1), inset 0 -1px 0 rgba(255, 255, 255, .12);
+    background: linear-gradient(180deg, rgba(255, 255, 255, .1), rgba(255, 255, 255, .03) 50%, rgba(255, 255, 255, .06)), rgba(24, 26, 33, .56);
+    -webkit-backdrop-filter: blur(14px) saturate(180%) brightness(.8);
+    backdrop-filter: blur(14px) saturate(180%) brightness(.8);
+    border: 0; box-shadow: var(--rim), 0 10px 30px rgba(0, 0, 0, .4), 0 1px 4px rgba(0, 0, 0, .25);
+  }
   .tabbar {
-    display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
-    padding: .35rem .5rem calc(.35rem + env(safe-area-inset-bottom));
-    background: rgba(20, 22, 28, .82);
-    backdrop-filter: blur(18px) saturate(140%);
-    -webkit-backdrop-filter: blur(18px) saturate(140%);
-    border-top: 1px solid #262a35;
+    display: flex; position: fixed; z-index: 50; left: 0; right: 0; bottom: var(--tb-gap); margin: 0 auto; box-sizing: border-box;
+    width: min(calc(100% - 36px), 420px); height: var(--tb-h); padding: 4px; border-radius: 999px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, .12), rgba(255, 255, 255, .02) 50%, rgba(255, 255, 255, .07)), rgba(18, 20, 26, .35);
+    -webkit-backdrop-filter: blur(5px) saturate(170%) brightness(.72);
+    backdrop-filter: blur(5px) saturate(170%) brightness(.72);
+    touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+    transform-origin: 50% 100%; will-change: transform; transition: transform .36s cubic-bezier(.3, 0, .15, 1);
   }
+
+  /* the lens under the current tab */
+  .tabbar .lens {
+    display: block; position: absolute; left: 4px; top: 4px; bottom: 4px; width: calc((100% - 8px) / 5);
+    transform: translateX(calc(var(--i) * 100%)); border-radius: 999px; pointer-events: none;
+  }
+  /* grey, with the page's colour over it; the colour fades out in the small bar */
+  .tabbar .lens::before, .tabbar .lens::after {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; background: rgba(255, 255, 255, .16);
+    transition: transform .22s cubic-bezier(.3, 1.5, .5, 1), opacity .3s;
+  }
+  .tabbar .lens::after { background: var(--c); }
+  .tabbar.small .lens::after { opacity: 0; }
+  /* held: it lifts off the bar */
+  .tabbar.held .lens::before, .tabbar.held .lens::after { transform: scale(1.12, 1.16); }
+  .tabbar.held .lens::before { box-shadow: 0 6px 18px rgba(0, 0, 0, .3); }
+  .tabbar.still, .tabbar.still *, .tabbar.still .lens::before, .tabbar.still .lens::after { transition: none !important; }
+
   .tabbar a {
-    flex: 1; display: flex; flex-direction: column; align-items: center; gap: .15rem;
-    padding: .3rem 0; text-decoration: none; color: #6b7280;
-    font-size: .68rem; font-weight: 600; letter-spacing: .02em;
-    -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+    position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    border-radius: 999px; text-decoration: none; color: #eceef3; font-weight: 600; font-size: 11px; line-height: 14px; letter-spacing: 0; transition: color .18s;
+    -webkit-tap-highlight-color: transparent; -webkit-user-drag: none; touch-action: none;
   }
-  .tabbar a svg { width: 1.35rem; height: 1.35rem; }
-  .tabbar a.on { color: var(--c); }
+  .tabbar a svg { width: 24px; height: 24px; flex: none; transition: transform .36s cubic-bezier(.3, 0, .15, 1); }
+  .tabbar a span { height: 14px; transition: opacity .3s; }
+  .tabbar a.on { color: #14161c; } /* like the sidebar's current page */
+  /* the current icon is filled in */
+  .tabbar a.on :is(rect, circle), .tabbar a.on[href="/cleanup"] path { fill: currentColor; fill-opacity: .2; }
+
+  /* scrolling down: smaller, icons only, every tab still one tap away.
+     Only transforms and opacity, so bar, pill and icons move as one piece and
+     nothing is laid out again on the way */
+  .tabbar.small { transform: scale(.8); }
+  .tabbar.small a span { opacity: 0; }
+  .tabbar.small a.on { color: #fff; }
+  .tabbar.small a svg { transform: translateY(8px) scale(1.2); }
+
+  /* Settings' save bar floats in the same layer, right above the tabs */
+  .save.on { bottom: calc(var(--tb-h) + var(--tb-gap) + 10px); border-radius: 999px; padding: 7px 7px 7px 20px; }
+  .save.on .st { color: #d5d9e1; }
+  .save.on button { border-radius: 999px; min-height: 44px; padding: 0 20px; }
+}
+@media (max-width: 900px) and (prefers-reduced-transparency: reduce), (max-width: 900px) and (prefers-contrast: more) {
+  .tabbar, .save.on { background: #22252e; -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tabbar, .tabbar *, .tabbar .lens::before, .tabbar .lens::after { transition: none !important; }
 }
 `
 
@@ -136,26 +198,22 @@ var tabbarPages = []struct{ path, label, color, icon string }{
 
 func tabbarHTML(active string) string {
 	var b strings.Builder
-	b.WriteString(`<nav class="tabbar">`)
+	at := 0
+	for i, p := range tabbarPages {
+		if p.path == active {
+			at = i
+		}
+	}
+	b.WriteString(`<div class="tabedge"></div><nav class="tabbar" aria-label="Pages"><i class="lens" style="--i:` + strconv.Itoa(at) + `"></i>`)
 	for _, p := range tabbarPages {
 		cls := ""
 		if p.path == active {
 			cls = ` class="on" aria-current="page"`
 		}
-		b.WriteString(`<a href="` + p.path + `"` + cls + ` style="--c:` + p.color + `"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">` + p.icon + `</svg>` + p.label + `</a>`)
+		b.WriteString(`<a href="` + p.path + `"` + cls + ` style="--c:` + p.color + `"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">` + p.icon + `</svg><span>` + p.label + `</span></a>`)
 	}
 	b.WriteString(`</nav>`)
-	// A tab goes the moment a finger touches it, not when it lifts, and lights
-	// up at once so the tap shows even before the next page arrives.
-	b.WriteString(`<script>(function () { var bar = document.querySelector('.tabbar'), went = false;` +
-		`bar.addEventListener('pointerdown', function (e) { var a = e.target.closest('a');` +
-		`if (!a || e.pointerType === 'mouse' || a.hasAttribute('aria-current')) return;` +
-		`bar.querySelectorAll('a.on').forEach(function (o) { o.classList.remove('on'); }); a.classList.add('on');` +
-		`went = true; if (window.ctlGo) ctlGo(a.href); else location.href = a.href; });` +
-		`bar.addEventListener('click', function (e) { if (went) e.preventDefault(); });` +
-		// back to this page from the cache: light its own tab again
-		`addEventListener('pageshow', function () { went = false; bar.querySelectorAll('a').forEach(function (o) { o.classList.toggle('on', o.hasAttribute('aria-current')); }); });` +
-		`})();</script>`)
+	b.WriteString(`<script>` + tabbarJS + `</script>`)
 	// Fetch the other pages in the background, and render one fully as soon as
 	// the pointer rests on its link, so a click shows it at once (Chrome, Edge;
 	// other browsers ignore it).
@@ -163,6 +221,95 @@ func tabbarHTML(active string) string {
 		`"prerender":[{"source":"list","urls":["/calendar","/history","/cleanup","/logs","/settings"],"eagerness":"moderate"}]}</script>`)
 	return b.String()
 }
+
+// tabbarJS moves the lens, opens the tabs and shrinks the bar.
+const tabbarJS = `(function () {
+  var bar = document.querySelector('.tabbar'), lens = bar.querySelector('.lens'), tabs = Array.from(bar.querySelectorAll('a'));
+  var home = tabs.findIndex(function (a) { return a.hasAttribute('aria-current'); }), cur = home, went = false;
+  var calm = matchMedia('(prefers-reduced-motion: reduce)').matches, TIME = 380;
+  lens.style.setProperty('--c', tabs[home].style.getPropertyValue('--c'));
+  function at(i) { return 'translateX(' + i * 100 + '%)'; }
+  function light(i) { cur = i; lens.style.setProperty('--c', tabs[i].style.getPropertyValue('--c')); tabs.forEach(function (a, j) { a.classList.toggle('on', j === i); }); }
+  // The page is swapped in while the lens is still on its way, bar and all, so
+  // the move is kept on window and the new bar picks it up where it was.
+  function slide(m) {
+    lens.getAnimations().forEach(function (a) { a.cancel(); });
+    lens.style.setProperty('--i', m.to);
+    if (calm || m.from === m.to) return;
+    var mid = m.from + (m.to - m.from) * .62;
+    var a = lens.animate([
+      { transform: at(m.from) + ' scale(1)', easing: 'ease-in' },
+      { transform: at(mid) + ' scale(1.16, .95)', offset: .36, easing: 'cubic-bezier(.2, 1.3, .5, 1)' },
+      { transform: at(m.to) + ' scale(1)' }], { duration: TIME });
+    a.currentTime = performance.now() - m.t;
+  }
+  function move(from, to) { window.ctlLens = { from: from, to: to, t: performance.now() }; light(to); slide(window.ctlLens); }
+  function open(i) { went = true; if (bar.classList.contains('small')) { window.ctlGrow = performance.now(); bar.classList.remove('small'); } if (window.ctlGo) ctlGo(tabs[i].href); else location.href = tabs[i].href; }
+  var m = window.ctlLens;
+  if (m && m.to === home && performance.now() - m.t < TIME) slide(m);
+
+  // Another tab opens the moment it is touched. The current one can be held and
+  // dragged along the bar, and the tab it is let go on opens.
+  var drag = null;
+  function spot(e) {
+    var r = bar.getBoundingClientRect(), w = (r.width - 8) / 5;
+    return Math.max(0, Math.min(4, (e.clientX - r.left - 4) / w - .5));
+  }
+  bar.addEventListener('pointerdown', function (e) {
+    var i = tabs.indexOf(e.target.closest('a'));
+    if (i < 0 || went || e.pointerType === 'mouse' && e.button !== 0) return;
+    if (i !== cur) { if (e.pointerType !== 'mouse') { move(cur, i); open(i); } return; }
+    drag = { id: e.pointerId, x: e.clientX, pos: i, moved: false };
+    bar.classList.add('held');
+    bar.setPointerCapture(e.pointerId);
+  });
+  bar.addEventListener('pointermove', function (e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (!drag.moved && Math.abs(e.clientX - drag.x) < 6) return;
+    drag.moved = true; drag.pos = spot(e);
+    lens.getAnimations().forEach(function (a) { a.cancel(); });
+    lens.style.setProperty('--i', drag.pos);
+    light(Math.round(drag.pos));
+  });
+  function drop(e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    var d = drag, to = e.type === 'pointerup' ? Math.round(d.pos) : home;
+    drag = null; bar.classList.remove('held');
+    if (d.moved) { move(d.pos, to); if (to !== home) open(to); }
+  }
+  bar.addEventListener('pointerup', drop);
+  bar.addEventListener('pointercancel', drop);
+  bar.addEventListener('dragstart', function (e) { e.preventDefault(); });
+  // a mouse or the keyboard opens a tab with an ordinary click
+  bar.addEventListener('click', function (e) {
+    var i = tabs.indexOf(e.target.closest('a'));
+    if (went) { e.preventDefault(); return; }
+    if (i >= 0 && i !== cur && !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)) { e.preventDefault(); move(cur, i); open(i); }
+  });
+  addEventListener('pageshow', function (e) { if (e.persisted) { went = false; light(home); slide({ from: home, to: home }); } });
+
+  // A small bar starts growing on the tap; the new page's bar goes on from there.
+  var grown = performance.now() - window.ctlGrow;
+  if (grown < 360 && !calm) {
+    // straight to small first, without a transition of its own
+    bar.classList.add('still', 'small'); bar.offsetWidth; getComputedStyle(lens, '::after').opacity;
+    bar.classList.remove('still'); bar.offsetWidth; bar.classList.remove('small');
+    bar.getAnimations({ subtree: true }).forEach(function (a) { if (a.transitionProperty) a.currentTime = grown; });
+  }
+  // smaller while scrolling down, back on the way up and at the top
+  function size(small) { bar.classList.toggle('small', small); }
+  var turn = scrollY, last = scrollY, dir = 0;
+  addEventListener('scroll', function () {
+    if (went) return;
+    var y = scrollY, end = document.documentElement.scrollHeight - innerHeight;
+    if (y < 30) { size(false); turn = last = y; return; }
+    if (y > end - 2 || y === last) return; // the bounce at the end
+    var d = y > last ? 1 : -1;
+    if (d !== dir) { dir = d; turn = last; }
+    last = y;
+    if (!drag && Math.abs(y - turn) > 14) size(d > 0);
+  }, { passive: true });
+})();`
 
 // railHead is the top of the sidebar: the name and the pages, the active one
 // lit in its own colour. Hidden on phones, where the tab bar does this.

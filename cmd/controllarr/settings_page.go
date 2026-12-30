@@ -323,7 +323,6 @@ code { font-size: .74rem; color: var(--text-dim); }
   /* an on/off switch stays on its label's line */
   .field:has(.sw) { grid-template-columns: minmax(0, 1fr) auto; }
   .msg { justify-content: flex-start; }
-  .save { bottom: calc(5rem + env(safe-area-inset-bottom)); }
 }
 ` + tabbarCSS + `</style>
 </head>
