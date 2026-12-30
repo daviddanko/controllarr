@@ -112,7 +112,8 @@ aside.rail { view-transition-name: rail; }
    and Settings' save bar), never on cards. px on purpose: the pages use
    different root font sizes, and the bar must not change size between them. */
 @media (max-width: 900px) {
-  :root { --tb-gap: max(14px, calc(env(safe-area-inset-bottom) - 12px)); --tb-h: 62px; }
+  :root { --tb-gap: max(14px, calc(env(safe-area-inset-bottom) - 12px)); --tb-h: 62px;
+    --jig: .5s cubic-bezier(.4, 1.7, .5, 1); /* the one bounce everything here shares; slide() in tabbarJS matches it */ }
   body { padding-bottom: calc(var(--tb-h) + var(--tb-gap) + 28px); }
 
   /* scroll edge: the page fades out a little towards the bottom of the screen */
@@ -136,7 +137,7 @@ aside.rail { view-transition-name: rail; }
     -webkit-backdrop-filter: blur(5px) saturate(170%) brightness(.72);
     backdrop-filter: blur(5px) saturate(170%) brightness(.72);
     touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
-    transform-origin: 50% 100%; will-change: transform; transition: transform .36s cubic-bezier(.3, 0, .15, 1);
+    transform-origin: 50% 100%; will-change: transform; transition: transform var(--jig);
   }
 
   /* the lens under the current tab */
@@ -146,7 +147,7 @@ aside.rail { view-transition-name: rail; }
   }
   .tabbar .lens::before {
     content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--c);
-    transition: transform .22s cubic-bezier(.3, 1.5, .5, 1);
+    transition: transform var(--jig);
   }
   /* held: it lifts off the bar */
   .tabbar.held .lens::before { transform: scale(1.12, 1.16); box-shadow: 0 6px 18px rgba(0, 0, 0, .3); }
@@ -157,7 +158,7 @@ aside.rail { view-transition-name: rail; }
     border-radius: 999px; text-decoration: none; color: #eceef3; font-weight: 600; font-size: 11px; line-height: 14px; letter-spacing: 0; transition: color .18s;
     -webkit-tap-highlight-color: transparent; -webkit-user-drag: none; touch-action: none;
   }
-  .tabbar a svg { width: 24px; height: 24px; flex: none; transition: transform .36s cubic-bezier(.3, 0, .15, 1); }
+  .tabbar a svg { width: 24px; height: 24px; flex: none; transition: transform var(--jig); }
   .tabbar a span { height: 14px; transition: opacity .3s; }
   .tabbar a.on { color: #14161c; } /* like the sidebar's current page */
   /* the current icon is filled in */
@@ -172,6 +173,8 @@ aside.rail { view-transition-name: rail; }
 
   /* Settings' save bar floats in the same layer, right above the tabs */
   .save.on { bottom: calc(var(--tb-h) + var(--tb-gap) + 10px); border-radius: 999px; padding: 7px 7px 7px 20px; }
+  .save.on { animation: savejig var(--jig); }
+  @keyframes savejig { from { opacity: 0; transform: translateY(16px) scale(.88); } }
   .save.on .st { color: #d5d9e1; }
   .save.on button { border-radius: 999px; min-height: 44px; padding: 0 20px; }
 }
@@ -180,6 +183,7 @@ aside.rail { view-transition-name: rail; }
 }
 @media (prefers-reduced-motion: reduce) {
   .tabbar, .tabbar *, .tabbar .lens::before { transition: none !important; }
+  .save.on { animation: none; }
 }
 `
 
@@ -221,7 +225,7 @@ func tabbarHTML(active string) string {
 const tabbarJS = `(function () {
   var bar = document.querySelector('.tabbar'), lens = bar.querySelector('.lens'), tabs = Array.from(bar.querySelectorAll('a'));
   var home = tabs.findIndex(function (a) { return a.hasAttribute('aria-current'); }), cur = home, went = false;
-  var calm = matchMedia('(prefers-reduced-motion: reduce)').matches, TIME = 380;
+  var calm = matchMedia('(prefers-reduced-motion: reduce)').matches, TIME = 500;
   lens.style.setProperty('--c', tabs[home].style.getPropertyValue('--c'));
   function at(i) { return 'translateX(' + i * 100 + '%)'; }
   function light(i) { cur = i; lens.style.setProperty('--c', tabs[i].style.getPropertyValue('--c')); tabs.forEach(function (a, j) { a.classList.toggle('on', j === i); }); }
@@ -231,12 +235,16 @@ const tabbarJS = `(function () {
     lens.getAnimations().forEach(function (a) { a.cancel(); });
     lens.style.setProperty('--i', m.to);
     if (calm || m.from === m.to) return;
-    var mid = m.from + (m.to - m.from) * .62;
+    // past the tab and back by the same bit however far it came, so a move to
+    // the next tab bounces as much as one across the bar
+    var way = m.to > m.from ? 1 : -1;
     var a = lens.animate([
       { transform: at(m.from) + ' scale(1)', easing: 'ease-in' },
-      { transform: at(mid) + ' scale(1.16, .95)', offset: .36, easing: 'cubic-bezier(.2, 1.3, .5, 1)' },
-      { transform: at(m.to) + ' scale(1)' }], { duration: TIME });
-    a.currentTime = performance.now() - m.t;
+      { transform: at(m.from + (m.to - m.from) * .62) + ' scale(1.16, .95)', offset: .28, easing: 'ease-out' },
+      { transform: at(m.to + way * .08) + ' scale(.94, 1.05)', offset: .56, easing: 'ease-in-out' },
+      { transform: at(m.to - way * .02) + ' scale(1.02, .985)', offset: .8, easing: 'ease-in-out' },
+      { transform: at(m.to) + ' scale(1)' }], { duration: TIME, fill: 'backwards' });
+    a.startTime = m.t;
   }
   function move(from, to) { window.ctlLens = { from: from, to: to, t: performance.now() }; light(to); slide(window.ctlLens); }
   function open(i) { went = true; if (bar.classList.contains('small')) { window.ctlGrow = performance.now(); bar.classList.remove('small'); } if (window.ctlGo) ctlGo(tabs[i].href); else location.href = tabs[i].href; }
@@ -285,11 +293,11 @@ const tabbarJS = `(function () {
 
   // A small bar starts growing on the tap; the new page's bar goes on from there.
   var grown = performance.now() - window.ctlGrow;
-  if (grown < 360 && !calm) {
+  if (grown < TIME && !calm) {
     // straight to small first, without a transition of its own
     bar.classList.add('still', 'small'); bar.offsetWidth;
     bar.classList.remove('still'); bar.offsetWidth; bar.classList.remove('small');
-    bar.getAnimations({ subtree: true }).forEach(function (a) { if (a.transitionProperty) a.currentTime = grown; });
+    bar.getAnimations({ subtree: true }).forEach(function (a) { if (a.transitionProperty) a.startTime = window.ctlGrow; });
   }
   // smaller while scrolling down, back on the way up and at the top
   function size(small) { bar.classList.toggle('small', small); }
