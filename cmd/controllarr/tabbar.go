@@ -144,17 +144,13 @@ aside.rail { view-transition-name: rail; }
     display: block; position: absolute; left: 4px; top: 4px; bottom: 4px; width: calc((100% - 8px) / 5);
     transform: translateX(calc(var(--i) * 100%)); border-radius: 999px; pointer-events: none;
   }
-  /* grey, with the page's colour over it; the colour fades out in the small bar */
-  .tabbar .lens::before, .tabbar .lens::after {
-    content: ""; position: absolute; inset: 0; border-radius: inherit; background: rgba(255, 255, 255, .16);
-    transition: transform .22s cubic-bezier(.3, 1.5, .5, 1), opacity .3s;
+  .tabbar .lens::before {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--c);
+    transition: transform .22s cubic-bezier(.3, 1.5, .5, 1);
   }
-  .tabbar .lens::after { background: var(--c); }
-  .tabbar.small .lens::after { opacity: 0; }
   /* held: it lifts off the bar */
-  .tabbar.held .lens::before, .tabbar.held .lens::after { transform: scale(1.12, 1.16); }
-  .tabbar.held .lens::before { box-shadow: 0 6px 18px rgba(0, 0, 0, .3); }
-  .tabbar.still, .tabbar.still *, .tabbar.still .lens::before, .tabbar.still .lens::after { transition: none !important; }
+  .tabbar.held .lens::before { transform: scale(1.12, 1.16); box-shadow: 0 6px 18px rgba(0, 0, 0, .3); }
+  .tabbar.still, .tabbar.still *, .tabbar.still .lens::before { transition: none !important; }
 
   .tabbar a {
     position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
@@ -172,7 +168,6 @@ aside.rail { view-transition-name: rail; }
      nothing is laid out again on the way */
   .tabbar.small { transform: scale(.8); }
   .tabbar.small a span { opacity: 0; }
-  .tabbar.small a.on { color: #fff; }
   .tabbar.small a svg { transform: translateY(8px) scale(1.2); }
 
   /* Settings' save bar floats in the same layer, right above the tabs */
@@ -184,7 +179,7 @@ aside.rail { view-transition-name: rail; }
   .tabbar, .save.on { background: #22252e; -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .tabbar, .tabbar *, .tabbar .lens::before, .tabbar .lens::after { transition: none !important; }
+  .tabbar, .tabbar *, .tabbar .lens::before { transition: none !important; }
 }
 `
 
@@ -292,7 +287,7 @@ const tabbarJS = `(function () {
   var grown = performance.now() - window.ctlGrow;
   if (grown < 360 && !calm) {
     // straight to small first, without a transition of its own
-    bar.classList.add('still', 'small'); bar.offsetWidth; getComputedStyle(lens, '::after').opacity;
+    bar.classList.add('still', 'small'); bar.offsetWidth;
     bar.classList.remove('still'); bar.offsetWidth; bar.classList.remove('small');
     bar.getAnimations({ subtree: true }).forEach(function (a) { if (a.transitionProperty) a.currentTime = grown; });
   }
