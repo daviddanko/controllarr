@@ -177,6 +177,18 @@ func TestResumeInCredits(t *testing.T) {
 	}
 }
 
+// Stopped at 91% on the Mac, picked up at 89% on the Apple TV: one play.
+func TestResumeJustBeforeCredits(t *testing.T) {
+	at := time.Date(2026, 12, 30, 17, 42, 0, 0, time.Local)
+	plays := groupPlays([]playRecord{
+		{User: "u", RatingKey: "f", Media: "F", Player: "Mac", Runtime: 9495616, Start: at, Stop: at.Add(37 * time.Minute), From: 0, Progress: 91, PlayedSec: 8600},
+		{User: "u", RatingKey: "f", Media: "F", Player: "Apple TV", Runtime: 9495616, Start: at.Add(2 * time.Hour), Stop: at.Add(127 * time.Minute), From: 89, Progress: 94, PlayedSec: 336},
+	})
+	if len(plays) != 1 || len(plays[0].sessions) != 2 {
+		t.Fatalf("got %d plays, want 1 with both sessions", len(plays))
+	}
+}
+
 // Plex marked it watched at 87% and forgot the position, so the next sessions
 // start at 0 and skip ahead: they show where they picked it up. Really starting
 // over stays a start from 0.

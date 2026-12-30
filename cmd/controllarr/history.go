@@ -519,12 +519,17 @@ func playItemKey(r playRecord) string {
 	return strings.ToLower(r.User) + "|" + r.Media
 }
 
-// resumes reports whether r carries on this play. A session that starts in
-// the last 10% carries it on even when it already got there: watching the end
-// after a restart of the server or the player, not watching it again.
+// resumeNearEndPct: a session of a finished play that starts this late is
+// watching the end. It sits below playFinishedPct because players pick up a
+// little before where the last one stopped (91% on one, 89% on the next).
+const resumeNearEndPct = playFinishedPct - 10
+
+// resumes reports whether r carries on this play. A session that starts near
+// the end carries it on even when it already got there: watching the end after
+// a restart or on another player, not watching it again.
 func (p *play) resumes(r playRecord) bool {
 	return playItemKey(p.last()) == playItemKey(r) &&
-		(p.progress() < playFinishedPct || r.From >= playFinishedPct) &&
+		(p.progress() < playFinishedPct || r.From >= resumeNearEndPct) &&
 		r.Start.Sub(p.last().Stop) < playResumeWithin
 }
 
