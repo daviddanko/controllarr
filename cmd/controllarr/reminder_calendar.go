@@ -311,8 +311,9 @@ func groupReminders(coming, sent []comingReminder, now time.Time) map[string]*re
 	return days
 }
 
-// reminderHTML sits in the day's heading; the template is what the card shows.
-const reminderHTML = `<button type="button" class="rem{{if .TV}} r-tv{{end}}{{if .Movie}} r-movie{{end}}{{if .AllDone}} r-done{{end}}" aria-label="Reminder, {{.When}}{{if .AllDone}}, sent{{end}}"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7.5l6.8 4.8a3 3 0 0 0 3.4 0l6.8-4.8"/></svg><template><div class="rm-l">{{range .Rows}}<div class="{{if .TV}}tv{{else}}movie{{end}}"><span class="rm-p">{{if .Poster}}<img src="{{.Poster}}" srcset="{{.PosterSet}}" alt="">{{end}}</span><div><b>{{.Name}}</b>
+// reminderHTML sits in the day's heading, filled in once all of it is sent; the
+// template is what the card shows.
+const reminderHTML = `<button type="button" class="rem{{if .TV}} r-tv{{end}}{{if .Movie}} r-movie{{end}}" aria-label="Reminder, {{.When}}{{if .AllDone}}, sent{{end}}"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"{{if .AllDone}} fill="currentColor"{{end}}/><path{{if .AllDone}} stroke="var(--bg-2)"{{end}} d="M3.5 7.5l6.8 4.8a3 3 0 0 0 3.4 0l6.8-4.8"/></svg><template><div class="rm-l">{{range .Rows}}<div class="{{if .TV}}tv{{else}}movie{{end}}"><span class="rm-p">{{if .Poster}}<img src="{{.Poster}}" srcset="{{.PosterSet}}" alt="">{{end}}</span><div><b>{{.Name}}</b>
 <div class="rm-w">{{if .TV}}{{range $i, $c := .Codes}}{{if $i}}, {{end}}<span class="rm-c"><span class="{{.FirstKind}}">{{.First}}</span>{{if .Last}}<span class="rdash">–</span><span class="{{.LastKind}}">{{.Last}}</span>{{end}}</span>{{end}}{{else}}Movie{{end}}</div>
 {{with .UserNames true}}<div class="rm-u rm-d"><span>{{range $i, $n := .}}{{if $i}}, {{end}}<span class="nw">{{$n}}</span>{{end}}</span><span class="rm-sent">SENT</span></div>{{end}}{{with .UserNames false}}<div class="rm-u rm-d"><span>{{range $i, $n := .}}{{if $i}}, {{end}}<span class="nw">{{$n}}</span>{{end}}</span></div>{{end}}</div></div>{{end}}</div></template></button>`
 
@@ -326,12 +327,6 @@ const reminderCSS = `
 }
 .rem:hover, .rem:focus-visible { opacity: 1; }
 .rem svg { display: block; }
-/* all sent or deleted: underlined in the green of SENT */
-.r-done { position: relative; }
-.r-done::after {
-  content: ""; position: absolute; left: 50%; bottom: .12rem; width: 10px; height: 2px; margin-left: -5px;
-  border-radius: 2px; background: var(--done);
-}
 /* invisible, not gone: Today's pill next to it on phones keeps its place */
 html[data-f="tv"] .cell:not(.rem-tv) .rem, html[data-f="movie"] .cell:not(.rem-movie) .rem { visibility: hidden; }
 /* one of two: the other takes its place */
@@ -358,7 +353,6 @@ html[data-f="tv"] .rm-l .movie, html[data-f="movie"] .rm-l .tv { display: none; 
   .rems { margin: -.6rem -.6rem -.6rem auto; }
   .rem { padding: .7rem .5rem; }
   .rem svg { width: 17px; height: 17px; }
-  .r-done::after { bottom: .38rem; width: 12px; margin-left: -6px; }
   .cell.today .daynum:has(.rem)::after { margin-left: .3rem; }
 }
 `

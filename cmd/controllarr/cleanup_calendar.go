@@ -112,7 +112,8 @@ func deletionsByDay(now time.Time) map[string]*deletionDay {
 	return days
 }
 
-// deletionHTML sits in the day's heading like the envelope, with the same card.
-const deletionHTML = `<button type="button" class="rem{{if .TV}} r-tv{{end}}{{if .Movie}} r-movie{{end}}{{if .AllDone}} r-done{{end}}" aria-label="Cleanup, {{.When}}{{if .AllDone}}, deleted{{end}}"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5h15M9 6.5V5.2a1.7 1.7 0 0 1 1.7-1.7h2.6A1.7 1.7 0 0 1 15 5.2v1.3M6.3 6.5l.9 11.6a2.6 2.6 0 0 0 2.6 2.4h4.4a2.6 2.6 0 0 0 2.6-2.4l.9-11.6"/></svg><template><div class="rm-l">{{range .Rows}}<div class="{{if .TV}}tv{{else}}movie{{end}}"><span class="rm-p">{{if .Poster}}<img src="{{.Poster}}" alt="">{{end}}</span><div><b>{{.Name}}</b>
+// deletionHTML sits in the day's heading like the envelope, filled in once all
+// of it is deleted, with the same card.
+const deletionHTML = `<button type="button" class="rem{{if .TV}} r-tv{{end}}{{if .Movie}} r-movie{{end}}" aria-label="Cleanup, {{.When}}{{if .AllDone}}, deleted{{end}}"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{{if .AllDone}}<path fill="currentColor" d="M6.3 7.5l.9 10.6a2.6 2.6 0 0 0 2.6 2.4h4.4a2.6 2.6 0 0 0 2.6-2.4l.9-10.6z"/><path d="M4.5 5.5h15M9.5 5V3.5h5V5"/>{{else}}<path d="M4.5 6.5h15M9 6.5V5.2a1.7 1.7 0 0 1 1.7-1.7h2.6A1.7 1.7 0 0 1 15 5.2v1.3M6.3 6.5l.9 11.6a2.6 2.6 0 0 0 2.6 2.4h4.4a2.6 2.6 0 0 0 2.6-2.4l.9-11.6"/>{{end}}</svg><template><div class="rm-l">{{range .Rows}}<div class="{{if .TV}}tv{{else}}movie{{end}}"><span class="rm-p">{{if .Poster}}<img src="{{.Poster}}" alt="">{{end}}</span><div><b>{{.Name}}</b>
 <div class="rm-w">{{if .TV}}<span class="rm-c">{{.What}}</span>{{else}}{{.What}}{{end}}</div>
 <div class="rm-u rm-d"><span class="nw">{{.Size}}</span>{{if .Done}}<span class="rm-del">DELETED</span>{{end}}</div></div></div>{{end}}</div></template></button>`
