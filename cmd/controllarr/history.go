@@ -1602,10 +1602,15 @@ a.media:hover { color: var(--accent); }
   // place instead of reloading it, so it doesn't blink: the sidebar, list
   // and header totals are replaced, the scroll position and the phone's
   // Filters panel stay as they are. Back/Forward still work.
-  async function swapTo(url, push) {
+  // An answer that comes late is dropped: after another tap, or after the
+  // page was left (root is only replaced when another page is swapped in).
+  var seq = 0, root = document.querySelector(".layout");
+  function late(my) { return my !== seq || !root.isConnected; }
+  async function swapTo(url, push, my) {
     var res = await fetch(url, { headers: { "Accept": "text/html" } });
     if (!res.ok) throw new Error(res.status);
     var doc = new DOMParser().parseFromString(await res.text(), "text/html");
+    if (late(my)) return;
     var f = document.querySelector(".filters"), open = f && f.open;
     var q = document.activeElement && document.activeElement.name === "q";
     [".filters", "#content", ".topbar .stat"].forEach(function (sel) {
@@ -1616,7 +1621,7 @@ a.media:hover { color: var(--accent); }
     if (q) { var i = document.querySelector('.search input[name="q"]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
     if (push) history.pushState(null, "", res.redirected ? res.url : url);
   }
-  function swapOrGo(url, push) { swapTo(url, push).catch(function () { window.location = url; }); }
+  function swapOrGo(url, push) { var my = ++seq; swapTo(url, push, my).catch(function () { if (!late(my)) window.location = url; }); }
   document.addEventListener("click", function (e) {
     var a = e.target.closest("a");
     if (!a || a.classList.contains("more") || a.target || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -1636,12 +1641,13 @@ a.media:hover { color: var(--accent); }
     if (!a) return;
     e.preventDefault();
     a.textContent = "loading…";
+    var my = ++seq;
     try {
       var res = await fetch(a.href);
       var doc = new DOMParser().parseFromString(await res.text(), "text/html");
       var next = doc.getElementById("content");
-      if (next) { document.getElementById("content").replaceWith(next); history.replaceState(null, "", a.href); }
-    } catch (err) { window.location = a.href; }
+      if (next && !late(my)) { document.getElementById("content").replaceWith(next); history.replaceState(null, "", a.href); }
+    } catch (err) { if (!late(my)) window.location = a.href; }
   });
   // Progress bar: the part under the pointer, or the nearest one (so the
   // gaps between thin parts have no blind spots), is lit along with its
@@ -1747,11 +1753,11 @@ a.media:hover { color: var(--accent); }
     var a = document.activeElement;
     if (a && (a.form || a.closest(".prog, .nprog")) || document.querySelector(".prog:hover, .nprog:hover, .prog.open, .nprog.open")) return;
     try {
-      var res = await fetch(window.location.href);
+      var my = seq, res = await fetch(window.location.href);
       if (!res.ok) return;
       var doc = new DOMParser().parseFromString(await res.text(), "text/html");
       var next = doc.getElementById("content");
-      if (next) document.getElementById("content").replaceWith(next);
+      if (next && !late(my)) document.getElementById("content").replaceWith(next);
     } catch (e) { /* keep trying */ }
   }, 5000);
 })();

@@ -368,11 +368,18 @@ code { font-size: .74rem; color: var(--text-dim); }
   var start = {};
   var els = f.querySelectorAll("[data-field]");
   els.forEach(function (el) { start[el.name] = val(el); });
+  function unsaved() {
+    var n = 0;
+    els.forEach(function (el) { if (val(el) !== start[el.name]) n++; });
+    return n;
+  }
+  // going to another page asks first (pageNav in tabbar.go); so does the
+  // browser when the page is reloaded or closed, but not when a form is sent
+  window.ctlUnsaved = unsaved;
+  document.addEventListener("submit", function (e) { if (!e.defaultPrevented) window.ctlUnsaved = null; });
+  window.addEventListener("beforeunload", function (e) { if (window.ctlUnsaved && ctlUnsaved()) { e.preventDefault(); e.returnValue = ""; } });
   function update() {
-    var dirty = 0;
-    els.forEach(function (el) {
-      if (val(el) !== start[el.name]) dirty++;
-    });
+    var dirty = unsaved();
     sv.disabled = dirty === 0 && !f.querySelector(".field.bad");
     if (dirty) { st.className = "st"; st.textContent = dirty === 1 ? "1 unsaved change" : dirty + " unsaved changes"; }
     bar.classList.toggle("on", dirty > 0 || shown);

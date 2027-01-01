@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"sync"
+	"time"
 )
 
 // ── /settings/choices/<list>: what the pickers on /settings offer ─────────────
@@ -203,15 +205,48 @@ func seerrUserChoices() ([]settingChoice, error) {
 	return out, nil
 }
 
+// Each list is kept for a few minutes, or until settings are saved: asking
+// Plex, plex.tv and Seerr on every visit takes up to a second. Errors aren't kept.
+const choicesKept = 5 * time.Minute
+
+type keptChoices struct {
+	at    time.Time
+	saved <-chan struct{} // settingsChanged at the time
+	list  []settingChoice
+}
+
+var (
+	choicesMu  sync.Mutex
+	choicesGot = map[string]keptChoices{}
+)
+
+func choicesFor(name string, list func() ([]settingChoice, error)) ([]settingChoice, error) {
+	now, saved := time.Now(), settingsChanged()
+	choicesMu.Lock()
+	k, ok := choicesGot[name]
+	choicesMu.Unlock()
+	if ok && k.saved == saved && now.Sub(k.at) < choicesKept {
+		return k.list, nil
+	}
+	got, err := list()
+	if err == nil {
+		choicesMu.Lock()
+		choicesGot[name] = keptChoices{now, saved, got}
+		choicesMu.Unlock()
+	}
+	return got, err
+}
+
 func handleSettingsChoices(w http.ResponseWriter, r *http.Request) {
-	list, ok := settingChoices[strings.TrimPrefix(r.URL.Path, "/settings/choices/")]
+	name := strings.TrimPrefix(r.URL.Path, "/settings/choices/")
+	list, ok := settingChoices[name]
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
-	choices, err := list()
+	choices, err := choicesFor(name, list)
 	if err != nil {
 		code := http.StatusBadGateway
 		if errors.Is(err, errNotSetUp) {

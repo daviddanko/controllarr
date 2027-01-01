@@ -261,7 +261,11 @@ const tabbarJS = `(function () {
   bar.addEventListener('pointerdown', function (e) {
     var i = tabs.indexOf(e.target.closest('a'));
     if (i < 0 || went || e.pointerType === 'mouse' && e.button !== 0) return;
-    if (i !== cur) { if (e.pointerType !== 'mouse') { move(cur, i); open(i); } return; }
+    if (i !== cur) {
+      // with unsaved changes the click that follows asks first
+      if (e.pointerType !== 'mouse' && !(window.ctlUnsaved && ctlUnsaved())) { move(cur, i); open(i); }
+      return;
+    }
     drag = { id: e.pointerId, x: e.clientX, pos: i, moved: false };
     bar.classList.add('held');
     bar.setPointerCapture(e.pointerId);
@@ -278,7 +282,7 @@ const tabbarJS = `(function () {
     if (!drag || e.pointerId !== drag.id) return;
     var d = drag, to = e.type === 'pointerup' ? Math.round(d.pos) : home;
     drag = null; bar.classList.remove('held');
-    if (d.moved) { move(d.pos, to); if (to !== home) open(to); }
+    if (d.moved) { if (to !== home && window.ctlLeave && !ctlLeave()) to = home; move(d.pos, to); if (to !== home) open(to); }
   }
   bar.addEventListener('pointerup', drop);
   bar.addEventListener('pointercancel', drop);
@@ -290,7 +294,7 @@ const tabbarJS = `(function () {
     // on this new bar's current tab and would load the page a second time
     var m = window.ctlLens;
     if (went || i === home && m && m.to === home && performance.now() - m.t < 1000) { e.preventDefault(); return; }
-    if (i >= 0 && i !== cur && !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)) { e.preventDefault(); move(cur, i); open(i); }
+    if (i >= 0 && i !== cur && !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)) { e.preventDefault(); if (window.ctlLeave && !ctlLeave()) return; move(cur, i); open(i); }
   });
   addEventListener('pageshow', function (e) { if (e.persisted) { went = false; light(home); slide({ from: home, to: home }); } });
 
@@ -396,6 +400,7 @@ function attrs(from, to) {
 }
 function swap(doc, url, push, y) {
   subs.forEach(function (s) { rm.call(s[0], s[1], s[2], s[3]); }); subs = [];
+  window.ctlUnsaved = null;
   ivs.forEach(ci); tos.forEach(ct); ivs = []; tos = [];
   document.querySelectorAll("dialog[open]").forEach(function (d) { d.close(); });
   if (push) { history.replaceState({ ctl: 1, y: scrollY }, ""); history.pushState({ ctl: 1, y: 0 }, "", url); }
@@ -468,17 +473,26 @@ async function go(url, push, y) {
     st.call(window, warmUp, 600);
   } catch (e) { if (n === busy) location.href = u.href; }
 }
+// Settings with unsaved changes (ctlUnsaved counts them) asks before it is left.
+window.ctlLeave = function () {
+  var n = window.ctlUnsaved ? ctlUnsaved() : 0;
+  if (n && !confirm("Discard " + (n === 1 ? "1 unsaved change?" : n + " unsaved changes?"))) return false;
+  window.ctlUnsaved = null;
+  return true;
+};
 window.ctlGo = function (url) { go(url, true); };
 add.call(document, "click", function (e) {
   var a = e.target.closest && e.target.closest("a[href]");
   if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   if (a.target || a.hasAttribute("download") || a.origin !== location.origin || !pages.test(a.pathname)) return;
   if (a.pathname === here) return;
-  e.preventDefault(); go(a.href, true);
+  e.preventDefault(); if (ctlLeave()) go(a.href, true);
 });
 add.call(window, "popstate", function (e) {
   if (location.pathname === here && !(e.state && e.state.ctl)) return;
   e.stopImmediatePropagation();
+  // the address has changed already: staying puts it back
+  if (location.pathname !== here && !ctlLeave()) { history.pushState({ ctl: 1, y: scrollY }, "", here); return; }
   go(location.href, false, e.state && e.state.y);
 });
 })();</script>
