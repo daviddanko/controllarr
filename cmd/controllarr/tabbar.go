@@ -286,7 +286,10 @@ const tabbarJS = `(function () {
   // a mouse or the keyboard opens a tab with an ordinary click
   bar.addEventListener('click', function (e) {
     var i = tabs.indexOf(e.target.closest('a'));
-    if (went) { e.preventDefault(); return; }
+    // the finger lifts after the page was swapped in under it: that click lands
+    // on this new bar's current tab and would load the page a second time
+    var m = window.ctlLens;
+    if (went || i === home && m && m.to === home && performance.now() - m.t < 1000) { e.preventDefault(); return; }
     if (i >= 0 && i !== cur && !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)) { e.preventDefault(); move(cur, i); open(i); }
   });
   addEventListener('pageshow', function (e) { if (e.persisted) { went = false; light(home); slide({ from: home, to: home }); } });
@@ -407,18 +410,62 @@ function swap(doc, url, push, y) {
   var h = location.hash && document.getElementById(location.hash.slice(1));
   if (h) h.scrollIntoView(); else scrollTo(0, y || 0);
 }
+async function get(href) {
+  var res = await fetch(href, { headers: { "Accept": "text/html" } }), to = new URL(res.url);
+  if (!res.ok || !pages.test(to.pathname) || !/text\/html/.test(res.headers.get("Content-Type") || "")) throw 0;
+  return { text: await res.text(), to: to, t: Date.now() };
+}
+function parse(text) { return new DOMParser().parseFromString(text, "text/html"); }
+// Phones: the other pages are kept ready, so a tap on the tab bar shows one at
+// once instead of after a fetch. They are fetched again while the page is being
+// used, at most every FRESH ms; an older one is still shown at once, then
+// replaced if it has changed.
+var warm = {}, asked = {}, FRESH = 20000, touched = 0;
+function warmUp() {
+  if (innerWidth > 900 || document.hidden) return;
+  Object.keys(icons).forEach(function (p) {
+    if (p === here || Date.now() - (asked[p] || 0) < FRESH) return;
+    var t = asked[p] = Date.now();
+    get(p).then(function (g) { if (p !== here && asked[p] === t) warm[p] = g; }, function () {});
+  });
+}
+["pointerdown", "keydown", "scroll"].forEach(function (type) {
+  add.call(window, type, function (e) {
+    if (type !== "scroll") touched++;
+    if (!(e.target.closest && e.target.closest(".tabbar"))) warmUp();
+  }, { passive: true, capture: true });
+});
+add.call(document, "visibilitychange", warmUp);
+add.call(window, "load", function () { st.call(window, warmUp, 300); });
+// a form or a button here may change what the other pages show
+add.call(document, "submit", function () { warm = {}; asked = {}; });
+async function goWarm(w, u, n) {
+  // one frame first, so the pill sets off before the page is drawn
+  await new Promise(function (ok) { requestAnimationFrame(function () { st.call(window, ok, 0); }); });
+  if (n !== busy) return;
+  swap(parse(w.text), u.pathname, true, 0);
+  var seen = touched;
+  if (Date.now() - w.t > FRESH) {
+    try {
+      var g = await get(u.href);
+      if (n === busy && seen === touched && g.text !== w.text && g.to.pathname === here) swap(parse(g.text), g.to.pathname, false, scrollY);
+    } catch (e) { /* the kept page stays */ }
+  }
+  st.call(window, warmUp, 600);
+}
 async function go(url, push, y) {
-  var u = new URL(url, location.href), n = ++busy;
+  var u = new URL(url, location.href), n = ++busy, w = warm[u.pathname];
   setIcon(u.pathname);
+  // used once: the page may be changed while it is open
+  delete warm[u.pathname]; delete asked[u.pathname];
+  if (w && push && innerWidth <= 900 && !u.search && !u.hash) return goWarm(w, u, n);
   try {
-    var res = await fetch(u.href, { headers: { "Accept": "text/html" } });
-    var to = new URL(res.url);
-    if (!res.ok || !pages.test(to.pathname) || !/text\/html/.test(res.headers.get("Content-Type") || "")) throw 0;
-    var doc = new DOMParser().parseFromString(await res.text(), "text/html");
+    var g = await get(u.href), to = g.to, doc = parse(g.text);
     if (n !== busy) return;
     var dest = to.pathname + to.search + u.hash;
     if (document.startViewTransition && innerWidth > 900) document.startViewTransition(function () { swap(doc, dest, push, y); });
     else swap(doc, dest, push, y);
+    st.call(window, warmUp, 600);
   } catch (e) { if (n === busy) location.href = u.href; }
 }
 window.ctlGo = function (url) { go(url, true); };

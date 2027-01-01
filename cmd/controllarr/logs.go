@@ -244,6 +244,8 @@ input[type=search]:focus { outline: none; border-color: var(--arr); }
   /* timestamp on its own small line, so the message gets the full width */
   .log { padding: .8rem .85rem; line-height: 1.45; }
   .ln:not(.sep) + .ln:not(.sep) { margin-top: .6rem; }
+  /* lines off the screen are not laid out until they are scrolled to */
+  .ln:not(.sep) { content-visibility: auto; contain-intrinsic-size: auto 3.4em; }
   .ln .ts { display: block; margin: 0 0 .05rem; font-size: 11px; }
 }
 ` + tabbarCSS + `</style>
