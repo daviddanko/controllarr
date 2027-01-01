@@ -56,7 +56,7 @@ func TestDeletionsByDay(t *testing.T) {
 	tmpl := template.Must(template.New("").Parse(deletionHTML))
 	for day, deleted := range map[string]bool{"2026-06-09": true, "2026-06-12": false} {
 		var b strings.Builder
-		if err := tmpl.Execute(&b, days[day]); err != nil || strings.Contains(b.String(), `>DELETED<`) != deleted {
+		if err := tmpl.Execute(&b, days[day]); err != nil || strings.Contains(b.String(), `>DELETED<`) != deleted || strings.Contains(b.String(), "r-done") != deleted {
 			t.Errorf("%s: %v %s", day, err, b.String())
 		}
 	}

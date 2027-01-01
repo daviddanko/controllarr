@@ -49,6 +49,11 @@ type deletionRow struct {
 	Done                     bool
 }
 
+// AllDone: everything that day is deleted, nothing is still to come.
+func (d *deletionDay) AllDone() bool {
+	return !slices.ContainsFunc(d.Rows, func(r deletionRow) bool { return !r.Done })
+}
+
 // cleanupRunFor is the daily run that deletes something due at due. An item is
 // queued by a run, a moment after the time set, hence the minute's slack.
 func cleanupRunFor(due, now time.Time) time.Time {
@@ -108,6 +113,6 @@ func deletionsByDay(now time.Time) map[string]*deletionDay {
 }
 
 // deletionHTML sits in the day's heading like the envelope, with the same card.
-const deletionHTML = `<button type="button" class="rem{{if .TV}} r-tv{{end}}{{if .Movie}} r-movie{{end}}" aria-label="Cleanup, {{.When}}"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5h15M9 6.5V5.2a1.7 1.7 0 0 1 1.7-1.7h2.6A1.7 1.7 0 0 1 15 5.2v1.3M6.3 6.5l.9 11.6a2.6 2.6 0 0 0 2.6 2.4h4.4a2.6 2.6 0 0 0 2.6-2.4l.9-11.6"/></svg><template><div class="rm-l">{{range .Rows}}<div class="{{if .TV}}tv{{else}}movie{{end}}"><span class="rm-p">{{if .Poster}}<img src="{{.Poster}}" alt="">{{end}}</span><div><b>{{.Name}}</b>
+const deletionHTML = `<button type="button" class="rem{{if .TV}} r-tv{{end}}{{if .Movie}} r-movie{{end}}{{if .AllDone}} r-done{{end}}" aria-label="Cleanup, {{.When}}{{if .AllDone}}, deleted{{end}}"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5h15M9 6.5V5.2a1.7 1.7 0 0 1 1.7-1.7h2.6A1.7 1.7 0 0 1 15 5.2v1.3M6.3 6.5l.9 11.6a2.6 2.6 0 0 0 2.6 2.4h4.4a2.6 2.6 0 0 0 2.6-2.4l.9-11.6"/></svg><template><div class="rm-l">{{range .Rows}}<div class="{{if .TV}}tv{{else}}movie{{end}}"><span class="rm-p">{{if .Poster}}<img src="{{.Poster}}" alt="">{{end}}</span><div><b>{{.Name}}</b>
 <div class="rm-w">{{if .TV}}<span class="rm-c">{{.What}}</span>{{else}}{{.What}}{{end}}</div>
 <div class="rm-u rm-d"><span class="nw">{{.Size}}</span>{{if .Done}}<span class="rm-del">DELETED</span>{{end}}</div></div></div>{{end}}</div></template></button>`

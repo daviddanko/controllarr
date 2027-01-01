@@ -65,10 +65,16 @@ func TestSentReminders(t *testing.T) {
 	if len(d) != 1 || day == nil || len(day.Rows) != 2 || !day.Rows[0].Users[0].Sent || day.Rows[1].Codes[0].First != "3x05" {
 		t.Errorf("got %+v", day)
 	}
+	if !day.AllDone() {
+		t.Error("all sent, not marked done")
+	}
 	// someone else's is still to come that day: only Ann's line says SENT
 	later := []comingReminder{{At: now.Add(time.Second), User: "Bob", Title: remindTitle{Name: "Film"}}}
 	if day = groupReminders(later, sentReminders, now)[now.Format("2006-01-02")]; !reflect.DeepEqual(day.Rows[0].Users, []reminderUser{{"Ann", true}, {"Bob", false}}) && now.Add(time.Second).Day() == now.Day() {
 		t.Errorf("users %+v", day.Rows[0].Users)
+	}
+	if now.Add(time.Second).Day() == now.Day() && day.AllDone() {
+		t.Error("Bob's is still to come, marked done")
 	}
 	var b strings.Builder
 	if err := template.Must(template.New("").Parse(reminderHTML)).Execute(&b, day); err != nil || !strings.Contains(b.String(), `Ann</span></span><span class="rm-sent">SENT<`) || !strings.Contains(b.String(), `Bob</span></span></div>`) {
