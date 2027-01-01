@@ -135,7 +135,6 @@ func startReminders() {
 		}
 		saved = raw
 	}
-	failing := false
 	for {
 		changed := settingsChanged()
 		wait := time.Until(reminderSlot(time.Now()).AddDate(0, 0, 1))
@@ -150,13 +149,8 @@ func startReminders() {
 				})
 				if err != nil {
 					wait = epEmailRetry
-					if failing { // reported once, not every half hour
-						logSeerrDebug("Seerr email: reminders failed again — %v", err)
-					} else {
-						logError("Seerr email: ERROR sending the weekly reminders — %v (trying again every %s)", err, formatDuration(epEmailRetry))
-					}
+					logError("Seerr email: ERROR sending the weekly reminders — %v (trying again in %s)", err, formatDuration(epEmailRetry))
 				}
-				failing = err != nil
 			}
 		} else {
 			clear(st) // switched on again later, they start from then
