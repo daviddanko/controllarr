@@ -110,14 +110,16 @@ type activePlay struct {
 	lastPoll   time.Time
 	missing    time.Time // when it was first missing; zero: it is there
 	state      string
-	stateSince time.Time // when it last changed state, for "Paused · 14m"
-	gone       bool      // missing from Plex's last session list, or stopped here: off Now playing
-	pollOffset int64     // position at the last poll, ms: watch time is how far it moved
-	offset     int64     // playback position at offsetAt, ms
-	offsetAt   time.Time // when offset was read
-	duration   int64     // ms
-	decision   string    // what the stream is right now; rec keeps the worst seen
-	audioTC    bool      // the same for the sound
+	stateSince time.Time     // when it last changed state, for "Paused · 14m"
+	gone       bool          // missing from Plex's last session list, or stopped here: off Now playing
+	pollOffset int64         // position at the last poll, ms: watch time is how far it moved
+	played     time.Duration // watch time so far; rec has it in whole seconds
+	unspent    time.Duration // time passed that the position hasn't accounted for yet
+	offset     int64         // playback position at offsetAt, ms
+	offsetAt   time.Time     // when offset was read
+	duration   int64         // ms
+	decision   string        // what the stream is right now; rec keeps the worst seen
+	audioTC    bool          // the same for the sound
 }
 
 // setStream notes how the stream is sent now, and on the record the worst it
@@ -225,14 +227,20 @@ func trackHistory(sessions []PlexSession, now time.Time) {
 			ap = &activePlay{rec: rec, lastPoll: now, pollOffset: s.ViewOffset}
 			historyActive[key] = ap
 		} else {
-			// Watched time is how far the position moved since the last poll,
-			// never more than the time that passed: a pause adds nothing, a
-			// seek forward only the real time. The gap is capped so a stalled
-			// poll (Plex down, host asleep) isn't counted as hours.
-			gap := min(now.Sub(ap.lastPoll), 2*sessionInterval)
+			// Watched time is how far the position moved, never more than the
+			// time that passed: a pause adds nothing, a seek forward only the
+			// real time. Time the position didn't account for is kept, as Plex
+			// can be late with it and then jump ahead; a pause drops it.
+			ap.unspent += now.Sub(ap.lastPoll)
 			if moved := time.Duration(s.ViewOffset-ap.pollOffset) * time.Millisecond; moved > 0 {
-				ap.rec.PlayedSec += int64(min(moved, gap).Seconds())
+				moved = min(moved, ap.unspent)
+				ap.unspent -= moved
+				ap.played += moved
+				ap.rec.PlayedSec = int64(ap.played.Seconds())
 			}
+		}
+		if s.Player.State == "paused" {
+			ap.unspent = 0
 		}
 		ap.pollOffset = s.ViewOffset
 		ap.lastPoll, ap.missing, ap.sessionKey, ap.gone = now, time.Time{}, s.SessionKey, false

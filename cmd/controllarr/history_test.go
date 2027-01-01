@@ -279,3 +279,49 @@ func BenchmarkReadHistory(b *testing.B) {
 		})
 	}
 }
+
+// Watch time follows the position, also when Plex is late with it; pauses and
+// seeks don't count.
+func TestWatchedTime(t *testing.T) {
+	oldPath, oldActive := historyPath, historyActive
+	t.Cleanup(func() { historyPath, historyActive = oldPath, oldActive })
+	historyPath = ""
+	type poll struct {
+		after, pos int // seconds since the last poll, position
+		state      string
+	}
+	every := func(n, step, posStep int) (out []poll) { // n polls, the position moving every posStep
+		for i := 1; i <= n; i++ {
+			out = append(out, poll{step, i * step / posStep * posStep, "playing"})
+		}
+		return out
+	}
+	for name, c := range map[string]struct {
+		polls []poll
+		want  int64
+	}{
+		"on time":            {every(20, 30, 30), 600},
+		"uneven":             {[]poll{{30, 20, "playing"}, {30, 60, "playing"}, {30, 80, "playing"}, {30, 120, "playing"}}, 120},
+		"late by minutes":    {every(40, 30, 300), 1200},
+		"pause":              {[]poll{{30, 30, "playing"}, {30, 40, "paused"}, {600, 40, "paused"}, {30, 70, "playing"}}, 70},
+		"seek while playing": {[]poll{{30, 30, "playing"}, {30, 3000, "playing"}, {30, 3030, "playing"}}, 90},
+		"seek after a pause": {[]poll{{30, 30, "playing"}, {600, 30, "paused"}, {30, 3000, "playing"}}, 60},
+		"back":               {[]poll{{30, 30, "playing"}, {30, 0, "playing"}, {30, 30, "playing"}}, 60},
+	} {
+		historyActive = map[string]*activePlay{}
+		now := time.Date(2026, 12, 31, 19, 45, 0, 0, time.UTC)
+		s := PlexSession{Duration: 9326655, RatingKey: "8471", SessionKey: "1"}
+		s.Player.State = "playing"
+		trackHistory([]PlexSession{s}, now)
+		for _, p := range c.polls {
+			now = now.Add(time.Duration(p.after) * time.Second)
+			s.ViewOffset, s.Player.State = int64(p.pos)*1000, p.state
+			trackHistory([]PlexSession{s}, now)
+		}
+		for _, ap := range historyActive {
+			if ap.rec.PlayedSec != c.want {
+				t.Errorf("%s: watched %ds, want %d", name, ap.rec.PlayedSec, c.want)
+			}
+		}
+	}
+}
