@@ -221,7 +221,9 @@ button { border: 0; cursor: pointer; }
 /* what you searched for */
 .t { position: relative; display: flex; gap: 1.3rem; background: var(--surface); border: 1px solid var(--line-soft); border-radius: 10px; margin-top: .9rem; padding: 1.1rem; }
 .t > .art { width: 9rem; flex: none; align-self: flex-start; box-shadow: 0 10px 30px rgba(0, 0, 0, .45); }
-.t > .in { flex: 1; min-width: 0; align-self: center; } .t > .rm { position: absolute; top: .6rem; right: .6rem; }
+.t > .in { flex: 1; min-width: 0; align-self: center; }
+.shut { position: absolute; top: .6rem; right: .6rem; display: grid; place-items: center; width: 1.9rem; height: 1.9rem; border-radius: 99px; color: var(--text-faint); }
+.shut:hover, .shut:focus-visible { background: var(--surface-2); color: var(--text); outline: none; } .shut svg { width: 1.05rem; height: 1.05rem; }
 .name { font-size: 1.3rem; font-weight: 650; line-height: 1.3; padding-right: 2rem; letter-spacing: -.01em; } .name a { text-decoration: none; } .yr { color: var(--text-faint); font-weight: 400; font-size: .75em; }
 .scs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.4rem; max-width: 36rem; margin: 1.1rem 0; }
 .sc > small { display: block; font-size: .76rem; color: var(--text-faint); } .sc b { font-size: 1.35rem; font-weight: 650; line-height: 1.35; font-variant-numeric: tabular-nums; }
@@ -262,7 +264,7 @@ button { border: 0; cursor: pointer; }
 {{if .Criticker}}<div class="sc {{if .CritLikes}}Yes{{else}}No{{end}}"><small>Criticker</small><b>{{.CritOutOf10}}<em>/10</em></b><i><u style="width:{{.Criticker}}%"></u></i></div>{{else if not $.Mine}}<div class="sc"><small>Criticker</small><span class="none">{{if $.CritNote}}{{$.CritNote}}{{else if $.CritIn}}No data yet{{else}}<a href="/settings#taste">Sign in</a>{{end}}</span></div>{{end}}{{end}}</div>
 {{if $.Mine}}<p class="dim">You gave it <b>{{$.Mine}}</b>. That score was not used here.</p>{{end}}
 {{if $.Why}}<div class="why">{{range $.Why}}<span class="{{if .Up}}up{{else}}down{{end}}">{{if .Up}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>{{else}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7l10 10M17 9v8H9"/></svg>{{end}}{{.What}}</span>{{end}}</div>{{end}}</div>
-{{if not $.Mine}}{{template "rm" .}}{{end}}</div>{{end}}
+<a class="shut" href="/taste" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></a></div>{{end}}
 <div id="lists">{{if .Groups}}<p class="key">The percentage is the chance that you would rate it 7 or higher, going by your own IMDb ratings.</p>{{end}}
 {{range .Groups}}<h2>{{.Name}}</h2><div class="grid">{{range .Rows}}{{template "tile" .}}{{end}}</div>{{end}}
 {{if and .Waiting (not (and .MLIn .CritIn))}}<p class="msg">Sign in to {{if not .MLIn}}MovieLens{{if not .CritIn}} and {{end}}{{end}}{{if not .CritIn}}Criticker{{end}} in <a href="/settings#taste">Settings</a> to see what they expect.</p>{{end}}
@@ -275,6 +277,12 @@ button { border: 0; cursor: pointer; }
 document.querySelectorAll("form:not(.rm)").forEach(function (f) {
   f.addEventListener("submit", function () { var b = f.querySelector("button"); setTimeout(function () { b.disabled = true; }); });
 });
+// the card of a search is closed by its X, and gone after a reload
+function shut() { document.querySelector(".t").remove(); document.querySelector(".find input").value = ""; }
+if (document.querySelector(".t")) {
+  history.replaceState(history.state, "", "/taste");
+  document.querySelector(".shut").addEventListener("click", function (e) { e.preventDefault(); shut(); });
+}
 // delete in place: the lists come back without it, its own card goes too
 document.querySelector("main").addEventListener("submit", function (e) {
   var f = e.target;
@@ -288,7 +296,7 @@ document.querySelector("main").addEventListener("submit", function (e) {
   }).then(function (t) {
     var d = new DOMParser().parseFromString(t, "text/html");
     ["lists", "stat"].forEach(function (k) { document.getElementById(k).replaceWith(d.getElementById(k)); });
-    if (card) { card.remove(); document.querySelector(".find input").value = ""; history.replaceState(history.state, "", "/taste"); }
+    if (card) shut();
   }).catch(function () { if (row) row.style.opacity = ""; f.submit(); });
 });
 window.addEventListener("pageshow", function () { document.querySelectorAll("button:disabled").forEach(function (b) { b.disabled = false; }); });
