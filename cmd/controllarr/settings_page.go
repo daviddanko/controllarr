@@ -3,7 +3,10 @@ package main
 import (
 	"html/template"
 	"net/http"
+	"net/url"
 	"strconv"
+
+	"github.com/controllarr/controllarr/cmd/controllarr/taste"
 )
 
 // ── /settings page ────────────────────────────────────────────────────────────
@@ -48,6 +51,7 @@ type stPage struct {
 	Overlays int    // Plex posters with days left on them: Restore posters shows
 	Purged   string // what Restore posters did
 	Version  string // the build running
+	Taste    taste.Accounts
 }
 
 var settingsParts = []struct{ ID, Name string }{
@@ -56,6 +60,7 @@ var settingsParts = []struct{ ID, Name string }{
 	{"calendar", "Calendar"},
 	{"plex", "Plex"},
 	{"cleanup", "Cleanup"},
+	{"taste", "Taste"}, // the sign-ins, which are saved on their own (taste/http.go)
 	{"seerr", "Seerr"},
 	{"qbit", "qBittorrent"},
 	{"prowlarr", "Prowlarr"},
@@ -65,9 +70,20 @@ var settingsParts = []struct{ ID, Name string }{
 }
 
 func handleSettings(w http.ResponseWriter, r *http.Request) {
+	serveSettings(w, r, tasteApp.Accounts())
+}
+
+// showTasteAccounts is the page after a sign-in there that needs a next step.
+func showTasteAccounts(w http.ResponseWriter, r *http.Request, acc taste.Accounts) {
+	get := r.Clone(r.Context())
+	get.Method, get.URL = http.MethodGet, &url.URL{Path: "/settings"}
+	serveSettings(w, get, acc)
+}
+
+func serveSettings(w http.ResponseWriter, r *http.Request, acc taste.Accounts) {
 	var errs map[string]string
 	values := map[string]string{}
-	pg := stPage{Version: version, Path: settingsPath, Saved: r.URL.Query().Get("saved") != "", Purged: r.URL.Query().Get("purged")}
+	pg := stPage{Taste: acc, Version: version, Path: settingsPath, Saved: r.URL.Query().Get("saved") != "", Purged: r.URL.Query().Get("purged")}
 	if cleanupOn {
 		pg.Overlays = overlayCount()
 	}
@@ -125,7 +141,7 @@ func handleSettings(w http.ResponseWriter, r *http.Request) {
 				part.Rows = append(part.Rows, stRow{Label: f.Label, Help: f.Help, Fields: []stField{f}})
 			}
 		}
-		if len(part.Rows) > 0 {
+		if len(part.Rows) > 0 || p.ID == "taste" {
 			pg.Parts = append(pg.Parts, part)
 		}
 	}
@@ -171,6 +187,7 @@ var settingsTmpl = template.Must(template.New("settings").Parse(`<!doctype html>
 /* each part in its Logs colour */
 .p-calendar { --c: #1ea7e0; }
 .p-cleanup  { --c: #ff8a5b; }
+.p-taste    { --c: #8c9bff; }
 .p-seerr    { --c: #b56bff; }
 .p-plex     { --c: #ffd166; }
 .p-qbit     { --c: #2ab7a9; }
@@ -219,11 +236,20 @@ main { max-width: 820px; margin: 0 auto; }
 .part h2 i { display: none; }
 .field { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 18rem); gap: .4rem 1.5rem; align-items: center; padding: .8rem 1.2rem; border-top: 1px solid var(--line-soft); }
 .pbody > .field:first-child { border-top: 0; }
-.field label { font-size: .9rem; font-weight: 600; color: var(--text); }
+.field label, .field .lb { font-size: .9rem; font-weight: 600; color: var(--text); }
 .field .help { display: block; font-size: .78rem; color: var(--text-faint); font-weight: 400; margin-top: .05rem; }
 .box { display: flex; align-items: center; gap: .55rem; }
 /* a switch sits at the right end of its column, where the text boxes end */
 .box:has(> .sw) { justify-content: flex-end; }
+/* a sign-in: its boxes under each other, with its own button */
+.acc, .acc details[open] { flex-direction: column; align-items: stretch; }
+.acc .fx { flex: none; }
+.acc button { border: 0; border-radius: 10px; padding: .45rem 1rem; background: var(--c); color: #14161c; font-size: .88rem; font-weight: 650; cursor: pointer; }
+.acc.in { flex-direction: row; align-items: center; justify-content: flex-end; gap: .9rem; font-size: .88rem; color: #43d492; }
+.acc button.out { background: none; padding: .2rem 0; color: var(--text-faint); font-weight: 500; }
+.acc button.out:hover { color: var(--text); }
+.acc summary { font-size: .8rem; color: var(--text-faint); cursor: pointer; }
+.acc details > :not(summary) { margin-top: .5rem; } .acc details button { width: 100%; }
 /* several boxes on one line: tag · time · or · ratio */
 .field.multi { grid-template-columns: minmax(0, 1fr) auto; }
 /* days · or · ratio add up to the 18rem of a single box, so "Torrent check
@@ -238,7 +264,7 @@ main { max-width: 820px; margin: 0 auto; }
   padding: 0 .65rem; transition: border-color .12s, box-shadow .12s;
 }
 .fx:focus-within { border-color: var(--c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 18%, transparent); }
-.fx input[type=text] {
+.fx input[type=text], .fx input[type=password] {
   flex: 1; min-width: 0; background: none; border: 0; outline: none; padding: .45rem 0;
   color: var(--text); font-size: .9rem; font-variant-numeric: tabular-nums;
 }
@@ -340,6 +366,19 @@ code { font-size: .74rem; color: var(--text-dim); }
 {{range .Parts}}<section class="part p-{{.ID}}" id="{{.ID}}">
 <header><h2><i></i>{{.Name}}</h2></header>
 <div class="pbody">
+{{if eq .ID "taste"}}{{$t := $.Taste}}<div class="field{{if and $t.Err (eq $t.Site "MovieLens")}} bad{{end}}">
+  <div class="lb">MovieLens<span class="help">The rating it expects from you. Import your IMDb ratings at movielens.org first.</span></div>
+  {{if $t.MovieLens}}<div class="box acc in"><span>Signed in</span><button form="t-movielens-out" class="out">Sign out</button></div>
+  {{else}}<div class="box acc"><span class="fx"><input type="text" name="user" form="t-movielens" placeholder="Name or email" aria-label="Name or email" autocomplete="username" spellcheck="false" autocapitalize="off" required></span><span class="fx"><input type="password" name="pass" form="t-movielens" placeholder="Password" aria-label="Password" autocomplete="current-password" spellcheck="false" autocapitalize="off" required></span><button form="t-movielens">Sign in</button></div>{{end}}
+  {{if and $t.Err (eq $t.Site "MovieLens")}}<div class="msg err">{{$t.Err}}</div>{{end}}
+</div>
+<div class="field{{if and $t.Err (eq $t.Site "Criticker")}} bad{{end}}">
+  <div class="lb">Criticker<span class="help">The rating it expects from you. Import your IMDb ratings there first.</span></div>
+  {{if $t.Criticker}}<div class="box acc in"><span>Signed in</span><button form="t-criticker-out" class="out">Sign out</button></div>
+  {{else}}<div class="box acc"><span class="fx"><input type="text" name="user" form="t-criticker" placeholder="Name (not email)" aria-label="Name (not email)" autocomplete="username" spellcheck="false" autocapitalize="off" required></span><span class="fx"><input type="password" name="pass" form="t-criticker" placeholder="Password" aria-label="Password" autocomplete="current-password" spellcheck="false" autocapitalize="off" required></span><button form="t-criticker">Sign in</button><details{{if $t.LinkSent}} open{{end}}><summary>No password? Use an email link</summary><span class="fx"><input type="text" name="user" form="t-sendlink" placeholder="Name (not email)" aria-label="Name (not email)" autocomplete="off" spellcheck="false" autocapitalize="off" required></span><button form="t-sendlink">1. Email me a link</button>{{if $t.LinkSent}}<span class="help">Copy the link from the email without opening it.</span>{{end}}<span class="fx"><input type="text" name="link" form="t-uselink" placeholder="Link from the email" aria-label="Link from the email" autocomplete="off" spellcheck="false" autocapitalize="off" required></span><button form="t-uselink">2. Sign in</button></details></div>{{end}}
+  {{if and $t.Err (eq $t.Site "Criticker")}}<div class="msg err">{{$t.Err}}</div>{{end}}
+</div>
+{{end}}
 {{range .Rows}}{{$multi := .Multi}}<div class="field{{range .Fields}}{{if .Err}} bad{{end}}{{end}}{{if .Multi}} multi{{end}}">
   <label{{if not .Multi}} for="{{(index .Fields 0).Key}}"{{end}}>{{.Label}}{{if .Help}}<span class="help">{{.Help}}</span>{{end}}</label>
   <div class="box">
@@ -358,6 +397,7 @@ code { font-size: .74rem; color: var(--text-dim); }
   <button id="sv">Save</button>
 </div>
 </form>
+<form method="post" action="/settings/taste" id="t-movielens"><input type="hidden" name="do" value="movielens"></form><form method="post" action="/settings/taste" id="t-movielens-out"><input type="hidden" name="do" value="movielens-out"></form><form method="post" action="/settings/taste" id="t-criticker"><input type="hidden" name="do" value="criticker"></form><form method="post" action="/settings/taste" id="t-criticker-out"><input type="hidden" name="do" value="criticker-out"></form><form method="post" action="/settings/taste" id="t-sendlink"><input type="hidden" name="do" value="sendlink"></form><form method="post" action="/settings/taste" id="t-uselink"><input type="hidden" name="do" value="uselink"></form>
 {{if .Overlays}}<form method="post" action="/cleanup/purge-posters" id="purge" onsubmit="return confirm({{printf "Restore the original posters of %d items in Plex and turn off Days-left posters?" .Overlays}})"></form>{{end}}
 <p class="note">Saved in <code>{{if .Path}}{{.Path}}{{else}}settings.json{{end}}</code>{{if not .Path}} (lost on restart: nothing is mounted at /config){{end}}. New links apply after a restart. API keys and the Plex token are set as environment variables.<br>Controllarr {{.Version}}</p>
 </main>

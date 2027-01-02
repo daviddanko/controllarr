@@ -30,3 +30,31 @@ func TestTastePage(t *testing.T) {
 		t.Error("a form from another site:", w.Code)
 	}
 }
+
+func TestTasteSignInsOnSettings(t *testing.T) {
+	h := tasteApp.AccountsHandler("/settings#taste", showTasteAccounts)
+	post := func(body string) *httptest.ResponseRecorder {
+		w, r := httptest.NewRecorder(), httptest.NewRequest("POST", "http://host/settings/taste", strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		h(w, r)
+		return w
+	}
+	b := post("do=movielens&user=&pass=secret1").Body.String() // refused before anything is sent
+	if !strings.Contains(b, "fill in the MovieLens name and password") || strings.Contains(b, "secret1") || !strings.Contains(b, "</html>") {
+		t.Error("a failed sign-in does not say so on Settings")
+	}
+	if w := post("do=criticker-out"); w.Code != 303 || w.Header().Get("Location") != "/settings#taste" {
+		t.Error("sign out:", w.Code)
+	}
+	w := httptest.NewRecorder()
+	renderTaste(w, taste.View{Rated: 60, MLIn: true})
+	if strings.Contains(w.Body.String(), "password") {
+		t.Error("the Taste page still has a sign-in")
+	}
+	// Settings' own form has none of the sign-in boxes: they belong to others
+	w = httptest.NewRecorder()
+	showTasteAccounts(w, httptest.NewRequest("POST", "/settings/taste", nil), taste.Accounts{MovieLens: true})
+	if b := w.Body.String(); strings.Count(b, `name="pass" form="t-criticker"`) != 1 || strings.Contains(b, `name="pass" form="t-movielens"`) {
+		t.Error("the wrong sign-ins show")
+	}
+}

@@ -131,6 +131,7 @@ func main() {
 	http.HandleFunc("/cleanup", handleCleanup)
 	http.HandleFunc("/cleanup/poster", handleCleanupPoster)
 	http.HandleFunc("/cleanup/", handleCleanupAction)
+	http.HandleFunc("/settings/taste", tasteApp.AccountsHandler("/settings#taste", showTasteAccounts))
 	http.HandleFunc(taste.Path, tasteApp.Handler(renderTaste))
 	http.HandleFunc("/", handleCalendar)
 

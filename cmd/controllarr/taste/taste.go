@@ -419,7 +419,6 @@ type View struct {
 	Sites            []Site
 	CritIn, MLIn     bool // signed in
 	CritNote, MLNote string
-	LinkSent         bool
 }
 
 var idRe = regexp.MustCompile(`\btt\d{7,}\b`)

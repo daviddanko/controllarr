@@ -18,7 +18,7 @@ const (
 )
 
 var (
-	errSignedOut = errors.New("the session ended, sign in again below")
+	errSignedOut = errors.New("the session ended, sign in again in Settings")
 	errNoData    = errors.New("no prediction for it yet")
 	errRefused   = errors.New("not accepted") // status 401 or 403
 )

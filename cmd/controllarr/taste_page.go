@@ -130,13 +130,6 @@ th:first-child, td:first-child { padding-left: 1.2rem; } th:last-child, td:last-
 td:first-child { font-weight: 600; } td a { text-decoration: none; } td a:hover { color: var(--accent); }
 .yr { color: var(--text-faint); font-weight: 400; font-size: .85em; }
 
-/* where it all comes from: one row each */
-.src { padding: .9rem 1.2rem; border-top: 1px solid var(--line-soft); }
-.src:first-child { border-top: 0; }
-.src > div { display: flex; justify-content: space-between; gap: 1rem; font-weight: 600; font-size: .92rem; }
-.src > div span { font-weight: 400; color: var(--text-dim); font-size: .85rem; } .src .in { color: #8fe3b0; }
-.src form { margin-top: .6rem; }
-.src summary { margin-top: .6rem; cursor: pointer; }
 @media (max-width: 900px) { html { font-size: 17px; } body { font-size: 16px; } input:not([type=hidden]) { font-size: 16px; } }
 @media (max-width: 640px) {
   body { padding-left: .8rem; padding-right: .8rem; } .topbar { margin-left: -.8rem; margin-right: -.8rem; }
@@ -160,32 +153,23 @@ td:first-child { font-weight: 600; } td a { text-decoration: none; } td a:hover 
 {{with .T}}<div class="card"><div class="name"><a href="https://www.imdb.com/title/{{.ID}}/" target="_blank" rel="noopener noreferrer" style="text-decoration:none">{{.Name}}</a> <span class="yr">{{if .Year}}{{.Year}}{{end}}</span></div>
 <div class="dim">{{.Type}} · IMDb {{.IMDb}} · {{.Votes}} votes</div>
 <div class="says"><div><h3>Chance of a 7 or more</h3>{{if $.Show}}{{template "chance" $.Chance}}{{else}}<small class="none">Too few votes yet</small>{{end}}</div>
-{{with $.Saved}}{{if or .Stars (not $.Mine)}}<div><h3>MovieLens expects</h3>{{if .Stars}}{{template "ml" .}}{{else}}<small class="none">{{if $.MLNote}}{{$.MLNote}}{{else if $.MLIn}}No data yet{{else}}Not signed in{{end}}</small>{{end}}</div>{{end}}
-{{if or .Criticker (not $.Mine)}}<div><h3>Criticker expects</h3>{{if .Criticker}}{{template "crit" .}}{{else}}<small class="none">{{if $.CritNote}}{{$.CritNote}}{{else if $.CritIn}}No data yet{{else}}Not signed in{{end}}</small>{{end}}</div>{{end}}{{end}}</div>
+{{with $.Saved}}{{if or .Stars (not $.Mine)}}<div><h3>MovieLens expects</h3>{{if .Stars}}{{template "ml" .}}{{else}}<small class="none">{{if $.MLNote}}{{$.MLNote}}{{else if $.MLIn}}No data yet{{else}}<a href="/settings#taste">Sign in</a>{{end}}</small>{{end}}</div>{{end}}
+{{if or .Criticker (not $.Mine)}}<div><h3>Criticker expects</h3>{{if .Criticker}}{{template "crit" .}}{{else}}<small class="none">{{if $.CritNote}}{{$.CritNote}}{{else if $.CritIn}}No data yet{{else}}<a href="/settings#taste">Sign in</a>{{end}}</small>{{end}}</div>{{end}}{{end}}</div>
 {{if $.Mine}}<p>You gave it <b>{{$.Mine}}</b>. That score was not used here.</p>{{end}}
 {{if $.Early}}<p class="dim">Still early: the IMDb score may change.</p>{{end}}
 {{if $.Why}}<div class="why">{{range $.Why}}<span{{if not .Up}} class="down"{{end}}><b>{{if .Up}}▲{{else}}▼{{end}}</b> {{.What}}</span>{{end}}</div>{{end}}</div>{{end}}
 
 {{if .Waiting}}<h2>Will you like these?</h2><p class="dim">Watch them, rate them on IMDb and upload a fresh export. Yes means a 7 or more.</p>
-<div class="card flush"><table><tr><th>Title<th>Controllarr<th>MovieLens<th>Criticker</tr>{{range .Waiting}}<tr><td><a href="/taste?q={{.ID}}">{{.Name}}</a> <span class="yr">{{if .Year}}{{.Year}}{{end}}</span><td>{{template "ours" .}}<td>{{template "ml" .}}<td>{{template "crit" .}}</tr>{{end}}</table></div>{{end}}
+<div class="card flush"><table><tr><th>Title<th>Controllarr<th>MovieLens<th>Criticker</tr>{{range .Waiting}}<tr><td><a href="/taste?q={{.ID}}">{{.Name}}</a> <span class="yr">{{if .Year}}{{.Year}}{{end}}</span><td>{{template "ours" .}}<td>{{template "ml" .}}<td>{{template "crit" .}}</tr>{{end}}</table></div>{{if not (and .MLIn .CritIn)}}<p class="msg">Sign in to {{if not .MLIn}}MovieLens{{if not .CritIn}} and {{end}}{{end}}{{if not .CritIn}}Criticker{{end}} on <a href="/settings#taste">Settings</a> for their side of it.</p>{{end}}{{end}}
 
 {{if .Done}}<h2>How it did</h2><p class="dim">Right on {{.TasteOK}} of {{len .Done}}. The IMDb score alone: {{.RawOK}}.{{range .Sites}}<br>On the {{.N}} with a {{.Name}} score: {{.Name}} {{.OK}}, Controllarr {{.TasteOK}}, IMDb alone {{.RawOK}}.{{end}}</p>
 <div class="card flush"><table><tr><th>Title<th>Controllarr<th>MovieLens<th>Criticker<th>You</tr>{{range .Done}}<tr><td><a href="/taste?q={{.ID}}">{{.Name}}</a> <span class="yr">{{if .Year}}{{.Year}}{{end}}</span><td>{{template "ours" .}}<td>{{template "ml" .}}<td>{{template "crit" .}}<td><b>{{.Mine}}</b></tr>{{end}}</table></div>{{end}}
 
-<h2>{{if .Rated}}Sources{{else}}Will you like a movie?{{end}}</h2>
+<h2>{{if .Rated}}Your ratings{{else}}Will you like a movie?{{end}}</h2>
 {{if not .Rated}}<p class="dim">Controllarr learns it from your own IMDb ratings. On IMDb, open Your ratings, choose Export, and upload the file here.</p>{{end}}
-<div class="card flush">
-<div class="src"><div>IMDb ratings<span>{{if .Rated}}{{.Rated}} ratings{{end}}</span></div>
-<form method="post" action="/taste" enctype="multipart/form-data"><input type="file" name="file" accept=".csv" aria-label="IMDb export" required><button>Upload</button></form></div>
-{{if .Rated}}<div class="src"><div>MovieLens{{if .MLIn}}<span class="in">Signed in</span>{{end}}</div>
-{{if not .MLIn}}<p class="dim">Import your IMDb ratings at movielens.org first. Your password is passed on to MovieLens and not saved.</p>
-<form method="post" action="/taste"><input type="hidden" name="do" value="movielens"><input name="user" placeholder="Name or email" aria-label="MovieLens name or email" autocomplete="username" required><input type="password" name="pass" placeholder="Password" aria-label="MovieLens password" autocomplete="current-password" required><button>Sign in</button></form>{{end}}</div>
-<div class="src"><div>Criticker{{if .CritIn}}<span class="in">Signed in</span>{{end}}</div>
-{{if not .CritIn}}<p class="dim">Your password is passed on to Criticker and not saved.</p>
-<form method="post" action="/taste"><input type="hidden" name="do" value="criticker"><input name="user" placeholder="Name (not email)" aria-label="Criticker name" autocomplete="username" required><input type="password" name="pass" placeholder="Password" aria-label="Criticker password" autocomplete="current-password" required><button>Sign in</button></form>
-<details{{if .LinkSent}} open{{end}}><summary class="dim">No password? Use an email link</summary>
-<form method="post" action="/taste"><input type="hidden" name="do" value="sendlink"><input name="user" placeholder="Criticker name" aria-label="Criticker name" required><button>1. Email me a link</button></form>
-<form method="post" action="/taste"><input type="hidden" name="do" value="uselink"><input name="link" placeholder="Link from the email, copied without opening it" aria-label="Link from the email" autocomplete="off" required><button>2. Sign in</button></form></details>{{end}}</div>{{end}}
+{{if .Rated}}<p class="dim">Learned from {{.Rated}} ratings. Upload a fresh IMDb export to add new ones.</p>{{end}}
+<div class="card">
+<form method="post" action="/taste" enctype="multipart/form-data"><input type="file" name="file" accept=".csv" aria-label="IMDb export" required><button>Upload</button></form>
 </div>
 </main>
 <script>
