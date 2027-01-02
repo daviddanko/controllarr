@@ -12,7 +12,7 @@ import (
 // ── Sidebar, phone tab bar, and the header height all pages share ─────────────
 //
 // Wider than 900px every page has the same sidebar on the left: the name, the
-// five pages with their icons, and nothing else: a page's own filters or
+// six pages with their icons, and nothing else: a page's own filters or
 // sections live on the page itself (History's and Cleanup's in a closed panel
 // at the top). It is the page's
 // <aside class="side rail">, opened with railHead(page). Narrower screens (≤900px) get
@@ -142,7 +142,7 @@ aside.rail { view-transition-name: rail; }
 
   /* the lens under the current tab */
   .tabbar .lens {
-    display: block; position: absolute; left: 4px; top: 4px; bottom: 4px; width: calc((100% - 8px) / 5);
+    display: block; position: absolute; left: 4px; top: 4px; bottom: 4px; width: calc((100% - 8px) / var(--n));
     transform: translateX(calc(var(--i) * 100%)); border-radius: 999px; pointer-events: none;
   }
   .tabbar .lens::before {
@@ -162,7 +162,7 @@ aside.rail { view-transition-name: rail; }
   .tabbar a span { height: 14px; transition: opacity .3s; }
   .tabbar a.on { color: #14161c; } /* like the sidebar's current page */
   /* the current icon is filled in */
-  .tabbar a.on :is(rect, circle), .tabbar a.on[href="/cleanup"] path { fill: currentColor; fill-opacity: .2; }
+  .tabbar a.on :is(rect, circle), .tabbar a.on:is([href="/cleanup"], [href="/taste"]) path { fill: currentColor; fill-opacity: .2; }
 
   /* scrolling down: smaller, icons only, every tab still one tap away.
      Only transforms and opacity, so bar, pill and icons move as one piece and
@@ -191,6 +191,7 @@ var tabbarPages = []struct{ path, label, color, icon string }{
 	{"/calendar", "Calendar", "#1ea7e0", `<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>`},
 	{"/history", "History", "#ffd166", `<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>`},
 	{"/cleanup", "Cleanup", "#ff8a5b", `<path d="M4.5 6.5h15M9 6.5V5.2a1.7 1.7 0 0 1 1.7-1.7h2.6A1.7 1.7 0 0 1 15 5.2v1.3M6.3 6.5l.9 11.6a2.6 2.6 0 0 0 2.6 2.4h4.4a2.6 2.6 0 0 0 2.6-2.4l.9-11.6"/>`},
+	{"/taste", "Taste", "#8c9bff", `<path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.3 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10Z"/>`},
 	{"/logs", "Logs", "#6ed8a3", `<path d="M5 6.5h14M5 12h14M5 17.5h9"/>`},
 	{"/settings", "Settings", "#ff6b6b", `<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>`},
 }
@@ -203,7 +204,7 @@ func tabbarHTML(active string) string {
 			at = i
 		}
 	}
-	b.WriteString(`<div class="tabedge"></div><nav class="tabbar" aria-label="Pages"><i class="lens" style="--i:` + strconv.Itoa(at) + `"></i>`)
+	b.WriteString(`<div class="tabedge"></div><nav class="tabbar" aria-label="Pages" style="--n:` + strconv.Itoa(len(tabbarPages)) + `"><i class="lens" style="--i:` + strconv.Itoa(at) + `"></i>`)
 	for _, p := range tabbarPages {
 		cls := ""
 		if p.path == active {
@@ -216,8 +217,8 @@ func tabbarHTML(active string) string {
 	// Fetch the other pages in the background, and render one fully as soon as
 	// the pointer rests on its link, so a click shows it at once (Chrome, Edge;
 	// other browsers ignore it).
-	b.WriteString(`<script type="speculationrules">{"prefetch":[{"source":"list","urls":["/calendar","/history","/cleanup","/logs","/settings"]}],` +
-		`"prerender":[{"source":"list","urls":["/calendar","/history","/cleanup","/logs","/settings"],"eagerness":"moderate"}]}</script>`)
+	b.WriteString(`<script type="speculationrules">{"prefetch":[{"source":"list","urls":["/calendar","/history","/cleanup","/taste","/logs","/settings"]}],` +
+		`"prerender":[{"source":"list","urls":["/calendar","/history","/cleanup","/taste","/logs","/settings"],"eagerness":"moderate"}]}</script>`)
 	return b.String()
 }
 
@@ -255,8 +256,8 @@ const tabbarJS = `(function () {
   // dragged along the bar, and the tab it is let go on opens.
   var drag = null;
   function spot(e) {
-    var r = bar.getBoundingClientRect(), w = (r.width - 8) / 5;
-    return Math.max(0, Math.min(4, (e.clientX - r.left - 4) / w - .5));
+    var r = bar.getBoundingClientRect(), w = (r.width - 8) / tabs.length;
+    return Math.max(0, Math.min(tabs.length - 1, (e.clientX - r.left - 4) / w - .5));
   }
   bar.addEventListener('pointerdown', function (e) {
     var i = tabs.indexOf(e.target.closest('a'));
@@ -345,6 +346,7 @@ var dialColors = map[string][2]string{
 	"/calendar": {"#3cc3ee", "#1a8fd6"}, // Ocean: around the sky blue of its button
 	"/history":  {"#ffdc5a", "#ffab45"}, // Honey: Ember, but yellower at the bottom
 	"/cleanup":  {"#ffa06a", "#ff7544"}, // Tangerine: around the coral of its button
+	"/taste":    {"#a9b4ff", "#6d78f5"}, // Periwinkle: around its button
 	"/logs":     {"#86efa0", "#2cc98a"}, // Mint, without the yellow at the top
 	"/settings": {"#ff7b7b", "#e8364f"}, // Ruby: the tab red into crimson
 }
@@ -385,7 +387,7 @@ function setIcon(path) {
   var l = icons[path] && document.querySelector('link[rel="icon"][type="image/svg+xml"]');
   if (l && l.getAttribute("href") !== icons[path]) l.setAttribute("href", icons[path]);
 }
-var pages = /^\/(calendar|history|cleanup|logs|settings)$/, here = location.pathname, busy = 0;
+var pages = /^\/(calendar|history|cleanup|taste|logs|settings)$/, here = location.pathname, busy = 0;
 history.scrollRestoration = "manual";
 if (!history.state) history.replaceState({ ctl: 1, y: 0 }, "");
 function rerun(s) {

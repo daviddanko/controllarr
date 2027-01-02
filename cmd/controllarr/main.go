@@ -7,6 +7,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"github.com/controllarr/controllarr/cmd/controllarr/taste"
 )
 
 const triggerPort = "5678"
@@ -45,6 +47,7 @@ func main() {
 	setupInterest()
 	setupEpisodeEmails()
 	setupSentReminders()
+	setupTaste()
 	go logEmailsOn()
 	go startReminders()
 	go startTranscodeEmails()
@@ -128,6 +131,7 @@ func main() {
 	http.HandleFunc("/cleanup", handleCleanup)
 	http.HandleFunc("/cleanup/poster", handleCleanupPoster)
 	http.HandleFunc("/cleanup/", handleCleanupAction)
+	http.HandleFunc(taste.Path, tasteApp.Handler(renderTaste))
 	http.HandleFunc("/", handleCalendar)
 
 	logInfo("Controllarr: listening — port %s", triggerPort)

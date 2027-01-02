@@ -24,6 +24,7 @@ const (
 	colorSky    = "\033[38;5;38m"  // Calendar (its tab blue)
 	colorNtfy   = "\033[38;5;42m"  // ntfy
 	colorPurple = "\033[38;5;135m" // Seerr
+	colorPeri   = "\033[38;5;111m" // Taste
 )
 
 func logInfo(format string, args ...interface{}) {
@@ -101,6 +102,10 @@ func logNtfy(format string, args ...interface{}) {
 
 func logCalendar(format string, args ...interface{}) {
 	log.Printf(colorSky+format+colorReset, args...)
+}
+
+func logTaste(format string, args ...interface{}) {
+	log.Printf(colorPeri+"Taste: "+format+colorReset, args...)
 }
 
 // ── File logging ──────────────────────────────────────────────────────────────

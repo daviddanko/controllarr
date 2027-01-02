@@ -18,7 +18,7 @@ const logsDefaultTail = 2000
 type logLine struct {
 	TS  string // "2026/08/27 17:35:44"
 	Msg string
-	Lvl string // css class: err | cleanup | seerr | prowlarr | plex | qbit | arr | calendar | ntfy | info
+	Lvl string // css class: err | cleanup | seerr | taste | prowlarr | plex | qbit | arr | calendar | ntfy | info
 }
 
 // classifyLogLine mirrors the colour each log* helper applies in logging.go.
@@ -36,6 +36,8 @@ func classifyLogLine(msg string) string {
 		return "calendar"
 	case strings.HasPrefix(msg, "Seerr email:"):
 		return "seerr"
+	case strings.HasPrefix(msg, "Taste:"):
+		return "taste"
 	case strings.HasPrefix(msg, "Cleanup:"):
 		return "cleanup"
 	case strings.Contains(msg, "Prowlarr"):
@@ -166,6 +168,7 @@ var logsTmpl = template.Must(template.New("logs").Parse(`<!doctype html>
   --calendar:  #1ea7e0;
   --seerr:     #b56bff;
   --ntfy:      #43d492;
+  --taste:     #8c9bff;
   --info:      #6ea8ff;
 }
 * { box-sizing: border-box; }
@@ -227,6 +230,7 @@ input[type=search]:focus { outline: none; border-color: var(--arr); }
 .ln.arr      { color: var(--arr); }
 .ln.calendar { color: var(--calendar); }
 .ln.seerr    { color: var(--seerr); }
+.ln.taste    { color: var(--taste); }
 .ln.ntfy     { color: var(--ntfy); }
 .ln.info     { color: var(--info); }
 /* the startup divider: a real rule, so it never wraps into broken dashes */

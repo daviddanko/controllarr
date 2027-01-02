@@ -59,6 +59,9 @@ It runs daily at `cleanup.time`. Deleting removes movies from Radarr, and season
 
 **New seasons on request:** list the users who follow shows to the end in `cleanup.new_seasons_for` (*Automatic new seasons* under Seerr on `/settings`). Shows they requested stay in Sonarr, and each new season is requested in Seerr in their name, so Cleanup treats it like any season they requested (even when Seerr refuses the request because Sonarr already monitors the season). A show nobody requested (added in Sonarr by hand) counts as the first listed user's. To stop following a show, delete or unmonitor it in Sonarr. Everyone else requests each season in Seerr: once the last season on disk is deleted, the show leaves Sonarr, even if it's still running, and a new request adds it back. With nobody listed, every emptied show leaves, and Sonarr's own new-season settings are left alone.
 
+### Taste — will I like it?
+`/taste` learns from your own IMDb ratings and gives the chance that you'd give a movie a 7 or more. Upload your IMDb ratings export there to turn it on. Sign in to [MovieLens](https://movielens.org) (after importing the same export there) to see the rating it expects from you too. Movies in the calendar show both on their card.
+
 ### qBittorrent — replaces qbit_manage
 Every few hours, applies share limits and removes torrents past their ratio or seed time, or that their tracker calls unregistered on two runs in a row (with no other tracker still working). Tag a torrent `long` (90 days) or `short` (60 hours) for other limits. `POST /qbit/tag` runs it now. (If you want more than that, use [qbit_manage](https://github.com/StuffAnThings/qbit_manage).)
 
@@ -66,9 +69,9 @@ Every few hours, applies share limits and removes torrents past their ratio or s
 Set `ntfy.url`, then pick what you get under **Notifications** on `/settings`: movie upgrades, episode upgrades, transcodes and errors (on by default), what Cleanup added or deleted (off by default). Errors include Prowlarr, Plex or qBittorrent being down for a few minutes, and coming back.
 
 ### Settings, pages and logs
-`/settings` changes nearly everything live and writes it back to `settings.json`; secrets stay in the env. `/calendar`, `/history`, `/cleanup`, `/logs` and `/settings` share a sidebar (a tab bar on phones). There's no login, so keep it on your LAN or behind your reverse proxy.
+`/settings` changes nearly everything live and writes it back to `settings.json`; secrets stay in the env. `/calendar`, `/history`, `/cleanup`, `/taste`, `/logs` and `/settings` share a sidebar (a tab bar on phones). There's no login, so keep it on your LAN or behind your reverse proxy.
 
-Everything lives in `/config`: `controllarr.log` (30 days, also at `/logs`), `settings.json`, `interested.json`, `episode-emails.json`, `tracks.json`, `cleanup/` and `history/`.
+Everything lives in `/config`: `controllarr.log` (30 days, also at `/logs`), `settings.json`, `interested.json`, `episode-emails.json`, `tracks.json`, `cleanup/`, `history/` and `taste/`.
 
 ---
 

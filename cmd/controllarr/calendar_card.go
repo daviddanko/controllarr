@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/controllarr/controllarr/cmd/controllarr/taste"
 )
 
 // ── Details card ──────────────────────────────────────────────────────────────
@@ -178,6 +180,7 @@ type detailsCard struct {
 	Link         string
 	Key          string       // who is also interested: see interested.go
 	People       []cardPerson // nobody: not shown
+	Taste        *taste.Check // will you like it; nil: nothing known
 }
 
 // row adds a line, unless there is nothing to say.
@@ -571,6 +574,7 @@ func handleCalendarCard(w http.ResponseWriter, r *http.Request) {
 		var credits []radarrCredit
 		if m, credits, err = getMovie(movie); err == nil {
 			card = buildMovieCard(m, credits, moviePage(m.TmdbID), time.Now())
+			card.Taste = tasteApp.Saved(m.ImdbID)
 			if m.MovieFile == nil && m.TmdbID != 0 { // once it's here there's nothing left to tell
 				card.addInterest(interestMovie(m.TmdbID))
 			}
@@ -602,12 +606,15 @@ func handleCalendarCard(w http.ResponseWriter, r *http.Request) {
 // prewarmCards fetches the slow parts ahead, one title at a time, so a card opens at once.
 func prewarmCards(entries []calEntry) {
 	cardUsers()
+	var movies []taste.Movie
+	defer func() { tasteApp.Want(movies) }()
 	done := map[int]bool{}
 	for _, e := range entries {
 		switch {
 		case e.Source == "movie" && e.PosterID > 0:
 			if m, _, err := getMovie(strconv.Itoa(e.PosterID)); err == nil {
 				moviePage(m.TmdbID)
+				movies = append(movies, taste.Movie{ID: m.ImdbID, Name: m.Title, Year: m.Year})
 			}
 		case e.Source == "tv" && !done[e.TmdbID]:
 			done[e.TmdbID] = true
@@ -622,6 +629,7 @@ var cardTmpl = template.Must(template.New("card").Parse(`<div class="mc-t">{{.Ti
 {{range .People}}<button type="button" data-user="{{.ID}}" aria-pressed="{{.On}}"{{if .Note}} data-note="{{.Name}}: {{.Note}}"{{end}}>{{.Name}}</button>{{end}}
 <div class="mc-in" role="status"></div></div></details>{{end}}
 {{if or .IMDb .Tomatoes}}<div class="mc-r">{{if .IMDb}}<a{{if .IMDbLink}} href="{{.IMDbLink}}"{{end}} target="_blank" rel="noopener noreferrer"><b class="imdb">IMDb</b>{{.IMDb}}</a>{{end}}{{if .Tomatoes}}<a href="{{.TomatoesLink}}" target="_blank" rel="noopener noreferrer"><span role="img" aria-label="Rotten Tomatoes">🍅</span>{{.Tomatoes}}</a>{{end}}</div>{{end}}
+{{with .Taste}}<a class="mc-w" href="/taste?q={{.ID}}" title="Will I like it?">{{if not .NoTaste}}<b class="{{.Verdict}}">{{.Verdict}}</b>{{.Percent}}%{{end}}{{if .Stars}}<span>MovieLens <i>{{.MLOutOf10}}</i></span>{{end}}{{if .Criticker}}<span>Criticker <i>{{.CritOutOf10}}</i></span>{{end}}</a>{{end}}
 {{if .Episodes}}<div class="mc-e">{{range .Episodes}}<div><b{{if .Kind}} class="{{.Kind}}"{{end}}>{{.Code}}</b>{{.Title}}</div>{{end}}{{if .More}}<div class="more">+{{.More}} more</div>{{end}}</div>{{end}}
 {{if .Overview}}<p class="mc-o">{{.Overview}}</p>{{end}}
 {{if .Rows}}<dl>{{range .Rows}}<dt>{{.Label}}</dt><dd>{{.Value}}</dd>{{end}}</dl>{{end}}
@@ -646,6 +654,13 @@ const cardCSS = `
 .mc-r a { display: inline-flex; align-items: center; gap: .35rem; color: inherit; text-decoration: none; transition: transform .15s ease; }
 .mc-r a[href]:hover, .mc-r a[href]:focus-visible { transform: scale(1.18); }
 .mc-r .imdb { background: #f5c518; color: #14161c; border-radius: 4px; padding: 0 .3rem; font-size: .64rem; font-weight: 800; line-height: 1.6; }
+/* will you like it: the chance of a 7 or more, and the ratings other sites expect from you */
+.mc-w { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .45rem; margin-top: .5rem; color: inherit; text-decoration: none; font-weight: 650; font-variant-numeric: tabular-nums; }
+.mc-w b { border-radius: 4px; padding: 0 .4rem; font-size: .68rem; font-weight: 750; line-height: 1.6; }
+.mc-w .Yes { background: #1f4a33; color: #8fe3b0; } .mc-w .Maybe { background: #4d4120; color: #f2d27a; } .mc-w .No { background: #532a2d; color: #ffaaa8; }
+.mc-w span { color: var(--text-faint); font-weight: 500; margin-left: .35rem; }
+.mc-w span:first-child { margin-left: 0; }
+.mc-w i { font-style: normal; font-weight: 650; color: var(--text); }
 .mc-e { margin-top: .55rem; font-weight: 600; }
 .mc-e b { color: var(--ep-mid); font-weight: 700; margin-right: .5rem; font-variant-numeric: tabular-nums; }
 .mc-e b.premiere { color: var(--ep-pre); }
