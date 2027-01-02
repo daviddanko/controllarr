@@ -61,3 +61,23 @@ func TestTasteSignInsOnSettings(t *testing.T) {
 		t.Error("the wrong sign-ins show")
 	}
 }
+
+func TestMixTitles(t *testing.T) {
+	m := []taste.Title{{ID: "tt0000001", Name: "Severance Pay"}, {ID: "", Name: "No id"}, {ID: "tt0000002", Name: "Severance"}}
+	s := []taste.Title{{ID: "tt0000003", Name: "Severance"}, {ID: "tt0000004", Name: "Other"}}
+	got := ""
+	for _, x := range mixTitles("severance", m, s) {
+		got += x.ID[8:]
+	}
+	if got != "3214" {
+		t.Error("order:", got)
+	}
+}
+
+func TestTasteShow(t *testing.T) {
+	x := tasteShow(sonarrCardSeries{ImdbID: "tt0000003", Title: "Some Show (2026)", Year: 2026, Genres: []string{"Drama", "Mini-Series"}, Ratings: radarrRating{Value: 8.1, Votes: 5000},
+		Images: []arrImage{{"banner", "https://artworks.thetvdb.com/b.jpg"}, {"poster", "https://artworks.thetvdb.com/p.jpg"}}})
+	if x.Name != "Some Show" || x.Type != "TV Mini Series" || x.Votes != 5000 || taste.Art(x.Poster) != "https://artworks.thetvdb.com/p_t.jpg" {
+		t.Errorf("%+v", x)
+	}
+}

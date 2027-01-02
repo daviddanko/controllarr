@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/controllarr/controllarr/cmd/controllarr/taste"
 )
@@ -17,58 +18,123 @@ import (
 //
 // The work is in the taste package; this is its page. It does nothing, and
 // fetches nothing, until an IMDb export is uploaded on Settings. Movies and their
-// IMDb scores come from Radarr.
+// IMDb scores come from Radarr, shows from Sonarr.
 
 var tasteApp = taste.New("", tasteSource, func(string, ...any) {})
 
 var tasteSource = taste.Source{
-	Movie: func(id string) (taste.Title, error) {
-		var m radarrMovie
-		if err := tasteRadarr("/api/v3/movie/lookup/imdb?imdbId="+url.QueryEscape(id), &m); err != nil {
-			return taste.Title{}, err
+	Find: func(id string) (taste.Title, error) {
+		c, q, failed := conf(), url.QueryEscape(id), error(nil)
+		if c.RadarrURL == "" && c.SonarrURL == "" {
+			return taste.Title{}, errNoArr
 		}
-		if m.Title == "" || m.Year == 0 || len(m.Genres) == 0 && m.Runtime == 0 { // a show: an empty movie with its score
-			return taste.Title{}, taste.ErrUnknown
+		if c.RadarrURL != "" {
+			var m radarrMovie
+			failed = arrGet(c.RadarrURL, c.RadarrAPIKey, "/api/v3/movie/lookup/imdb?imdbId="+q, &m)
+			if failed == nil && m.Title != "" && m.Year != 0 && (len(m.Genres) > 0 || m.Runtime > 0) { // a show is an empty movie with its score
+				m.ImdbID = id
+				return tasteTitle(m), nil
+			}
 		}
-		m.ImdbID = id
-		return tasteTitle(m), nil
+		if c.SonarrURL != "" {
+			var ss []sonarrCardSeries
+			if err := arrGet(c.SonarrURL, c.SonarrAPIKey, "/api/v3/series/lookup?term=imdb:"+q, &ss); err != nil {
+				failed = err
+			} else if failed != nil && failed.Error() == "status 500" {
+				failed = nil // Radarr's answer to what is not a movie, like an episode
+			}
+			for _, s := range ss {
+				if s.ImdbID == id {
+					return tasteShow(s), nil
+				}
+			}
+		}
+		if failed != nil {
+			return taste.Title{}, lookupFailed(failed)
+		}
+		return taste.Title{}, taste.ErrUnknown
 	},
 	Search: func(name string) ([]taste.Title, error) {
-		var ms []radarrMovie
-		if err := tasteRadarr("/api/v3/movie/lookup?term="+url.QueryEscape(name), &ms); err != nil {
-			return nil, err
+		c, q := conf(), url.QueryEscape(name)
+		if c.RadarrURL == "" && c.SonarrURL == "" {
+			return nil, errNoArr
 		}
-		var out []taste.Title
+		var ms []radarrMovie
+		var ss []sonarrCardSeries
+		var mErr, sErr error
+		var wg sync.WaitGroup
+		if c.RadarrURL != "" {
+			wg.Go(func() { mErr = arrGet(c.RadarrURL, c.RadarrAPIKey, "/api/v3/movie/lookup?term="+q, &ms) })
+		}
+		if c.SonarrURL != "" {
+			wg.Go(func() { sErr = arrGet(c.SonarrURL, c.SonarrAPIKey, "/api/v3/series/lookup?term="+q, &ss) })
+		}
+		wg.Wait()
+		var movies, shows []taste.Title
 		for _, m := range ms {
-			if imdbLink(m.ImdbID) != "" {
-				out = append(out, tasteTitle(m))
-			}
+			movies = append(movies, tasteTitle(m))
+		}
+		for _, s := range ss {
+			shows = append(shows, tasteShow(s))
+		}
+		out := mixTitles(name, movies, shows)
+		if err := cmp.Or(mErr, sErr); err != nil && len(out) == 0 {
+			return nil, lookupFailed(err)
 		}
 		return out, nil
 	},
 }
 
-func tasteRadarr(path string, out any) error {
-	c := conf()
-	if c.RadarrURL == "" {
-		return errors.New("this needs Radarr: add it in Settings")
+var errNoArr = errors.New("this needs Radarr or Sonarr: add them in Settings")
+
+func lookupFailed(err error) error {
+	logTaste("lookup failed — %v", err)
+	return errors.New("Radarr or Sonarr could not look it up, try again later")
+}
+
+// mixTitles takes movies and shows in turn, those called exactly name first.
+func mixTitles(name string, movies, shows []taste.Title) []taste.Title {
+	var out []taste.Title
+	for i := range max(len(movies), len(shows)) {
+		for _, l := range [][]taste.Title{movies, shows} {
+			if i < len(l) && imdbLink(l[i].ID) != "" {
+				out = append(out, l[i])
+			}
+		}
 	}
-	if err := arrGet(c.RadarrURL, c.RadarrAPIKey, path, out); err != nil {
-		logTaste("Radarr lookup failed — %v", err)
-		return errors.New("Radarr could not look it up, check the link or try again later")
+	other := func(t taste.Title) int {
+		if n, _ := splitYear(t.Name); strings.EqualFold(n, name) {
+			return 0
+		}
+		return 1
 	}
-	return nil
+	slices.SortStableFunc(out, func(a, b taste.Title) int { return other(a) - other(b) })
+	return out
 }
 
 func tasteTitle(m radarrMovie) taste.Title {
-	t := taste.Title{ID: m.ImdbID, Name: m.Title, Type: "Movie", Year: m.Year, Mins: m.Runtime, Genres: m.Genres, IMDb: m.Ratings.Imdb.Value, Votes: m.Ratings.Imdb.Votes}
-	for _, i := range m.Images {
-		if i.CoverType == "poster" && strings.HasPrefix(i.RemoteURL, "https://image.tmdb.org/") {
-			t.Poster = i.RemoteURL
-			break
-		}
+	return taste.Title{ID: m.ImdbID, Name: m.Title, Type: "Movie", Year: m.Year, Mins: m.Runtime, Genres: m.Genres,
+		IMDb: m.Ratings.Imdb.Value, Votes: m.Ratings.Imdb.Votes, Poster: tastePoster(m.Images, "https://image.tmdb.org/")}
+}
+
+// tasteShow: Sonarr's score for a show is IMDb's. The types are as in IMDb's export.
+func tasteShow(s sonarrCardSeries) taste.Title {
+	name, _ := splitYear(s.Title)
+	t := taste.Title{ID: s.ImdbID, Name: name, Type: "TV Series", Year: s.Year, Mins: s.Runtime, Genres: s.Genres,
+		IMDb: s.Ratings.Value, Votes: s.Ratings.Votes, Poster: tastePoster(s.Images, "https://artworks.thetvdb.com/")}
+	if slices.Contains(s.Genres, "Mini-Series") {
+		t.Type = "TV Mini Series"
 	}
 	return t
+}
+
+func tastePoster(images []arrImage, site string) string {
+	for _, i := range images {
+		if i.CoverType == "poster" && strings.HasPrefix(i.RemoteURL, site) {
+			return i.RemoteURL
+		}
+	}
+	return ""
 }
 
 func setupTaste() {
@@ -119,6 +185,7 @@ func groupTaste(v taste.View) tastePage {
 			c.Check = *v.Saved
 		}
 		c.Mine, c.ID, c.Name, c.Year, c.IMDb, c.Votes, c.Poster = v.Mine, t.ID, t.Name, t.Year, t.IMDb, t.Votes, t.Poster
+		c.Show = t.Type != "Movie"
 		c.Taste, c.NoTaste = v.Chance, !v.Show
 		if v.Mine > 0 || len(c.Why) == 0 {
 			c.Why = v.Why
@@ -151,10 +218,10 @@ var tasteTmpl = template.Must(template.New("taste").Funcs(template.FuncMap{"art"
 <div class="l1" title="{{.Name}}">{{.Name}}</div><div class="l2">{{if .Mine}}<span>You <b class="me">{{.Mine}}</b></span>{{end}}{{if .Stars}}<span>MovieLens <b>{{.MLOutOf10}}</b></span>{{end}}{{if .Criticker}}<span>Criticker <b>{{.CritOutOf10}}</b></span>{{end}}</div></div>{{end}}
 {{- define "card"}}<div class="t{{if .Top}} top{{end}}{{if .Twin}} twin{{end}}" data-id="{{.ID}}"><div class="art">{{template "art" .}}</div><div class="in">
 <div class="hd"><div><div class="name"><a href="https://www.imdb.com/title/{{.ID}}/" target="_blank" rel="noopener noreferrer">{{.Name}}</a> <span class="yr">{{if .Year}}{{.Year}}{{end}}</span></div>
-<div class="dim">{{if .IMDb}}IMDb {{.IMDb}}{{if .Votes}} · {{.Votes}} votes{{end}}{{else}}No IMDb score yet{{end}}{{if .Early}} · still early, may change{{end}}</div></div>
+<div class="dim">{{if .Show}}Show · {{end}}{{if .IMDb}}IMDb {{.IMDb}}{{if .Votes}} · {{.Votes}} votes{{end}}{{else}}No IMDb score yet{{end}}{{if .Early}} · still early, may change{{end}}</div></div>
 {{with .Overall}}<div class="ov {{.Verdict}}">{{with .Verdict}}<b>{{.}}</b>{{end}}<small>{{.Text}}</small></div>{{end}}</div>
 <div class="scs">{{if .NoTaste}}<div class="sc"><small>Chance</small><span class="none">Too few votes yet</span></div>{{else}}<div class="sc {{.Check.Verdict}}"><small>Chance</small><b>{{.Percent}}%</b><i><u style="width:{{.Percent}}%"></u></i></div>{{end}}
-{{if .Stars}}<div class="sc {{if .MLLikes}}Yes{{else}}No{{end}}"><small>MovieLens</small><b>{{.MLOutOf10}}<em>/10</em></b><i><u style="width:{{.MLPercent}}%"></u></i></div>{{else if not .Mine}}<div class="sc"><small>MovieLens</small><span class="none">{{if .MLNote}}{{.MLNote}}{{else if .MLIn}}No data yet{{else}}<a href="/settings#taste">Sign in</a>{{end}}</span></div>{{end}}
+{{if .Stars}}<div class="sc {{if .MLLikes}}Yes{{else}}No{{end}}"><small>MovieLens</small><b>{{.MLOutOf10}}<em>/10</em></b><i><u style="width:{{.MLPercent}}%"></u></i></div>{{else if not (or .Mine .Show)}}<div class="sc"><small>MovieLens</small><span class="none">{{if .MLNote}}{{.MLNote}}{{else if .MLIn}}No data yet{{else}}<a href="/settings#taste">Sign in</a>{{end}}</span></div>{{end}}
 {{if .Criticker}}<div class="sc {{if .CritLikes}}Yes{{else}}No{{end}}"><small>Criticker</small><b>{{.CritOutOf10}}<em>/10</em></b><i><u style="width:{{.Criticker}}%"></u></i></div>{{else if not .Mine}}<div class="sc"><small>Criticker</small><span class="none">{{if .CritNote}}{{.CritNote}}{{else if .CritIn}}No data yet{{else}}<a href="/settings#taste">Sign in</a>{{end}}</span></div>{{end}}</div>
 {{if .Mine}}<p class="dim">You gave it <b>{{.Mine}}</b>. That score was not used here.</p>{{end}}
 {{if .Why}}<div class="why">{{range .Why}}<span class="{{if .Up}}up{{else}}down{{end}}">{{if .Up}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>{{else}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7l10 10M17 9v8H9"/></svg>{{end}}{{.What}}</span>{{end}}</div>{{end}}</div>
@@ -220,7 +287,7 @@ p { margin: .3rem 0; }
 .key { margin: 1.1rem .25rem 0; font-size: .82rem; color: var(--text-faint); }
 form { margin: 0; }
 /* the order of the list, a switch like the calendar's filter */
-.order { display: flex; align-items: flex-start; justify-content: space-between; gap: 1.5rem; margin: 1.1rem .25rem 0; } .order .key { margin: 0; }
+#lists { display: flow-root; } .order { float: right; margin: 1.4rem .25rem .75rem; } .t { clear: right; } .foot { margin-top: 1.75rem; }
 .sort { display: flex; gap: 1.1rem; flex: none; }
 .sort button { position: relative; background: none; padding: 0 0 .3rem; font-size: .85rem; font-weight: 600; color: var(--text-faint); transition: color .12s; }
 .sort button::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; border-radius: 2px; background: var(--accent); transform: scaleX(0); transition: transform .15s; }
@@ -298,7 +365,6 @@ main:has(.t.top) .twin, main:has(.t.top) section:not(:has(.t:not(.twin))) { disp
   .tile .l1 { font-size: .8rem; margin-top: .35rem; } .tile .l2 { display: block; font-size: .7rem; } .tile .l2 span { display: block; }
   .tile .rm { top: 0; left: 0; } .tile .rm button { width: 2.1rem; height: 2.1rem; background: none; }
   .tile .rm svg { width: 1.35rem; height: 1.35rem; padding: .2rem; border-radius: 99px; background: rgba(20, 22, 28, .78); } .bd { top: .4rem; right: .35rem; font-size: .7rem; padding: .2rem .45rem; }
-  .order { flex-direction: column-reverse; gap: .7rem; }
   .t { gap: .9rem; padding: .8rem; } .t > .art { width: 5.4rem; } .name { font-size: 1.1rem; }
   .hd { flex-direction: column; gap: .5rem; } .t:not(.top) .name { padding-right: 1.6rem; }
   .ov { text-align: left; display: flex; align-items: baseline; gap: .5rem; } .ov b { font-size: 1.6rem; } .ov small { margin: 0; }
@@ -311,18 +377,18 @@ main:has(.t.top) .twin, main:has(.t.top) section:not(:has(.t:not(.twin))) { disp
 <div class="topbar"><div class="bar"><div class="titles"><h1><a href="/taste">Taste</a></h1></div>
 <div class="stat" id="stat">{{if .Waiting}}<div><b>{{len .Waiting}}</b><span>To watch</span></div>{{end}}{{if .Done}}<div><b>{{.TasteOK}} / {{len .Done}}</b><span>Right</span></div>{{end}}</div></div></div>
 <main>
-{{if .Rated}}<form class="find" method="get" action="/taste"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg><input name="q" value="{{if .T}}{{.T.Name}}{{else}}{{.Q}}{{end}}" placeholder="Movie title or IMDb link" aria-label="Movie title or IMDb link" autocomplete="off" enterkeyhint="search" required><button>Will I like it?</button></form>{{end}}
+{{if .Rated}}<form class="find" method="get" action="/taste"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg><input name="q" value="{{if .T}}{{.T.Name}}{{else}}{{.Q}}{{end}}" placeholder="Title or IMDb link" aria-label="Title or IMDb link" autocomplete="off" enterkeyhint="search" required><button>Will I like it?</button></form>{{end}}
 {{with .Error}}<p class="msg err" role="alert">{{.}}</p>{{end}}
-{{if .List}}<div class="pop">{{range .List}}<a class="pick" href="/taste?q={{.ID}}"><span class="art">{{template "art" .}}</span><span>{{.Name}}<small>{{if .Year}}{{.Year}}{{end}}{{if .IMDb}} · IMDb {{.IMDb}}{{end}}</small></span></a>{{end}}</div>{{end}}
+{{if .List}}<div class="pop">{{range .List}}<a class="pick" href="/taste?q={{.ID}}"><span class="art">{{template "art" .}}</span><span>{{.Name}}<small>{{if .Year}}{{.Year}}{{end}}{{if ne .Type "Movie"}} · Show{{end}}{{if .IMDb}} · IMDb {{.IMDb}}{{end}}</small></span></a>{{end}}</div>{{end}}
 {{with .Top}}{{template "card" .}}{{end}}
-<div id="lists">{{if .Groups}}<div class="order"><p class="key">The big answer is what most predictions say. Chance: how likely you are to rate it 7 or higher.</p>
-<div class="sort" role="group" aria-label="Order"><button type="button" data-o="best">Best</button><button type="button" data-o="new">Newest</button></div></div>
+<div id="lists">{{if .Groups}}<div class="order"><div class="sort" role="group" aria-label="Order"><button type="button" data-o="best">Best</button><button type="button" data-o="new">Newest</button></div></div>
 <div class="by-best">{{range .Groups}}<section><h2>{{.Name}}</h2>{{range .Cards}}{{template "card" .}}{{end}}</section>{{end}}</div>
 <div class="by-new">{{range .Newest}}{{template "card" .}}{{end}}</div>{{end}}
 {{if and .Waiting (not (and .MLIn .CritIn))}}<p class="msg">Sign in to {{if not .MLIn}}MovieLens{{if not .CritIn}} and {{end}}{{end}}{{if not .CritIn}}Criticker{{end}} in <a href="/settings#taste">Settings</a> to see what they expect.</p>{{end}}
 {{if .Done}}<h2>How it did</h2><p class="key" style="margin-top:0">Right on {{.TasteOK}} of {{len .Done}}. The IMDb score alone: {{.RawOK}}.{{range .Sites}}<br>On the {{.N}} with a {{.Name}} score: {{.Name}} {{.OK}}, Controllarr {{.TasteOK}}, IMDb alone {{.RawOK}}.{{end}}</p><br>
-<div class="grid">{{range .Done}}{{template "tile" .}}{{end}}</div>{{end}}</div>
-{{if not .Rated}}<div class="empty"><b>Will you like a movie?</b>Controllarr learns it from your own IMDb ratings. <a href="/settings#taste">Add them in Settings</a>.</div>{{end}}
+<div class="grid">{{range .Done}}{{template "tile" .}}{{end}}</div>{{end}}
+{{if .Groups}}<p class="key foot">The big answer is what most predictions say. Chance: how likely you are to rate it 7 or higher.</p>{{end}}</div>
+{{if not .Rated}}<div class="empty"><b>Will you like it?</b>Controllarr learns it from your own IMDb ratings. <a href="/settings#taste">Add them in Settings</a>.</div>{{end}}
 </main>
 <script>
 // a lookup takes a moment: no second click

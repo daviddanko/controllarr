@@ -31,6 +31,7 @@ const (
 type Check struct {
 	ID, Name   string
 	Year       int
+	Show       bool `json:",omitempty"` // a TV show: MovieLens has none
 	IMDb       float64
 	Votes      int      `json:",omitempty"`
 	Poster     string   `json:",omitempty"`
@@ -50,13 +51,13 @@ type Check struct {
 	MLTried int64    `json:",omitempty"`
 }
 
-// Source finds movies and their IMDb score, by IMDb id or by name.
+// Source finds movies and shows and their IMDb score, by IMDb id or by name.
 type Source struct {
-	Movie  func(id string) (Title, error) // ErrUnknown: there is no such movie
+	Find   func(id string) (Title, error) // ErrUnknown: there is no such title
 	Search func(name string) ([]Title, error)
 }
 
-var ErrUnknown = errors.New("no movie with that IMDb link (shows and episodes are not covered)")
+var ErrUnknown = errors.New("no movie or show with that IMDb link (single episodes are not covered)")
 
 type App struct {
 	mu      sync.Mutex // never held during a download or a lookup
@@ -141,16 +142,23 @@ func (a *App) sameSource(ts []Title) []Title {
 	return out
 }
 
-// genres brings IMDb's and Radarr's (TMDB's) genres down to what both have.
+// genres brings IMDb's and Radarr's and Sonarr's genres down to what both have.
 func genres(list []string) []string {
 	var out []string
 	for _, g := range list {
 		switch g {
 		case "Science Fiction":
 			g = "Sci-Fi"
+		case "Children":
+			g = "Family"
+		case "Anime":
+			g = "Animation"
+		case "Suspense":
+			g = "Thriller"
 		case "Musical":
 			g = "Music"
-		case "Biography", "Sport", "Film-Noir", "News", "Reality-TV", "Talk-Show", "Game-Show", "TV Movie":
+		case "Biography", "Sport", "Film-Noir", "News", "Reality-TV", "Talk-Show", "Game-Show", "TV Movie",
+			"Reality", "Talk Show", "Game Show", "Mini-Series", "Soap", "Food", "Home and Garden", "Travel", "Podcast", "Awards Show", "Indie", "Martial Arts":
 			continue
 		}
 		if !slices.Contains(out, g) {
@@ -237,7 +245,7 @@ func (a *App) rated() map[string]bool {
 // newCheck makes the prediction for a title you have not rated.
 func (a *App) newCheck(t Title) Check {
 	t.Genres, t.Crowd = genres(t.Genres), a.crowd[t.ID]
-	c := Check{ID: t.ID, Name: t.Name, Year: t.Year, IMDb: t.IMDb, Votes: t.Votes, Poster: t.Poster, When: time.Now().Format("2006-01-02"), NoTaste: t.Votes < minVotes}
+	c := Check{ID: t.ID, Name: t.Name, Year: t.Year, Show: t.Type != "Movie", IMDb: t.IMDb, Votes: t.Votes, Poster: t.Poster, When: time.Now().Format("2006-01-02"), NoTaste: t.Votes < minVotes}
 	if !c.NoTaste {
 		c.Taste, c.Raw, c.Why = a.model(t.Crowd != nil).predict(t)
 		c.Why = c.Why[:min(len(c.Why), maxWhy)]
@@ -266,7 +274,7 @@ func (a *App) predictMissing() {
 	}
 	a.mu.Unlock()
 	for _, id := range ids {
-		t, err := a.source.Movie(id)
+		t, err := a.source.Find(id)
 		if err != nil {
 			continue
 		}
@@ -322,7 +330,7 @@ func (c Check) critDue() bool {
 }
 
 func (c Check) mlDue() bool {
-	return c.Stars == nil && time.Since(time.Unix(c.MLTried, 0)) > lookRetry
+	return !c.Show && c.Stars == nil && time.Since(time.Unix(c.MLTried, 0)) > lookRetry
 }
 
 func (a *App) lookCrit(c Check) error {
@@ -389,18 +397,24 @@ func (a *App) fill(s *session, due func(Check) bool, look func(Check) error) {
 
 // ── What the pages show ───────────────────────────────────────────────────────
 
-// Saved is what is known about a movie you have not rated; nil: nothing yet.
-func (a *App) Saved(id string) *Check {
+// Card is what the calendar shows of a title: your own rating, or what is
+// predicted so far, if anything. nil: Taste is not in use.
+func (a *App) Card(id string) *Row {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if len(a.ratings) == 0 || a.rated()[id] {
+	if len(a.ratings) == 0 || !idRe.MatchString(id) {
 		return nil
+	}
+	for _, t := range a.ratings {
+		if t.ID == id {
+			return &Row{Check{ID: id}, t.Mine}
+		}
 	}
 	c, ok := a.checks()[id]
-	if !ok || c.NoTaste && c.Stars == nil && c.Criticker == nil {
-		return nil
+	if !ok {
+		c = Check{ID: id, NoTaste: true}
 	}
-	return &c
+	return &Row{Check: c}
 }
 
 type Row struct {
@@ -466,7 +480,7 @@ func (a *App) look(v *View) error {
 		v.List = list[:min(len(list), 8)]
 		return nil
 	}
-	t, err := a.source.Movie(id)
+	t, err := a.source.Find(id)
 	if err != nil {
 		return err
 	}
@@ -624,6 +638,9 @@ func Percent(f float64) int { return int(f*100 + .5) }
 
 // fill adds what an older version did not save; the prediction stays.
 func (c *Check) fill(now Check) (changed bool) {
+	if now.Show && !c.Show {
+		c.Show, changed = true, true
+	}
 	if c.Poster == "" && now.Poster != "" {
 		c.Poster, changed = now.Poster, true
 	}
@@ -661,7 +678,7 @@ func (c Check) Overall() (o struct{ Verdict, Text string }) {
 	}
 	say := func(k int, what string) string {
 		if n == 1 {
-			return "One prediction so far"
+			return "One prediction"
 		}
 		if k == 1 {
 			return fmt.Sprintf("1 of %d says %s", n, what)
@@ -688,7 +705,12 @@ func (c Check) Percent() int { return Percent(c.Taste) }
 // Art is the poster's address in the size of a tile; "" when there is none.
 func (c Check) Art() string { return Art(c.Poster) }
 
-func Art(poster string) string { return strings.Replace(poster, "/original/", "/w342/", 1) }
+func Art(poster string) string {
+	if p, ok := strings.CutSuffix(poster, ".jpg"); ok && strings.HasPrefix(poster, "https://artworks.thetvdb.com/") {
+		return p + "_t.jpg"
+	}
+	return strings.Replace(poster, "/original/", "/w342/", 1)
+}
 
 // CritLikes: a Criticker score of 70 is your 7.
 func (c Check) CritLikes() bool { return c.Criticker != nil && *c.Criticker >= liked*10 }

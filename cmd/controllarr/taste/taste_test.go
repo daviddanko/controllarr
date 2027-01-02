@@ -31,7 +31,7 @@ func testApp(t *testing.T) *App {
 var movies map[string]Title
 
 var testSource = Source{
-	Movie: func(id string) (Title, error) {
+	Find: func(id string) (Title, error) {
 		if t, ok := movies[id]; ok {
 			return t, nil
 		}
@@ -61,11 +61,11 @@ func TestLook(t *testing.T) {
 func TestCalendarMovies(t *testing.T) {
 	a := testApp(t)
 	a.Want([]Title{movies["tt0000900"], movies["tt0000901"], {ID: "tt0000001", Name: "M0"}, {Name: "No id"}})
-	c := a.Saved("tt0000900")
+	c := a.Card("tt0000900")
 	if c == nil || c.Verdict() != "Yes" || !c.Auto {
 		t.Fatalf("calendar movie: %+v", c)
 	}
-	if a.Saved("tt0000901") != nil || a.Saved("tt0000001") != nil {
+	if a.Card("tt0000901").Overall().Verdict != "" || a.Card("tt0000999").Overall().Verdict != "" || a.Card("tt0000001").Mine == 0 || a.Card("") != nil {
 		t.Error("nothing is known about one with few votes, and a rated one is left alone")
 	}
 	var v View
@@ -83,7 +83,7 @@ func TestCalendarMovies(t *testing.T) {
 	a.remove("tt0000900")
 	a.Want([]Title{movies["tt0000900"], movies["tt0000901"]})
 	v = View{}
-	if a.results(&v); len(v.Waiting) != 0 || a.Saved("tt0000900") == nil {
+	if a.results(&v); len(v.Waiting) != 0 || a.Card("tt0000900") == nil {
 		t.Error("a deleted one is back on the list, or gone from its calendar card")
 	}
 	// the other one gets its votes
@@ -92,7 +92,7 @@ func TestCalendarMovies(t *testing.T) {
 	movies["tt0000901"] = m
 	a.found("tt0000901", nil, func(c *Check) { s := 4.1; c.Stars = &s })
 	a.predictMissing()
-	if c := a.Saved("tt0000901"); c == nil || c.NoTaste || c.MLOutOf10() != "8.2" {
+	if c := a.Card("tt0000901"); c == nil || c.NoTaste || c.MLOutOf10() != "8.2" {
 		t.Errorf("after the votes came: %+v", c)
 	}
 }
@@ -124,7 +124,7 @@ func TestNotInUse(t *testing.T) {
 	a := New(filepath.Join(t.TempDir(), "taste"), testSource, t.Logf)
 	a.Want([]Title{{ID: "tt0000900"}})
 	a.update()
-	if err := a.look(&View{Q: "x"}); err == nil || a.Saved("tt0000900") != nil {
+	if err := a.look(&View{Q: "x"}); err == nil || a.Card("tt0000900") != nil {
 		t.Error("works without ratings")
 	}
 	if _, err := os.Stat(a.dir); !os.IsNotExist(err) {
@@ -177,7 +177,7 @@ func TestOverall(t *testing.T) {
 		{Check{Taste: .5, Stars: &good}, "Yes: 1 of 2 says yes"},
 		{Check{Taste: .5, Stars: &good, Criticker: &lo}, "Maybe: They disagree"},
 		{Check{Taste: .5}, "Maybe: Could go either way"},
-		{Check{Taste: .8}, "Yes: One prediction so far"},
+		{Check{Taste: .8}, "Yes: One prediction"},
 		{Check{NoTaste: true}, ": Too early to say"},
 	} {
 		if o := x.c.Overall(); o.Verdict+": "+o.Text != x.want {
@@ -192,5 +192,17 @@ func TestOldChecksAreFilled(t *testing.T) {
 	a.predictMissing()
 	if c := a.checks()["tt0000900"]; c.Votes != 50000 || len(c.Why) == 0 || c.Taste != .123 {
 		t.Errorf("votes and reasons, and the same chance: %+v", c)
+	}
+}
+
+func TestShows(t *testing.T) {
+	a := testApp(t)
+	a.Want([]Title{{ID: "tt0000700", Type: "TV Series", Name: "Show", Year: 2026, IMDb: 8, Votes: 9000, Genres: []string{"Children", "Anime", "Reality"}}})
+	c := a.checks()["tt0000700"]
+	if !c.Show || c.NoTaste || c.mlDue() || !c.critDue() {
+		t.Errorf("a show is asked about at Criticker only: %+v", c)
+	}
+	if g := strings.Join(genres([]string{"Children", "Anime", "Animation", "Reality"}), " "); g != "Family Animation" {
+		t.Error("genres:", g)
 	}
 }

@@ -58,11 +58,13 @@ type radarrMovie struct {
 		Imdb           radarrRating `json:"imdb"`
 		RottenTomatoes radarrRating `json:"rottenTomatoes"`
 	} `json:"ratings"`
-	Images []struct {
-		CoverType string `json:"coverType"`
-		RemoteURL string `json:"remoteUrl"`
-	} `json:"images"`
-	MovieFile *arrFile `json:"movieFile"`
+	Images    []arrImage `json:"images"`
+	MovieFile *arrFile   `json:"movieFile"`
+}
+
+type arrImage struct {
+	CoverType string `json:"coverType"`
+	RemoteURL string `json:"remoteUrl"`
 }
 
 type radarrCredit struct {
@@ -185,7 +187,7 @@ type detailsCard struct {
 	Link         string
 	Key          string       // who is also interested: see interested.go
 	People       []cardPerson // nobody: not shown
-	Taste        *taste.Check // will you like it; nil: nothing known
+	Taste        *taste.Row   // will you like it; nil: not in use
 }
 
 // row adds a line, unless there is nothing to say.
@@ -285,26 +287,29 @@ func buildMovieCard(m radarrMovie, credits []radarrCredit, tomatoesPage string, 
 // ── Shows ─────────────────────────────────────────────────────────────────────
 
 type sonarrCardEpisode struct {
-	Title         string   `json:"title"`
-	SeasonNumber  int      `json:"seasonNumber"`
-	EpisodeNumber int      `json:"episodeNumber"`
-	FinaleType    string   `json:"finaleType"`
-	Overview      string   `json:"overview"`
-	Runtime       int      `json:"runtime"`
-	EpisodeFile   *arrFile `json:"episodeFile"`
-	Series        struct {
-		Title     string       `json:"title"`
-		Year      int          `json:"year"`
-		Overview  string       `json:"overview"`
-		Runtime   int          `json:"runtime"`
-		Genres    []string     `json:"genres"`
-		Network   string       `json:"network"`
-		TitleSlug string       `json:"titleSlug"`
-		TmdbID    int          `json:"tmdbId"`
-		TvdbID    int          `json:"tvdbId"`
-		ImdbID    string       `json:"imdbId"`
-		Ratings   radarrRating `json:"ratings"`
-	} `json:"series"`
+	Title         string           `json:"title"`
+	SeasonNumber  int              `json:"seasonNumber"`
+	EpisodeNumber int              `json:"episodeNumber"`
+	FinaleType    string           `json:"finaleType"`
+	Overview      string           `json:"overview"`
+	Runtime       int              `json:"runtime"`
+	EpisodeFile   *arrFile         `json:"episodeFile"`
+	Series        sonarrCardSeries `json:"series"`
+}
+
+type sonarrCardSeries struct {
+	Title     string       `json:"title"`
+	Year      int          `json:"year"`
+	Overview  string       `json:"overview"`
+	Runtime   int          `json:"runtime"`
+	Genres    []string     `json:"genres"`
+	Network   string       `json:"network"`
+	TitleSlug string       `json:"titleSlug"`
+	TmdbID    int          `json:"tmdbId"`
+	TvdbID    int          `json:"tvdbId"`
+	ImdbID    string       `json:"imdbId"`
+	Ratings   radarrRating `json:"ratings"`
+	Images    []arrImage   `json:"images"`
 }
 
 type seerrTomatoes struct {
@@ -579,7 +584,7 @@ func handleCalendarCard(w http.ResponseWriter, r *http.Request) {
 		var credits []radarrCredit
 		if m, credits, err = getMovie(movie); err == nil {
 			card = buildMovieCard(m, credits, moviePage(m.TmdbID), time.Now())
-			card.Taste = tasteApp.Saved(m.ImdbID)
+			card.Taste = tasteApp.Card(m.ImdbID)
 			if m.MovieFile == nil && m.TmdbID != 0 { // once it's here there's nothing left to tell
 				card.addInterest(interestMovie(m.TmdbID))
 			}
@@ -588,6 +593,7 @@ func handleCalendarCard(w http.ResponseWriter, r *http.Request) {
 		var list []sonarrCardEpisode
 		if list, err = getEpisodes(eps); err == nil {
 			card = buildShowCard(list, getExtras(list[0].Series.TmdbID), time.Now())
+			card.Taste = tasteApp.Card(list[0].Series.ImdbID)
 			if id := list[0].Series.TvdbID; id != 0 {
 				card.addInterest(interestShow(id))
 			}
@@ -611,18 +617,29 @@ func handleCalendarCard(w http.ResponseWriter, r *http.Request) {
 // prewarmCards fetches the slow parts ahead, one title at a time, so a card opens at once.
 func prewarmCards(entries []calEntry) {
 	cardUsers()
-	var movies []taste.Title
-	defer func() { tasteApp.Want(movies) }()
+	var titles []taste.Title
+	var shows []string // an episode of each
+	defer func() {
+		if len(shows) > 0 && tasteApp.Rated() > 0 {
+			if eps, err := getEpisodes(shows); err == nil {
+				for _, e := range eps {
+					titles = append(titles, tasteShow(e.Series))
+				}
+			}
+		}
+		tasteApp.Want(titles)
+	}()
 	done := map[int]bool{}
 	for _, e := range entries {
 		switch {
 		case e.Source == "movie" && e.PosterID > 0:
 			if m, _, err := getMovie(strconv.Itoa(e.PosterID)); err == nil {
 				moviePage(m.TmdbID)
-				movies = append(movies, tasteTitle(m))
+				titles = append(titles, tasteTitle(m))
 			}
-		case e.Source == "tv" && !done[e.TmdbID]:
-			done[e.TmdbID] = true
+		case e.Source == "tv" && !done[e.PosterID]:
+			done[e.PosterID] = true
+			shows = append(shows, strconv.Itoa(e.EpID))
 			getExtras(e.TmdbID)
 		}
 	}
@@ -634,7 +651,7 @@ var cardTmpl = template.Must(template.New("card").Parse(`<div class="mc-t">{{.Ti
 {{range .People}}<button type="button" data-user="{{.ID}}" aria-pressed="{{.On}}"{{if .Note}} data-note="{{.Name}}: {{.Note}}"{{end}}>{{.Name}}</button>{{end}}
 <div class="mc-in" role="status"></div></div></details>{{end}}
 {{if or .IMDb .Tomatoes}}<div class="mc-r">{{if .IMDb}}<a{{if .IMDbLink}} href="{{.IMDbLink}}"{{end}} target="_blank" rel="noopener noreferrer"><b class="imdb">IMDb</b>{{.IMDb}}</a>{{end}}{{if .Tomatoes}}<a href="{{.TomatoesLink}}" target="_blank" rel="noopener noreferrer"><span role="img" aria-label="Rotten Tomatoes">🍅</span>{{.Tomatoes}}</a>{{end}}</div>{{end}}
-{{with .Taste}}<a class="mc-w" href="/taste?q={{.ID}}" title="Will I like it?">{{if not .NoTaste}}<b class="{{.Verdict}}">{{.Verdict}}</b>{{.Percent}}%{{end}}{{if .Stars}}<span>MovieLens <i>{{.MLOutOf10}}</i></span>{{end}}{{if .Criticker}}<span>Criticker <i>{{.CritOutOf10}}</i></span>{{end}}</a>{{end}}
+{{with .Taste}}<a class="mc-w" href="/taste?q={{.ID}}">{{if .Mine}}You gave it <b>{{.Mine}}</b>{{else}}{{with .Overall}}{{if .Verdict}}<b class="{{.Verdict}}">{{.Verdict}}</b>{{.Text}}{{else}}Will I like it?{{end}}{{end}}{{end}}</a>{{end}}
 {{if .Episodes}}<div class="mc-e">{{range .Episodes}}<div><b{{if .Kind}} class="{{.Kind}}"{{end}}>{{.Code}}</b>{{.Title}}</div>{{end}}{{if .More}}<div class="more">+{{.More}} more</div>{{end}}</div>{{end}}
 {{if .Overview}}<p class="mc-o">{{.Overview}}</p>{{end}}
 {{if .Rows}}<dl>{{range .Rows}}<dt>{{.Label}}</dt><dd>{{.Value}}</dd>{{end}}</dl>{{end}}
@@ -660,12 +677,10 @@ const cardCSS = `
 .mc-r a[href]:hover, .mc-r a[href]:focus-visible { transform: scale(1.18); }
 .mc-r .imdb { background: #f5c518; color: #14161c; border-radius: 4px; padding: 0 .3rem; font-size: .64rem; font-weight: 800; line-height: 1.6; }
 /* will you like it: the chance of a 7 or more, and the ratings other sites expect from you */
-.mc-w { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .45rem; margin-top: .5rem; color: inherit; text-decoration: none; font-weight: 650; font-variant-numeric: tabular-nums; }
-.mc-w b { border-radius: 4px; padding: 0 .4rem; font-size: .68rem; font-weight: 750; line-height: 1.6; }
-.mc-w .Yes { background: #1f4a33; color: #8fe3b0; } .mc-w .Maybe { background: #4d4120; color: #f2d27a; } .mc-w .No { background: #532a2d; color: #ffaaa8; }
-.mc-w span { color: var(--text-faint); font-weight: 500; margin-left: .35rem; }
-.mc-w span:first-child { margin-left: 0; }
-.mc-w i { font-style: normal; font-weight: 650; color: var(--text); }
+.mc-w { display: flex; width: fit-content; align-items: center; gap: .45rem; margin-top: .5rem; color: var(--text-dim); text-decoration: none; font-weight: 550; }
+.mc-w:hover { color: var(--text); text-decoration: underline; text-underline-offset: .2em; }
+.mc-w b { color: var(--text); } .mc-w b[class] { border-radius: 4px; padding: 0 .4rem; font-size: .68rem; font-weight: 750; line-height: 1.6; }
+.mc-w b.Yes { background: #1f4a33; color: #8fe3b0; } .mc-w b.Maybe { background: #4d4120; color: #f2d27a; } .mc-w b.No { background: #532a2d; color: #ffaaa8; }
 .mc-e { margin-top: .55rem; font-weight: 600; }
 .mc-e b { color: var(--ep-mid); font-weight: 700; margin-right: .5rem; font-variant-numeric: tabular-nums; }
 .mc-e b.premiere { color: var(--ep-pre); }
