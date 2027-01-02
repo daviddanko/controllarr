@@ -542,6 +542,21 @@ func fillFollowed(f *itemFacts, reqs []seerrRequest, season int, keepers []strin
 	}
 }
 
+// reAddedGrace is how long before a season was added its watches still count.
+const reAddedGrace = 15 * 24 * time.Hour
+
+// watchesCountFrom is when watches of a season start to count as watching this
+// copy of it. Older ones are from before it was deleted and downloaded again to
+// be rewatched. Plex also gives a season a new date when its files are swapped
+// halfway through, so a requested one gets some days back, but never to before
+// the request.
+func watchesCountFrom(addedAt int64, f *itemFacts) int64 {
+	if len(f.Requesters) == 0 || f.Followed {
+		return addedAt
+	}
+	return min(addedAt, max(addedAt-int64(reAddedGrace/time.Second), f.RequestDate.Unix()))
+}
+
 func snapshotSeasons(secKey string, names map[int64]string, requests map[string][]seerrRequest, series []sonarrSeries, seerr bool) ([]*cleanupItem, error) {
 	shows, err := plexPaged[plexLibItem]("/library/sections/" + secKey + "/all?type=2&includeGuids=1")
 	if err != nil {
@@ -615,12 +630,16 @@ func snapshotSeasons(secKey string, names map[int64]string, requests map[string]
 		f.LastViewedAt = unixTime(last)
 		f.ViewCount = max(len(histBySeason[s.RatingKey]), s.ViewCount)
 
+		fillSeerr(f, requests, "tv", it.TMDB, s.Index, seerr)
+		fillFollowed(f, requests[fmt.Sprintf("tv:%d", it.TMDB)], s.Index, conf().CleanupNewSeasonsFor)
+
 		eps := epsBySeason[s.RatingKey]
 		sort.Slice(eps, func(i, j int) bool { return eps[i].Index < eps[j].Index })
 		f.Episodes = len(eps)
 		if len(eps) > 0 {
 			f.LastEpisodeAddedAt = unixTime(eps[len(eps)-1].AddedAt)
 		}
+		from := watchesCountFrom(s.AddedAt, f)
 		every, everySince := map[int64]bool{}, map[int64]bool{}
 		for id := range allIDs {
 			every[id], everySince[id] = true, true
@@ -634,7 +653,7 @@ func snapshotSeasons(secKey string, names map[int64]string, requests map[string]
 			seen, seenSince := map[int64]bool{}, map[int64]bool{}
 			for _, h := range rows {
 				seen[h.AccountID] = true
-				if h.ViewedAt > s.AddedAt {
+				if h.ViewedAt > from {
 					seenSince[h.AccountID] = true
 				}
 			}
@@ -653,9 +672,6 @@ func snapshotSeasons(secKey string, names map[int64]string, requests map[string]
 			f.AllEpisodesSeenBy = viewerNames(every, names)
 			f.AllEpisodesSeenBySinceAdded = viewerNames(everySince, names)
 		}
-
-		fillSeerr(f, requests, "tv", it.TMDB, s.Index, seerr)
-		fillFollowed(f, requests[fmt.Sprintf("tv:%d", it.TMDB)], s.Index, conf().CleanupNewSeasonsFor)
 
 		ser := sonarrByTvdb[it.TVDB]
 		if ser == nil && it.TMDB != 0 {
