@@ -651,7 +651,7 @@ var cardTmpl = template.Must(template.New("card").Parse(`<div class="mc-t">{{.Ti
 {{range .People}}<button type="button" data-user="{{.ID}}" aria-pressed="{{.On}}"{{if .Note}} data-note="{{.Name}}: {{.Note}}"{{end}}>{{.Name}}</button>{{end}}
 <div class="mc-in" role="status"></div></div></details>{{end}}
 {{if or .IMDb .Tomatoes}}<div class="mc-r">{{if .IMDb}}<a{{if .IMDbLink}} href="{{.IMDbLink}}"{{end}} target="_blank" rel="noopener noreferrer"><b class="imdb">IMDb</b>{{.IMDb}}</a>{{end}}{{if .Tomatoes}}<a href="{{.TomatoesLink}}" target="_blank" rel="noopener noreferrer"><span role="img" aria-label="Rotten Tomatoes">🍅</span>{{.Tomatoes}}</a>{{end}}</div>{{end}}
-{{with .Taste}}<a class="mc-w" href="/taste?q={{.ID}}">{{if .Mine}}You gave it <b>{{.Mine}}</b>{{else}}{{with .Overall}}{{if .Verdict}}<b class="{{.Verdict}}">{{.Verdict}}</b>{{.Text}}{{else}}Will I like it?{{end}}{{end}}{{end}}</a>{{end}}
+{{with .Taste}}<a class="mc-w" href="/taste?q={{.ID}}">{{if .Mine}}<b class="You">You</b><strong>{{.Mine}}</strong>{{else}}{{with .Overall}}{{if .Verdict}}<b class="{{.Verdict}}">{{.Verdict}}</b>{{.Text}}{{else}}Will I like it?{{end}}{{end}}{{end}}</a>{{end}}
 {{if .Episodes}}<div class="mc-e">{{range .Episodes}}<div><b{{if .Kind}} class="{{.Kind}}"{{end}}>{{.Code}}</b>{{.Title}}</div>{{end}}{{if .More}}<div class="more">+{{.More}} more</div>{{end}}</div>{{end}}
 {{if .Overview}}<p class="mc-o">{{.Overview}}</p>{{end}}
 {{if .Rows}}<dl>{{range .Rows}}<dt>{{.Label}}</dt><dd>{{.Value}}</dd>{{end}}</dl>{{end}}
@@ -675,12 +675,14 @@ const cardCSS = `
 .mc-r { display: flex; gap: 1rem; margin-top: .5rem; font-weight: 650; font-variant-numeric: tabular-nums; }
 .mc-r a { display: inline-flex; align-items: center; gap: .35rem; color: inherit; text-decoration: none; transition: transform .15s ease; }
 .mc-r a[href]:hover, .mc-r a[href]:focus-visible { transform: scale(1.18); }
-.mc-r .imdb { background: #f5c518; color: #14161c; border-radius: 4px; padding: 0 .3rem; font-size: .64rem; font-weight: 800; line-height: 1.6; }
+/* the badges under each other are equally wide, whatever they say */
+.mc-r .imdb, .mc-w b { box-sizing: border-box; width: 2.6rem; text-align: center; border-radius: 4px; font-size: .64rem; font-weight: 800; line-height: 1.6; }
+.mc-r .imdb { background: #f5c518; color: #14161c; }
 /* will you like it: the chance of a 7 or more, and the ratings other sites expect from you */
-.mc-w { display: flex; width: fit-content; align-items: center; gap: .45rem; margin-top: .5rem; color: var(--text-dim); text-decoration: none; font-weight: 550; }
+.mc-w { display: flex; width: fit-content; align-items: center; gap: .35rem; margin-top: .4rem; color: var(--text-dim); text-decoration: none; font-weight: 550; }
 .mc-w:hover { color: var(--text); text-decoration: underline; text-underline-offset: .2em; }
-.mc-w b { color: var(--text); } .mc-w b[class] { border-radius: 4px; padding: 0 .4rem; font-size: .68rem; font-weight: 750; line-height: 1.6; }
-.mc-w b.Yes { background: #1f4a33; color: #8fe3b0; } .mc-w b.Maybe { background: #4d4120; color: #f2d27a; } .mc-w b.No { background: #532a2d; color: #ffaaa8; }
+.mc-w strong { color: var(--text); font-weight: 650; }
+.mc-w b.You { background: #323a66; color: #c3cbff; } .mc-w b.Yes { background: #1f4a33; color: #8fe3b0; } .mc-w b.Maybe { background: #4d4120; color: #f2d27a; } .mc-w b.No { background: #532a2d; color: #ffaaa8; }
 .mc-e { margin-top: .55rem; font-weight: 600; }
 .mc-e b { color: var(--ep-mid); font-weight: 700; margin-right: .5rem; font-variant-numeric: tabular-nums; }
 .mc-e b.premiere { color: var(--ep-pre); }
