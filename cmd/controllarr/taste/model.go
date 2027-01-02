@@ -305,6 +305,19 @@ type Reason struct {
 	size float64
 }
 
+// Label is the reason in plain words.
+func (r Reason) Label() string {
+	switch r.What {
+	case "Movie":
+		return "it's a movie"
+	case "TV Series":
+		return "it's a show"
+	case "TV Mini Series":
+		return "it's a mini-series"
+	}
+	return r.What
+}
+
 func (m *Model) predict(t Title) (chance, imdbOnly float64, why []Reason) {
 	x := m.features(t, false)
 	s := m.scale(x)
