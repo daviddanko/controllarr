@@ -128,6 +128,7 @@ func main() {
 	http.HandleFunc("/history/rows", handleHistoryRows)
 	http.HandleFunc("/settings", handleSettings)
 	http.HandleFunc("/settings/choices/", handleSettingsChoices)
+	http.HandleFunc("/settings/connections", handleConnections)
 	http.HandleFunc("/cleanup", handleCleanup)
 	http.HandleFunc("/cleanup/poster", handleCleanupPoster)
 	http.HandleFunc("/cleanup/", handleCleanupAction)

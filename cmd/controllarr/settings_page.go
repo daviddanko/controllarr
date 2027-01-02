@@ -246,8 +246,9 @@ main { max-width: 820px; margin: 0 auto; }
 .acc .fx { flex: none; }
 .acc button { border: 0; border-radius: 10px; padding: .45rem 1rem; background: var(--c); color: #14161c; font-size: .88rem; font-weight: 650; cursor: pointer; }
 .acc.in { flex-direction: row; align-items: center; justify-content: flex-end; gap: .7rem; }
-.acc .ok { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; min-width: 7.6rem; box-sizing: border-box; padding: .28rem .7rem .28rem .55rem; border-radius: 99px; background: rgba(67, 212, 146, .12); color: #7fdfae; font-size: .8rem; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.acc .ok svg { width: .85rem; height: .85rem; flex: none; }
+/* after a name: it is connected, or not */
+.mk { display: inline-flex; vertical-align: -.1em; margin-left: .4rem; color: var(--ok); } .mk.no { color: var(--err); }
+.mk svg { width: .95rem; height: .95rem; }
 .acc .up { position: relative; cursor: pointer; } .acc .up input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
 .acc .up span { display: block; border-radius: 10px; padding: .45rem 1rem; background: var(--c); color: #14161c; font-size: .88rem; font-weight: 650; }
 .acc .up input::file-selector-button { cursor: pointer; } .acc .up input:focus-visible + span { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 30%, transparent); }
@@ -373,19 +374,19 @@ code { font-size: .74rem; color: var(--text-dim); }
 <header><h2><i></i>{{.Name}}</h2></header>
 <div class="pbody">
 {{if eq .ID "taste"}}{{$t := $.Taste}}<div class="field{{if and $t.Err (eq $t.Site "IMDb")}} bad{{end}}">
-  <div class="lb">IMDb ratings<span class="help">What Taste learns from. On IMDb, open Your ratings and choose Export.</span></div>
-  <div class="box acc in">{{if $t.Rated}}<span class="ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>{{$t.Rated}} ratings</span>{{end}}<label class="up"><input type="file" name="file" form="t-upload" accept=".csv" id="tup"><span>{{if $t.Rated}}Update{{else}}Upload{{end}}</span></label></div>
+  <div class="lb">IMDb ratings{{if $t.Rated}}<span class="mk" role="img" aria-label="Uploaded" title="Uploaded"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>{{end}}<span class="help">{{if $t.Rated}}{{$t.Rated}} ratings.{{else}}What Taste learns from.{{end}} On IMDb, open Your ratings and choose Export.</span></div>
+  <div class="box acc in"><label class="up"><input type="file" name="file" form="t-upload" accept=".csv" id="tup"><span>{{if $t.Rated}}Update{{else}}Upload{{end}}</span></label></div>
   {{if and $t.Err (eq $t.Site "IMDb")}}<div class="msg err">{{$t.Err}}</div>{{end}}
 </div>
 <div class="field{{if and $t.Err (eq $t.Site "MovieLens")}} bad{{end}}">
-  <div class="lb">MovieLens<span class="help">The rating it expects from you. Import your IMDb ratings at movielens.org first.</span></div>
-  {{if $t.MovieLens}}<div class="box acc in"><span class="ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Signed in</span><button form="t-movielens-out" class="out">Sign out</button></div>
+  <div class="lb">MovieLens{{if $t.MovieLens}}<span class="mk" role="img" aria-label="Signed in" title="Signed in"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>{{end}}<span class="help">The rating it expects from you. Import your IMDb ratings at movielens.org first.</span></div>
+  {{if $t.MovieLens}}<div class="box acc in"><button form="t-movielens-out" class="out">Sign out</button></div>
   {{else}}<div class="box acc"><span class="fx"><input type="text" name="user" form="t-movielens" placeholder="Name or email" aria-label="Name or email" autocomplete="username" spellcheck="false" autocapitalize="off" required></span><span class="fx"><input type="password" name="pass" form="t-movielens" placeholder="Password" aria-label="Password" autocomplete="current-password" spellcheck="false" autocapitalize="off" required></span><button form="t-movielens">Sign in</button></div>{{end}}
   {{if and $t.Err (eq $t.Site "MovieLens")}}<div class="msg err">{{$t.Err}}</div>{{end}}
 </div>
 <div class="field{{if and $t.Err (eq $t.Site "Criticker")}} bad{{end}}">
-  <div class="lb">Criticker<span class="help">The rating it expects from you. Import your IMDb ratings there first.</span></div>
-  {{if $t.Criticker}}<div class="box acc in"><span class="ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Signed in</span><button form="t-criticker-out" class="out">Sign out</button></div>
+  <div class="lb">Criticker{{if $t.Criticker}}<span class="mk" role="img" aria-label="Signed in" title="Signed in"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>{{end}}<span class="help">The rating it expects from you. Import your IMDb ratings there first.</span></div>
+  {{if $t.Criticker}}<div class="box acc in"><button form="t-criticker-out" class="out">Sign out</button></div>
   {{else}}<div class="box acc"><span class="fx"><input type="text" name="user" form="t-criticker" placeholder="Name (not email)" aria-label="Name (not email)" autocomplete="username" spellcheck="false" autocapitalize="off" required></span><span class="fx"><input type="password" name="pass" form="t-criticker" placeholder="Password" aria-label="Password" autocomplete="current-password" spellcheck="false" autocapitalize="off" required></span><button form="t-criticker">Sign in</button><details{{if $t.LinkSent}} open{{end}}><summary>No password? Use an email link</summary><span class="fx"><input type="text" name="user" form="t-sendlink" placeholder="Name (not email)" aria-label="Name (not email)" autocomplete="off" spellcheck="false" autocapitalize="off" required></span><button form="t-sendlink">1. Email me a link</button>{{if $t.LinkSent}}<span class="help">Copy the link from the email without opening it.</span>{{end}}<span class="fx"><input type="text" name="link" form="t-uselink" placeholder="Link from the email" aria-label="Link from the email" autocomplete="off" spellcheck="false" autocapitalize="off" required></span><button form="t-uselink">2. Sign in</button></details></div>{{end}}
   {{if and $t.Err (eq $t.Site "Criticker")}}<div class="msg err">{{$t.Err}}</div>{{end}}
 </div>
@@ -441,6 +442,20 @@ code { font-size: .74rem; color: var(--text-dim); }
   f.addEventListener("input", update);
   f.addEventListener("change", update);
   update();
+
+  // Connections: a mark after each name, once it has answered or not
+  fetch("/settings/connections").then(function (r) { return r.ok ? r.json() : {}; }).then(function (d) {
+    Object.keys(d).forEach(function (k) {
+      var input = document.getElementById(k), field = input && input.closest(".field"), m = document.createElement("span"), bad = d[k];
+      if (!field || field.querySelector(".mk")) return;
+      m.className = "mk" + (bad ? " no" : ""); m.title = bad || "Connected";
+      m.setAttribute("role", "img"); m.setAttribute("aria-label", m.title);
+      m.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="' + (bad ? "M6 6l12 12M18 6 6 18" : "M5 12.5l4.5 4.5L19 7.5") + '"/></svg>';
+      field.querySelector("label").insertBefore(m, field.querySelector(".help"));
+      if (bad) { var e = document.createElement("div"); e.className = "msg err"; e.textContent = bad; field.appendChild(e); }
+      input.addEventListener("input", function () { m.hidden = true; m.style.display = "none"; if (e) e.remove(); });
+    });
+  }).catch(function () {});
 
   // the IMDb export goes as soon as it is chosen
   var up = document.getElementById("tup");

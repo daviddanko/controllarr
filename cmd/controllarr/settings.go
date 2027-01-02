@@ -136,7 +136,7 @@ func textSetting(part, key, label, help string, field func(c *Config) *string) s
 
 // linkSetting is a link in the Connections card. It's saved to the file and
 // counts after a restart (the running part keeps its link till then). env is
-// the API key it needs, shown as there or missing.
+// the API key it needs, told when missing.
 func linkSetting(key, label, help, env string, field func(l *configLinks) *string) setting {
 	return setting{Key: key, Label: label, Help: help, Part: "links", Kind: "link",
 		get: func(c *Config) string { return *field(&c.Links) },
@@ -154,12 +154,8 @@ func linkSetting(key, label, help, env string, field func(l *configLinks) *strin
 			if v != *field(&startLinks) {
 				n = append(n, "Restart to apply.")
 			}
-			if env != "" && v != "" {
-				if os.Getenv(env) != "" {
-					n = append(n, env+" ✓")
-				} else {
-					n = append(n, env+" is missing, so this connection is off.")
-				}
+			if env != "" && v != "" && os.Getenv(env) == "" { // one that is there is tested, see settings_connections.go
+				n = append(n, env+" is missing, so this connection is off.")
 			}
 			return strings.Join(n, " ")
 		}}
