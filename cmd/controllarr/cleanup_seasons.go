@@ -10,7 +10,7 @@ import (
 // downloaded by themselves: they ask for each one (they may not keep
 // watching). Shows requested by someone in cleanup.new_seasons_for keep
 // Sonarr's monitorNewItems=all, and a season Sonarr adds is requested in Seerr
-// in their name, so the "all watched by the requester" rule goes by their
+// in their name, so the "watched by the requester" rule goes by their
 // views (with no request, a watched season waits for season_age_days). A show with no request is left
 // as Sonarr has it. Once someone on the list requests a season of another person's
 // show, it counts as theirs. With the list empty nothing is changed.

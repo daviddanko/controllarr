@@ -136,11 +136,11 @@ func cleanupCollections(s cleanupRuleSettings) []*cleanupCollection {
 					cond("", "Plex.sw_viewedEpisodes", "EQUALS", "", num(0)),
 					cond("AND", "Plex.sw_lastEpisodeAddedAt", "BEFORE", "", days(s.SeasonAgeDays)),
 				}},
-			{Label: "All watched by the requester", Op: "OR",
+			{Label: "Watched by the requester", Op: "OR",
 				Rules: []ruleSpec{cond("", "Plex.sw_allEpisodesSeenBySinceAdded", "CONTAINS_ALL", "Seerr.addUser", nil)}},
 		}
 		if s.Owner != "" && s.SharedUser != "" {
-			secs = append(secs, ruleSection{Label: "Requested by " + s.SharedUser + ", all watched by " + s.Owner, Op: "OR",
+			secs = append(secs, ruleSection{Label: "Requested by " + s.SharedUser + ", watched by " + s.Owner, Op: "OR",
 				Rules: []ruleSpec{
 					cond("", "Plex.sw_allEpisodesSeenBy", "CONTAINS_PARTIAL", "", text(s.Owner)),
 					cond("AND", "Seerr.addUser", "EQUALS", "", text(s.SharedUser)),
