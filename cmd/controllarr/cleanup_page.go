@@ -237,7 +237,7 @@ func (it *cleanupItem) factLines() []cuFact {
 	if it.Kind == "season" {
 		out = append(out, cuFact{"Watched", fmt.Sprintf("%d of %d episodes%s", f.ViewedEpisodes, f.Episodes, last)})
 		if len(f.AllEpisodesSeenBy) > 0 {
-			out = append(out, cuFact{"Fully watched by", strings.Join(f.AllEpisodesSeenBy, ", ")})
+			out = append(out, cuFact{"Watched by", strings.Join(f.AllEpisodesSeenBy, ", ")})
 		}
 		switch {
 		case !f.SonarrSeries:
@@ -480,7 +480,7 @@ func handleCleanup(w http.ResponseWriter, r *http.Request) {
 				c.Blurb = fmt.Sprintf("Watched by the requester, or on the server for %d days.", r.MovieAgeDays)
 			default:
 				c.Kind = "Seasons"
-				c.Blurb = "Seasons that were watched or left unwatched too long. Shows are removed from Sonarr with their last season."
+				c.Blurb = fmt.Sprintf("Watched by the requester, or not watched for %d days. Shows are removed from Sonarr with their last season.", r.SeasonAgeDays)
 			}
 			var keys []string
 			for _, row := range all { // soonest to leave first
