@@ -206,3 +206,24 @@ func TestShows(t *testing.T) {
 		t.Error("genres:", g)
 	}
 }
+
+func TestBeingAShowDoesNotCount(t *testing.T) {
+	a := testApp(t)
+	x := Title{ID: "tt0000700", Type: "Movie", Name: "X", Year: 2020, Mins: 50, IMDb: 8, Votes: 9000, Genres: []string{"Drama"}}
+	movies["tt0000700"] = x
+	m := a.newCheck(x)
+	x.Type = "TV Series"
+	s := a.newCheck(x)
+	if m.Taste != s.Taste || s.byType() {
+		t.Error("a show and a movie with the same facts:", s.Taste, m.Taste, s.Why)
+	}
+	movies["tt0000700"] = x
+	a.write(map[string]Check{
+		"tt0000700": {ID: "tt0000700", Show: true, Votes: 9000, Poster: "p", Taste: .111, Why: []Reason{{What: "TV Series"}}},
+		"tt0000900": {ID: "tt0000900", Votes: 9000, Poster: "p", Taste: .111, Why: []Reason{{What: "Drama"}}},
+	})
+	a.predictMissing()
+	if c := a.checks(); c["tt0000700"].Taste != s.Taste || c["tt0000700"].byType() || c["tt0000900"].Taste != .111 {
+		t.Errorf("only what was held back is done again: %+v", c)
+	}
+}

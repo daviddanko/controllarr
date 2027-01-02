@@ -99,7 +99,7 @@ func (m *Model) features(t Title, own bool) []float64 {
 		x = append(x, has(t.Genres, g))
 	}
 	for _, k := range m.types {
-		x = append(x, has([]string{t.Type}, k))
+		x = append(x, has([]string{kind(t.Type)}, k))
 	}
 	sum, n := 0.0, 0
 	for _, d := range t.Directors {
@@ -141,7 +141,7 @@ func train(ts []Title, crowd bool) *Model {
 		for _, g := range t.Genres {
 			gs[g] = true
 		}
-		ks[t.Type] = true
+		ks[kind(t.Type)] = true
 		y := float64(t.Mine)
 		sx, sy, sxx, sxy = sx+t.IMDb, sy+y, sxx+t.IMDb*t.IMDb, sxy+t.IMDb*y
 	}
@@ -305,17 +305,13 @@ type Reason struct {
 	size float64
 }
 
-// Label is the reason in plain words.
-func (r Reason) Label() string {
-	switch r.What {
-	case "Movie":
-		return "it's a movie"
-	case "TV Series":
-		return "it's a show"
-	case "TV Mini Series":
-		return "it's a mini-series"
+// kind is the type as the model sees it: a show counts like a movie. Telling
+// them apart made no better predictions, and held good shows back.
+func kind(typ string) string {
+	if typ == "TV Series" || typ == "TV Mini Series" {
+		return "Movie"
 	}
-	return r.What
+	return typ
 }
 
 func (m *Model) predict(t Title) (chance, imdbOnly float64, why []Reason) {
@@ -326,7 +322,7 @@ func (m *Model) predict(t Title) (chance, imdbOnly float64, why []Reason) {
 		z += m.w[j] * s[j]
 	}
 	g, k := 6, 6+len(m.genres)
-	d := k + len(m.types)
+	d := k + len(m.types) // what type it is counts, but is no reason to show
 	add := func(what string, c float64) {
 		if math.Abs(c) >= .08 {
 			why = append(why, Reason{what, c > 0, math.Abs(c)})
@@ -339,9 +335,6 @@ func (m *Model) predict(t Title) (chance, imdbOnly float64, why []Reason) {
 	for j := range x {
 		if j >= g && j < k && x[j] == 1 {
 			add(m.genres[j-g], m.w[j]*s[j])
-		}
-		if j >= k && j < d && x[j] == 1 {
-			add(m.types[j-k], m.w[j]*s[j])
 		}
 	}
 	if x[d+1] > 0 {

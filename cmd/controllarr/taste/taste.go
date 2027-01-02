@@ -268,7 +268,7 @@ func (a *App) predictMissing() {
 	a.checked = time.Now()
 	rated, ids := a.rated(), []string(nil)
 	for id, c := range a.checks() {
-		if c.Poster == "" && (!c.Auto || rated[id]) || c.Votes == 0 && !c.Auto && !rated[id] || c.NoTaste && !rated[id] && (!c.Auto || a.wanted[id]) {
+		if c.Poster == "" && (!c.Auto || rated[id]) || c.Votes == 0 && !c.Auto && !rated[id] || (c.NoTaste || c.byType()) && !rated[id] && (!c.Auto || a.wanted[id]) {
 			ids = append(ids, id)
 		}
 	}
@@ -281,7 +281,11 @@ func (a *App) predictMissing() {
 		a.mu.Lock()
 		all, now := a.checks(), a.newCheck(t)
 		if old, ok := all[id]; ok {
-			if old.fill(now) {
+			changed := old.fill(now)
+			if old.byType() && !now.NoTaste && !a.rated()[id] {
+				old.Taste, old.Raw, old.Why, changed = now.Taste, now.Raw, now.Why, true
+			}
+			if changed {
 				all[id] = old
 				a.write(all)
 			}
@@ -635,6 +639,11 @@ func Verdict(f float64) string {
 }
 
 func Percent(f float64) int { return int(f*100 + .5) }
+
+// byType: predicted when being a show still counted, so it is done again.
+func (c Check) byType() bool {
+	return slices.ContainsFunc(c.Why, func(r Reason) bool { return kind(r.What) != r.What || r.What == "Movie" })
+}
 
 // fill adds what an older version did not save; the prediction stays.
 func (c *Check) fill(now Check) (changed bool) {
