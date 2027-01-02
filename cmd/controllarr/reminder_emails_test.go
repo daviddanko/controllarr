@@ -29,7 +29,7 @@ func TestReminderDue(t *testing.T) {
 		{"2026-12-23 13:51", "2027-01-06 12:00", "2027-01-07 12:00", true},  // a week on
 		{"2026-12-23 13:51", "2026-12-30 12:00", "2027-01-02 09:00", true},  // was down for it
 	} {
-		if got := reminderDue(at(c.added), at(c.from), at(c.to)); got != c.want {
+		if got := !reminderNext(at(c.added), at(c.from), false).After(at(c.to)); got != c.want {
 			t.Errorf("%+v: %v", c, got)
 		}
 	}
@@ -64,7 +64,11 @@ func TestWaitingEpisodes(t *testing.T) {
 		"season 1 long ago":  {[]remindItem{ep(1, 1, 400, 300), ep(2, 1, 20, 0)}, "Season 2", 20},
 		"up to date, then 2": {[]remindItem{ep(1, 1, 20, 12), ep(1, 4, 20, 11), ep(1, 6, 9, 0), ep(1, 5, 10, 0)}, "S01E05–E06", 10},
 	} {
-		got, added := waitingEpisodes(c.eps, map[int]bool{1: true, 2: true}, time.Time{})
+		var got string
+		var added time.Time
+		if list := seasonReminders(remindTitle{}, waitingEpisodes(c.eps, map[int]bool{1: true, 2: true}, time.Time{}), nil, now); len(list) > 0 {
+			got, added = list[0].What, list[0].Added
+		}
 		if got != c.want || got != "" && added.Unix() != ago(c.added) {
 			t.Errorf("%s: %q %v, want %q", name, got, added, c.want)
 		}
@@ -102,11 +106,11 @@ func TestWaitingTitlesAndEmail(t *testing.T) {
 		return nil, nil
 	}
 	from := now.AddDate(0, 0, -7)
-	titles, err := waitingTitles(requests, 2, nil, lib, get, from, now)
+	titles, err := waitingTitles(requests, 2, nil, nil, lib, get, from, now)
 	if err != nil || len(titles) != 2 || !titles[0].TV || titles[1].Tmdb != 1 {
 		t.Fatalf("%+v, %v", titles, err)
 	}
-	if _, err := waitingTitles(requests, 2, nil, lib, func(string) ([]remindItem, error) { return nil, fmt.Errorf("down") }, from, now); err == nil {
+	if _, err := waitingTitles(requests, 2, nil, nil, lib, func(string) ([]remindItem, error) { return nil, fmt.Errorf("down") }, from, now); err == nil {
 		t.Error("Plex down: no error")
 	}
 
@@ -152,7 +156,7 @@ func TestWaitingTitlesTicked(t *testing.T) {
 	get := func(path string) ([]remindItem, error) { return items[path], nil }
 	ticked := map[string]time.Time{"movie:1": ago(20), "movie:2": ago(20), "movie:3": ago(20), "tv:70": ago(20), "tv:99": ago(20)}
 	names := func(requests []seerrTVReq) (out []string) {
-		titles, err := waitingTitles(requests, 2, ticked, lib, get, ago(7), now)
+		titles, err := waitingTitles(requests, 2, ticked, nil, lib, get, ago(7), now)
 		if err != nil {
 			t.Fatal(err)
 		}

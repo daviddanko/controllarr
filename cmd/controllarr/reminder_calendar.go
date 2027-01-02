@@ -205,12 +205,22 @@ func forecastReminders(now time.Time) ([]comingReminder, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", n, err)
 		}
-		for _, t := range titles {
-			out = append(out, comingReminder{At: reminderNext(t.Added, now), User: u.name(), Title: t})
+		for _, t := range nextOfEach(titles) {
+			out = append(out, comingReminder{At: t.At, User: u.name(), Title: t})
 		}
 	}
 	addReminderCodes(out)
 	return out, nil
+}
+
+// nextOfEach leaves out what comes after a movie's or show's next reminder:
+// the last one can be days after a weekly one.
+func nextOfEach(titles []remindTitle) []remindTitle {
+	return slices.DeleteFunc(slices.Clone(titles), func(t remindTitle) bool {
+		return slices.ContainsFunc(titles, func(o remindTitle) bool {
+			return o.TV == t.TV && o.Tmdb == t.Tmdb && o.At.Before(t.At)
+		})
+	})
 }
 
 // reminderDay is what one day's envelope tells.

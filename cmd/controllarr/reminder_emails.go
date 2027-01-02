@@ -20,8 +20,12 @@ import (
 //
 // For the Seerr users in seerr.reminder_emails: an email about what they
 // requested and haven't started a week after it was downloaded, and every week
-// after that until they do. It goes out at the first midday once the week is
-// up (a lot is downloaded at night), and what is due the same day is one email.
+// after that until they do; for a movie only in weeks 1, 2 and 4. It goes out
+// at the first midday once the week is up (a lot is downloaded at night), and
+// what is due the same day is one email.
+//
+// What Cleanup is going to delete gets a last one reminderLastDays before,
+// saying until when it's there. What is kept in Cleanup gets none.
 //
 // Whatever they did start is in their Continue Watching, so it's left out. For
 // a show that goes by episode: those that arrived after they last watched it
@@ -42,7 +46,12 @@ import (
 const (
 	reminderHour     = 12
 	reminderMaxShown = 10
+	reminderLastDays = 3 // the last one is this long before the title is deleted
+	reminderLastGap  = 4 // and replaces any other in the days before it
 )
+
+// reminderMovieWeeks are the weeks after the download a movie has one in.
+var reminderMovieWeeks = []int{1, 2, 4}
 
 func remindersOn(c *Config) bool {
 	return len(c.SeerrReminderEmails) > 0 && c.SeerrURL != "" && c.SeerrAPIKey != "" && c.PlexURL != "" && c.PlexToken != ""
@@ -58,23 +67,92 @@ func reminderSlot(t time.Time) time.Time {
 	return slot
 }
 
-// reminderDue says whether something added then has a reminder in (from, to]:
-// at the first midday once it's a week old, and every 7 days from there.
-func reminderDue(added, from, to time.Time) bool {
-	return !reminderNext(added, from).After(to)
-}
-
-// reminderNext is the first reminder after from for something added then.
-func reminderNext(added, from time.Time) time.Time {
+// reminderNext is the first reminder after from for something added then: at
+// the first midday once it's a week old, and every 7 days from there. Zero if
+// it's a movie that has had them all.
+func reminderNext(added, from time.Time, movie bool) time.Time {
 	week := added.AddDate(0, 0, 7)
 	slot := reminderSlot(week)
 	if slot.Before(week) {
 		slot = slot.AddDate(0, 0, 1)
 	}
-	for !slot.After(from) {
-		slot = slot.AddDate(0, 0, 7)
+	n := 1
+	for !slot.After(from) || movie && !slices.Contains(reminderMovieWeeks, n) {
+		if movie && n >= slices.Max(reminderMovieWeeks) {
+			return time.Time{}
+		}
+		slot, n = slot.AddDate(0, 0, 7), n+1
 	}
 	return slot
+}
+
+// remindFate is what Cleanup has in store for a movie or season.
+type remindFate struct {
+	Kept   bool
+	Leaves time.Time // the run that deletes it; zero: it isn't going
+	Last   time.Time // its last reminder; zero: no time for one
+}
+
+// lastReminder is the midday reminderLastDays before leaves, or the first one
+// after it was queued if that's later.
+func lastReminder(queued, leaves time.Time) time.Time {
+	slot := reminderSlot(leaves).AddDate(0, 0, -reminderLastDays)
+	for slot.Before(queued) {
+		slot = slot.AddDate(0, 0, 1)
+	}
+	if !slot.Before(leaves) {
+		return time.Time{}
+	}
+	return slot
+}
+
+// covers: a reminder at that time is left to the last one, or comes after it.
+func (f remindFate) covers(at time.Time) bool {
+	return !f.Last.IsZero() && at.After(f.Last.AddDate(0, 0, -reminderLastGap))
+}
+
+// remindFates are Cleanup's plans by Plex rating key.
+func remindFates() map[string]remindFate {
+	out := map[string]remindFate{}
+	if !cleanupOn {
+		return out
+	}
+	cleanupMu.Lock()
+	defer cleanupMu.Unlock()
+	if conf().CleanupDelete {
+		for _, col := range cleanupCols {
+			for key, e := range cleanupState.Collections[col.ID] {
+				// from when it was queued, not now: overdue, it would move every day
+				leaves := cleanupRunFor(dueAt(e, col), e.Added).Local()
+				out[key] = remindFate{Leaves: leaves, Last: lastReminder(e.Added, leaves)}
+			}
+		}
+	}
+	for key := range cleanupState.Excluded {
+		out[key] = remindFate{Kept: true}
+	}
+	return out
+}
+
+// fateOf is that of a title with these keys (more than one if it's in several
+// libraries): it's only gone once the last copy is.
+func fateOf(fates map[string]remindFate, keys []string) remindFate {
+	var out remindFate
+	going := len(keys) > 0
+	for _, k := range keys {
+		f := fates[k]
+		if f.Kept {
+			return f
+		}
+		going = going && !f.Leaves.IsZero()
+		if f.Leaves.After(out.Leaves) {
+			out = f
+		}
+	}
+	if !going {
+		return remindFate{}
+	}
+	return out
 }
 
 // reminderState is up to when each user (by name, lower case) was dealt with.
@@ -171,6 +249,8 @@ type remindItem struct {
 	Year         int    `json:"year"`
 	Show         string `json:"grandparentTitle"`
 	Season       int    `json:"parentIndex"`
+	Key          string `json:"ratingKey"`
+	SeasonKey    string `json:"parentRatingKey"`
 	Episode      int    `json:"index"`
 	AddedAt      int64  `json:"addedAt"`
 	ViewCount    int    `json:"viewCount"`
@@ -190,49 +270,114 @@ type remindTitle struct {
 	Added time.Time
 	// ticked as "Also interested", not requested
 	Interested bool
+	At         time.Time // when the reminder goes out
+	Leaves     time.Time // it's the last one: when Cleanup deletes the title
+}
+
+// until is the last day it's there: deleted in the morning, that's the day before.
+func (t remindTitle) until() string {
+	return t.Leaves.Add(-12 * time.Hour).Format("Monday 2 January")
+}
+
+// waitingSeason is what of a season someone hasn't started.
+type waitingSeason struct {
+	What  string // "Season 2" or "S03E05–E06"
+	Added time.Time
+	Keys  []string // the season's in Plex
 }
 
 // waitingEpisodes are the episodes of the requested seasons, and those added
 // from since on if they're ticked for the show (zero: they aren't), they haven't
 // started and that arrived after they last watched the show; what was there
-// before that is in their Continue Watching. added is the first one's, so the
+// before that is in their Continue Watching. Added is the first one's, so the
 // ones after it don't each bring an email of their own.
-func waitingEpisodes(eps []remindItem, requested map[int]bool, since time.Time) (what string, added time.Time) {
+func waitingEpisodes(eps []remindItem, requested map[int]bool, since time.Time) []waitingSeason {
 	var lastView int64
 	inPlex := map[int]int{}
+	keys := map[int][]string{}
 	for _, e := range eps {
 		lastView = max(lastView, e.LastViewedAt)
 		inPlex[e.Season]++
+		if e.SeasonKey != "" && !slices.Contains(keys[e.Season], e.SeasonKey) {
+			keys[e.Season] = append(keys[e.Season], e.SeasonKey)
+		}
 	}
 	waiting := map[int][]epImport{}
-	var seasons []int
+	added := map[int]time.Time{}
 	for _, e := range eps {
 		wanted := requested[e.Season] || !since.IsZero() && e.AddedAt >= since.Unix()
 		if !wanted || e.started() || e.AddedAt <= lastView {
 			continue
 		}
-		if waiting[e.Season] == nil {
-			seasons = append(seasons, e.Season)
-		}
 		waiting[e.Season] = append(waiting[e.Season], epImport{Season: e.Season, Episode: e.Episode})
-		if at := time.Unix(e.AddedAt, 0); added.IsZero() || at.Before(added) {
-			added = at
+		if at := time.Unix(e.AddedAt, 0); added[e.Season].IsZero() || at.Before(added[e.Season]) {
+			added[e.Season] = at
 		}
 	}
-	slices.Sort(seasons)
-	var parts []string
-	for _, n := range seasons {
+	var out []waitingSeason
+	for _, n := range slices.Sorted(maps.Keys(waiting)) {
+		w := waitingSeason{Added: added[n], Keys: keys[n]}
 		switch {
 		case len(waiting[n]) < inPlex[n]:
 			slices.SortFunc(waiting[n], func(a, b epImport) int { return a.Episode - b.Episode })
-			parts = append(parts, epCodes(waiting[n]))
+			w.What = epCodes(waiting[n])
 		case n == 0:
-			parts = append(parts, "Specials")
+			w.What = "Specials"
 		default:
-			parts = append(parts, fmt.Sprintf("Season %d", n))
+			w.What = fmt.Sprintf("Season %d", n)
+		}
+		out = append(out, w)
+	}
+	return out
+}
+
+// seasonReminders are the show's reminders after from: the weekly one, about
+// every season that isn't near its last, and the last ones. Seasons that go
+// together share theirs.
+func seasonReminders(show remindTitle, seasons []waitingSeason, fates map[string]remindFate, from time.Time) []remindTitle {
+	join := func(list []waitingSeason) remindTitle {
+		t := show
+		var parts []string
+		for _, w := range list {
+			parts = append(parts, w.What)
+			if t.Added.IsZero() || w.Added.Before(t.Added) {
+				t.Added = w.Added
+			}
+		}
+		t.What = strings.Join(parts, ", ")
+		return t
+	}
+	var weekly []waitingSeason
+	last := map[time.Time][]waitingSeason{} // by when they're deleted
+	lastAt := map[time.Time]time.Time{}
+	for _, w := range seasons {
+		f := fateOf(fates, w.Keys)
+		if f.Kept {
+			continue
+		}
+		weekly = append(weekly, w)
+		if f.Last.After(from) {
+			last[f.Leaves] = append(last[f.Leaves], w)
+			lastAt[f.Leaves] = f.Last
 		}
 	}
-	return strings.Join(parts, ", "), added
+	var out []remindTitle
+	for len(weekly) > 0 {
+		t := join(weekly)
+		t.At = reminderNext(t.Added, from, false)
+		left := slices.DeleteFunc(slices.Clone(weekly), func(w waitingSeason) bool { return fateOf(fates, w.Keys).covers(t.At) })
+		if len(left) == len(weekly) {
+			out = append(out, t)
+			break
+		}
+		weekly = left // the others may go by a later download
+	}
+	for leaves, list := range last {
+		t := join(list)
+		t.At, t.Leaves = lastAt[leaves], leaves
+		out = append(out, t)
+	}
+	return out
 }
 
 // remindLibrary is where each title is in Plex: "movie:<tmdb>", "tv:<tmdb>"
@@ -291,9 +436,9 @@ func (lib remindLibrary) showTmdb(tvdb int, requests []seerrTVReq) int {
 
 // waitingTitles are what the user requested or is ticked for (ticked: since
 // when, by interestShow / interestMovie), hasn't started and has a reminder
-// for in (from, to], newest first.
+// for in (from, to]: the last ones first, then the newest.
 // get reads a Plex list as that user.
-func waitingTitles(requests []seerrTVReq, user int, ticked map[string]time.Time, lib remindLibrary, get func(path string) ([]remindItem, error), from, to time.Time) ([]remindTitle, error) {
+func waitingTitles(requests []seerrTVReq, user int, ticked map[string]time.Time, fates map[string]remindFate, lib remindLibrary, get func(path string) ([]remindItem, error), from, to time.Time) ([]remindTitle, error) {
 	type want struct {
 		title   remindTitle
 		keys    []string
@@ -370,11 +515,10 @@ func waitingTitles(requests []seerrTVReq, user int, ticked map[string]time.Time,
 			continue // not in Plex (yet, or any more)
 		}
 		w.title.Name = items[0].Title
+		var found []remindTitle
 		if w.title.TV {
 			w.title.Name = items[0].Show
-			if w.title.What, w.title.Added = waitingEpisodes(items, w.seasons, w.since); w.title.What == "" {
-				continue
-			}
+			found = seasonReminders(w.title, waitingEpisodes(items, w.seasons, w.since), fates, from)
 		} else {
 			if slices.ContainsFunc(items, remindItem.started) {
 				continue
@@ -384,14 +528,42 @@ func waitingTitles(requests []seerrTVReq, user int, ticked map[string]time.Time,
 			if w.title.Interested && first.AddedAt < w.since.Unix() {
 				continue // there already when they were ticked
 			}
-			w.title.What, w.title.Added = "Movie", time.Unix(first.AddedAt, 0)
+			var keys []string
+			for _, i := range items {
+				keys = append(keys, i.Key)
+			}
+			f := fateOf(fates, keys)
+			if f.Kept {
+				continue
+			}
+			t := w.title
+			t.What, t.Added = "Movie", time.Unix(first.AddedAt, 0)
+			if t.At = reminderNext(t.Added, from, true); !t.At.IsZero() && !f.covers(t.At) {
+				found = append(found, t)
+			}
+			if f.Last.After(from) {
+				t.At, t.Leaves = f.Last, f.Leaves
+				found = append(found, t)
+			}
 		}
-		if !reminderDue(w.title.Added, from, to) {
-			continue
+		for _, t := range found {
+			if !t.At.After(to) {
+				out = append(out, t)
+			}
 		}
-		out = append(out, w.title)
 	}
-	slices.SortStableFunc(out, func(a, b remindTitle) int { return b.Added.Compare(a.Added) })
+	slices.SortStableFunc(out, func(a, b remindTitle) int {
+		if a.Leaves.IsZero() != b.Leaves.IsZero() {
+			if b.Leaves.IsZero() {
+				return -1
+			}
+			return 1
+		}
+		if c := a.Leaves.Compare(b.Leaves); c != 0 {
+			return c
+		}
+		return b.Added.Compare(a.Added)
+	})
 	return out, nil
 }
 
@@ -475,7 +647,7 @@ func userReminders(name string, requests []seerrTVReq, accounts map[int64]string
 	if account == "" {
 		return u, nil, "they have no Plex account here, so what they started isn't known", nil
 	}
-	titles, err = waitingTitles(requests, u.ID, interestsOf(u.ID), lib, func(path string) ([]remindItem, error) {
+	titles, err = waitingTitles(requests, u.ID, interestsOf(u.ID), remindFates(), lib, func(path string) ([]remindItem, error) {
 		var page struct {
 			MediaContainer struct {
 				Metadata []remindItem `json:"Metadata"`
@@ -555,6 +727,7 @@ var reminderEmailTmpl = template.Must(template.New("reminder").Parse(`<!DOCTYPE 
 <div style="font-size: 11px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: #c395fc;">{{.What}}</div>
 <div style="margin-top: 4px; font-size: 18px; font-weight: 700; line-height: 1.25; color: #ffffff;">{{.Name}}</div>
 {{if .Year}}<div style="margin-top: 2px; font-size: 13px; color: #6b7280;">{{.Year}}</div>{{end}}
+{{if .Until}}<div style="margin-top: 6px; font-size: 13px; font-weight: 600; color: #ff8a5b;">Available until {{.Until}}</div>{{end}}
 </td></tr></table>
 </td></tr>
 <tr><td height="10" style="height: 10px; font-size: 0; line-height: 0;">&nbsp;</td></tr>
@@ -568,8 +741,8 @@ var reminderEmailTmpl = template.Must(template.New("reminder").Parse(`<!DOCTYPE 
 // only counted.
 func buildReminderEmail(m *seerrMail, u seerrUser, titles []remindTitle, shows []*seerrShow) epEmail {
 	type card struct {
-		What, Name, Year string
-		ImageURL         template.URL
+		What, Name, Year, Until string
+		ImageURL                template.URL
 	}
 	var v struct {
 		Subject, Preheader, Greeting, Intro, Footer string
@@ -577,6 +750,12 @@ func buildReminderEmail(m *seerrMail, u seerrUser, titles []remindTitle, shows [
 		More                                        int
 	}
 	interested := slices.ContainsFunc(titles, func(t remindTitle) bool { return t.Interested })
+	last := 0
+	for _, t := range titles {
+		if !t.Leaves.IsZero() {
+			last++
+		}
+	}
 	if len(titles) == 1 {
 		name := shows[0].Name
 		if titles[0].TV {
@@ -584,6 +763,10 @@ func buildReminderEmail(m *seerrMail, u seerrUser, titles []remindTitle, shows [
 		}
 		v.Subject = fmt.Sprintf("Reminder: %s is ready to watch", name)
 		v.Intro = "You haven't started watching this yet:"
+		if last > 0 {
+			v.Subject = "Last chance to watch " + name
+			v.Intro = fmt.Sprintf("Last chance to watch this, it's there until %s:", titles[0].until())
+		}
 	} else {
 		yours := " you requested"
 		if interested {
@@ -591,14 +774,21 @@ func buildReminderEmail(m *seerrMail, u seerrUser, titles []remindTitle, shows [
 		}
 		v.Subject = fmt.Sprintf("Reminder: %d titles%s are ready to watch", len(titles), yours)
 		v.Intro = "You haven't started watching these yet:"
+		switch {
+		case last == len(titles):
+			v.Subject = fmt.Sprintf("Last chance to watch %d titles%s", last, yours)
+			v.Intro = "Last chance to watch these:"
+		case last > 0:
+			v.Subject += fmt.Sprintf(", %d leaving soon", last)
+		}
 	}
 	if n := u.name(); n != u.Email {
 		v.Greeting = n
 	}
 	v.Preheader = v.Intro
-	v.Footer = fmt.Sprintf("You get this once a week while something you requested on %s isn't started.", m.appTitle)
+	v.Footer = fmt.Sprintf("You get this because something you requested on %s isn't started.", m.appTitle)
 	if interested {
-		v.Footer = fmt.Sprintf("You get this once a week while something you requested or are marked as interested in on %s isn't started.", m.appTitle)
+		v.Footer = fmt.Sprintf("You get this because something you requested or are marked as interested in on %s isn't started.", m.appTitle)
 	}
 	v.More = len(titles) - len(shows)
 
@@ -610,6 +800,11 @@ func buildReminderEmail(m *seerrMail, u seerrUser, titles []remindTitle, shows [
 	fmt.Fprintf(&text, "%s\n\n", v.Intro)
 	for i, s := range shows {
 		c := card{What: titles[i].What, Name: s.Name, Year: s.Year}
+		until := ""
+		if len(titles) > 1 && !titles[i].Leaves.IsZero() { // or it's at the top
+			c.Until = titles[i].until()
+			until = ", available until " + c.Until
+		}
 		switch {
 		case !m.embedPoster:
 		case len(s.PosterJPEG) > 0:
@@ -620,7 +815,7 @@ func buildReminderEmail(m *seerrMail, u seerrUser, titles []remindTitle, shows [
 			c.ImageURL = template.URL(s.Poster)
 		}
 		v.Titles = append(v.Titles, c)
-		fmt.Fprintf(&text, "%s (%s)\n", c.Name, c.What)
+		fmt.Fprintf(&text, "%s (%s)%s\n", c.Name, c.What, until)
 	}
 	if v.More > 0 {
 		fmt.Fprintf(&text, "and %d more\n", v.More)

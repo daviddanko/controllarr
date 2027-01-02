@@ -254,7 +254,7 @@ var settingsList = []setting{
 		get: func(c *Config) string { return strings.Join(c.SeerrEpisodeEmails, ", ") },
 		set: func(c *Config, v string) error { c.SeerrEpisodeEmails = splitList(v); return nil }},
 	{Key: "seerr.reminder_emails", Label: "Weekly reminder emails",
-		Help: "Email these users weekly about their downloaded titles they haven't started.",
+		Help: "Email these users about downloaded titles they haven't started, and a last time before Cleanup deletes them.",
 		Part: "seerr", Kind: "pick", Pick: "seerr-users",
 		get: func(c *Config) string { return strings.Join(c.SeerrReminderEmails, ", ") },
 		set: func(c *Config, v string) error { c.SeerrReminderEmails = splitList(v); return nil }},

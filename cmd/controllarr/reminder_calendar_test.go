@@ -28,7 +28,7 @@ func TestGroupReminders(t *testing.T) {
 		t.Errorf("got %+v", got)
 	}
 	// downloaded this afternoon: the midday after the week, within the 8 days looked at
-	if at := reminderNext(now, now); !at.Equal(time.Date(2027, 1, 4, 12, 0, 0, 0, time.Local)) || at.After(now.AddDate(0, 0, 8)) {
+	if at := reminderNext(now, now, false); !at.Equal(time.Date(2027, 1, 4, 12, 0, 0, 0, time.Local)) || at.After(now.AddDate(0, 0, 8)) {
 		t.Errorf("next: %v", at)
 	}
 }
