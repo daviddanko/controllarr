@@ -64,7 +64,6 @@ var cleanupProps = map[string]bool{
 	"Plex.addDate":                        true,
 	"Plex.lastViewedAt":                   true,
 	"Plex.viewCount":                      false,
-	"Plex.sw_episodes":                    false,
 	"Plex.sw_viewedEpisodes":              false,
 	"Plex.sw_lastEpisodeAddedAt":          true,
 	"Plex.sw_allEpisodesSeenBy":           false,
@@ -148,11 +147,6 @@ func cleanupCollections(s cleanupRuleSettings) []*cleanupCollection {
 				}})
 		}
 		return append(secs,
-			ruleSection{Label: "Not requested, all watched", Op: "OR",
-				Rules: []ruleSpec{
-					cond("", "Seerr.isRequested", "EQUALS", "", boolean(false)),
-					cond("AND", "Plex.sw_viewedEpisodes", "EQUALS", "Plex.sw_episodes", nil),
-				}},
 			ruleSection{Label: "Not requested again since the last watch", Op: "AND",
 				Rules: []ruleSpec{
 					cond("", "Plex.lastViewedAt", "AFTER", "Seerr.requestDate", nil),
@@ -274,8 +268,6 @@ func (f *itemFacts) value(prop string) (ruleValue, bool) {
 		return rvTime(f.LastViewedAt), false
 	case "Plex.viewCount":
 		return rvNumber(float64(f.ViewCount)), false
-	case "Plex.sw_episodes":
-		return rvNumber(float64(f.Episodes)), false
 	case "Plex.sw_viewedEpisodes":
 		return rvNumber(float64(f.ViewedEpisodes)), false
 	case "Plex.sw_lastEpisodeAddedAt":

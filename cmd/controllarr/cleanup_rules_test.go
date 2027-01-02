@@ -54,14 +54,20 @@ func TestCleanupMovieRules(t *testing.T) {
 func TestCleanupSeasonRules(t *testing.T) {
 	col := testCols()[1] // tv
 	now := time.Now()
-	base := itemFacts{Episodes: 8, ViewedEpisodes: 8, SonarrSeries: true, SonarrSeasonListed: true, SonarrStatus: "continuing"}
+	base := itemFacts{Episodes: 8, ViewedEpisodes: 8, SonarrSeries: true, SonarrSeasonListed: true, SonarrStatus: "continuing",
+		LastViewedAt: now.Add(-20 * 24 * time.Hour)}
 	if !evalCollection(col, &base, now).Match {
-		t.Error("unrequested, fully watched, aired, continuing season should match")
+		t.Error("unrequested, last watched 20 days ago, aired, continuing season should match")
 	}
 	f := base
-	f.Requesters = []string{"friend"}
+	f.LastViewedAt = now.Add(-time.Hour)
 	if evalCollection(col, &f, now).Match {
-		t.Error("isRequested is true, so section 0 fails")
+		t.Error("unrequested and just watched: waits for the season age")
+	}
+	f = base
+	f.Requesters, f.RequestDate = []string{"friend"}, now.Add(-24*time.Hour)
+	if evalCollection(col, &f, now).Match {
+		t.Error("requested again since the last watch: must stay")
 	}
 	f = base
 	f.Unaired = true

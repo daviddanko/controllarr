@@ -186,7 +186,7 @@ func TestFillFollowedUnrequested(t *testing.T) {
 		{[]string{"friend"}, []string{"owner", "Partner"}, false},
 		{[]string{"Partner"}, []string{"owner", "Partner"}, false},
 		{[]string{"owner"}, []string{"owner", "Partner"}, true},
-		{[]string{"friend"}, nil, true}, // nobody listed: anyone's views, as before
+		{[]string{"friend"}, nil, false}, // nobody listed: waits for the season age
 	} {
 		f := base
 		f.AllEpisodesSeenBySinceAdded = c.seen
