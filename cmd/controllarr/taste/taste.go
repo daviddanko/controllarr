@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"math"
 	"os"
@@ -22,6 +23,7 @@ import (
 
 const (
 	minVotes   = 1000  // fewer: no percentage
+	maxWhy     = 5     // reasons shown
 	earlyVotes = 10000 // fewer, on a recent title: the score may still move
 )
 
@@ -30,8 +32,10 @@ type Check struct {
 	ID, Name   string
 	Year       int
 	IMDb       float64
-	Poster     string  `json:",omitempty"`
-	Taste, Raw float64 // chance that you like it: from everything, and from the IMDb score alone
+	Votes      int      `json:",omitempty"`
+	Poster     string   `json:",omitempty"`
+	Why        []Reason `json:",omitempty"`
+	Taste, Raw float64  // chance that you like it: from everything, and from the IMDb score alone
 	When       string
 	Added      int64 `json:",omitempty"` // when you looked it up; 0 for the calendar's own
 	NoTaste    bool  `json:",omitempty"` // too few votes for a percentage so far
@@ -190,11 +194,15 @@ func (a *App) save(c Check) {
 		c.Added = time.Now().UnixMilli()
 	}
 	if old, ok := all[c.ID]; ok {
+		if old.fill(c) {
+			all[c.ID] = old
+			a.write(all)
+		}
 		if !old.Auto && (!old.NoTaste || c.NoTaste) {
 			return
 		}
 		if old.NoTaste && !c.NoTaste {
-			old.IMDb, old.Taste, old.Raw, old.NoTaste, old.When = c.IMDb, c.Taste, c.Raw, false, c.When
+			old.IMDb, old.Votes, old.Why, old.Taste, old.Raw, old.NoTaste, old.When = c.IMDb, c.Votes, c.Why, c.Taste, c.Raw, false, c.When
 		}
 		if old.Auto {
 			old.Added = c.Added
@@ -229,9 +237,10 @@ func (a *App) rated() map[string]bool {
 // newCheck makes the prediction for a title you have not rated.
 func (a *App) newCheck(t Title) Check {
 	t.Genres, t.Crowd = genres(t.Genres), a.crowd[t.ID]
-	c := Check{ID: t.ID, Name: t.Name, Year: t.Year, IMDb: t.IMDb, Poster: t.Poster, When: time.Now().Format("2006-01-02"), NoTaste: t.Votes < minVotes}
+	c := Check{ID: t.ID, Name: t.Name, Year: t.Year, IMDb: t.IMDb, Votes: t.Votes, Poster: t.Poster, When: time.Now().Format("2006-01-02"), NoTaste: t.Votes < minVotes}
 	if !c.NoTaste {
-		c.Taste, c.Raw, _ = a.model(t.Crowd != nil).predict(t)
+		c.Taste, c.Raw, c.Why = a.model(t.Crowd != nil).predict(t)
+		c.Why = c.Why[:min(len(c.Why), maxWhy)]
 	}
 	return c
 }
@@ -245,13 +254,13 @@ func (a *App) model(crowd bool) *Model {
 }
 
 // predictMissing asks again about titles that had too few votes before, or have
-// no poster. The app must not be locked.
+// no poster or reasons. The app must not be locked.
 func (a *App) predictMissing() {
 	a.mu.Lock()
 	a.checked = time.Now()
 	rated, ids := a.rated(), []string(nil)
 	for id, c := range a.checks() {
-		if c.Poster == "" && (!c.Auto || rated[id]) || c.NoTaste && !rated[id] && (!c.Auto || a.wanted[id]) {
+		if c.Poster == "" && (!c.Auto || rated[id]) || c.Votes == 0 && !c.Auto && !rated[id] || c.NoTaste && !rated[id] && (!c.Auto || a.wanted[id]) {
 			ids = append(ids, id)
 		}
 	}
@@ -262,16 +271,16 @@ func (a *App) predictMissing() {
 			continue
 		}
 		a.mu.Lock()
-		if all := a.checks(); all[id].ID != "" && all[id].Poster == "" && t.Poster != "" {
-			c := all[id]
-			c.Poster = t.Poster
-			all[id] = c
-			a.write(all)
-		}
-		if !a.rated()[id] && t.Votes >= minVotes {
-			c := a.newCheck(t)
-			c.Auto = true // changes nothing for one on the list
-			a.save(c)
+		all, now := a.checks(), a.newCheck(t)
+		if old, ok := all[id]; ok {
+			if old.fill(now) {
+				all[id] = old
+				a.write(all)
+			}
+			if !a.rated()[id] && !now.NoTaste {
+				now.Auto = true // changes nothing for one on the list
+				a.save(now)
+			}
 		}
 		a.mu.Unlock()
 	}
@@ -483,7 +492,7 @@ func (a *App) look(v *View) error {
 	if v.Show = t.Votes >= minVotes; v.Show {
 		v.Early = t.Votes < earlyVotes && t.Year >= time.Now().Year()-1
 		v.Chance, v.IMDbOnly, v.Why = m.predict(t)
-		v.Why = v.Why[:min(len(v.Why), 5)]
+		v.Why = v.Why[:min(len(v.Why), maxWhy)]
 	}
 	c, ok := a.checks()[id]
 	a.mu.Unlock()
@@ -612,6 +621,67 @@ func Verdict(f float64) string {
 }
 
 func Percent(f float64) int { return int(f*100 + .5) }
+
+// fill adds what an older version did not save; the prediction stays.
+func (c *Check) fill(now Check) (changed bool) {
+	if c.Poster == "" && now.Poster != "" {
+		c.Poster, changed = now.Poster, true
+	}
+	if c.Votes == 0 && now.Votes > 0 {
+		c.Votes, changed = now.Votes, true
+		if !c.NoTaste {
+			c.Why = now.Why
+		}
+	}
+	return changed
+}
+
+// Overall is what most of the predictions say, and how many of them do. A
+// verdict of "" means there are none so far.
+func (c Check) Overall() (o struct{ Verdict, Text string }) {
+	n, yes, no := 0, 0, 0
+	add := func(v string) {
+		n++
+		switch v {
+		case "Yes":
+			yes++
+		case "No":
+			no++
+		}
+	}
+	site := map[bool]string{true: "Yes", false: "No"}
+	if !c.NoTaste {
+		add(c.Verdict())
+	}
+	if c.Stars != nil {
+		add(site[c.MLLikes()])
+	}
+	if c.Criticker != nil {
+		add(site[c.CritLikes()])
+	}
+	say := func(k int, what string) string {
+		if n == 1 {
+			return "One prediction so far"
+		}
+		if k == 1 {
+			return fmt.Sprintf("1 of %d says %s", n, what)
+		}
+		return fmt.Sprintf("%d of %d say %s", k, n, what)
+	}
+	switch {
+	case n == 0:
+		o.Text = "Too early to say"
+	case yes > no:
+		o.Verdict, o.Text = "Yes", say(yes, "yes")
+	case no > yes:
+		o.Verdict, o.Text = "No", say(no, "no")
+	case yes > 0:
+		o.Verdict, o.Text = "Maybe", "They disagree"
+	default:
+		o.Verdict, o.Text = "Maybe", "Could go either way"
+	}
+	return o
+}
 
 func (c Check) Percent() int { return Percent(c.Taste) }
 

@@ -249,8 +249,9 @@ main { max-width: 820px; margin: 0 auto; }
 .acc .up { position: relative; cursor: pointer; } .acc .up input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
 .acc .up span { display: block; border-radius: 10px; padding: .45rem 1rem; background: var(--c); color: #14161c; font-size: .88rem; font-weight: 650; }
 .acc .up input::file-selector-button { cursor: pointer; } .acc .up input:focus-visible + span { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 30%, transparent); }
-.acc button.out { background: none; padding: .2rem 0; color: var(--text-faint); font-weight: 500; }
-.acc button.out:hover { color: var(--text); }
+.acc button.out { background: none; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16); color: var(--text-dim); transition: color .12s, box-shadow .12s; }
+.acc.in button, .acc .up span { min-width: 6.2rem; text-align: center; }
+.acc button.out:hover { color: var(--text); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .34); }
 .acc summary { font-size: .8rem; color: var(--text-faint); cursor: pointer; }
 .acc details > :not(summary) { margin-top: .5rem; } .acc details button { width: 100%; }
 /* several boxes on one line: tag · time · or · ratio */

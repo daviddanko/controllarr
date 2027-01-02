@@ -165,3 +165,32 @@ func TestNewestFirst(t *testing.T) {
 		t.Error("order:", got)
 	}
 }
+
+func TestOverall(t *testing.T) {
+	good, bad, hi, lo := 4.0, 2.5, 80, 50
+	for _, x := range []struct {
+		c    Check
+		want string
+	}{
+		{Check{Taste: .3, Stars: &bad, Criticker: &lo}, "No: 3 of 3 say no"},
+		{Check{Taste: .5, Stars: &good, Criticker: &hi}, "Yes: 2 of 3 say yes"},
+		{Check{Taste: .5, Stars: &good}, "Yes: 1 of 2 says yes"},
+		{Check{Taste: .5, Stars: &good, Criticker: &lo}, "Maybe: They disagree"},
+		{Check{Taste: .5}, "Maybe: Could go either way"},
+		{Check{Taste: .8}, "Yes: One prediction so far"},
+		{Check{NoTaste: true}, ": Too early to say"},
+	} {
+		if o := x.c.Overall(); o.Verdict+": "+o.Text != x.want {
+			t.Errorf("got %q, want %q", o.Verdict+": "+o.Text, x.want)
+		}
+	}
+}
+
+func TestOldChecksAreFilled(t *testing.T) {
+	a := testApp(t)
+	a.write(map[string]Check{"tt0000900": {ID: "tt0000900", Name: "Good One", Taste: .123}})
+	a.predictMissing()
+	if c := a.checks()["tt0000900"]; c.Votes != 50000 || len(c.Why) == 0 || c.Taste != .123 {
+		t.Errorf("votes and reasons, and the same chance: %+v", c)
+	}
+}

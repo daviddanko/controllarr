@@ -91,25 +91,50 @@ func renderTaste(w http.ResponseWriter, v taste.View) {
 	}
 }
 
+// tasteCard is a movie with its three predictions: the one searched for (Top)
+// or one on the list. Twin is that same movie on the list, hidden meanwhile.
+type tasteCard struct {
+	taste.Row
+	Top, Twin, Early, MLIn, CritIn bool
+	MLNote, CritNote               string
+}
+
 type tasteGroup struct {
-	Name string
-	Rows []taste.Row
+	Name  string
+	Cards []tasteCard
 }
 
 type tastePage struct {
 	taste.View
-	Groups []tasteGroup // the waiting list, the likeliest first
+	Top    *tasteCard
+	Newest []tasteCard
+	Groups []tasteGroup // the same, by what most predictions say, the likeliest first
 }
 
 func groupTaste(v taste.View) tastePage {
-	rows := slices.Clone(v.Waiting)
-	slices.SortStableFunc(rows, func(a, b taste.Row) int { return cmp.Compare(b.Taste, a.Taste) })
 	p := tastePage{View: v}
+	if t := v.T; t != nil {
+		c := tasteCard{Top: true, Early: v.Early, MLIn: v.MLIn, CritIn: v.CritIn, MLNote: v.MLNote, CritNote: v.CritNote}
+		if v.Saved != nil {
+			c.Check = *v.Saved
+		}
+		c.Mine, c.ID, c.Name, c.Year, c.IMDb, c.Votes, c.Poster = v.Mine, t.ID, t.Name, t.Year, t.IMDb, t.Votes, t.Poster
+		c.Taste, c.NoTaste = v.Chance, !v.Show
+		if v.Mine > 0 || len(c.Why) == 0 {
+			c.Why = v.Why
+		}
+		p.Top = &c
+	}
+	for _, r := range v.Waiting {
+		p.Newest = append(p.Newest, tasteCard{Row: r, Twin: v.T != nil && v.T.ID == r.ID, MLIn: v.MLIn, CritIn: v.CritIn})
+	}
+	cards := slices.Clone(p.Newest)
+	slices.SortStableFunc(cards, func(a, b tasteCard) int { return cmp.Compare(b.Taste, a.Taste) })
 	for _, g := range []struct{ verdict, name string }{{"Yes", "You'll like these"}, {"Maybe", "Could go either way"}, {"No", "Probably not"}, {"", "Too early to say"}} {
-		var in []taste.Row
-		for _, r := range rows {
-			if r.NoTaste && g.verdict == "" || !r.NoTaste && r.Verdict() == g.verdict {
-				in = append(in, r)
+		var in []tasteCard
+		for _, c := range cards {
+			if c.Overall().Verdict == g.verdict {
+				in = append(in, c)
 			}
 		}
 		if len(in) > 0 {
@@ -119,11 +144,21 @@ func groupTaste(v taste.View) tastePage {
 	return p
 }
 
-var tasteTmpl = template.Must(template.New("taste").Funcs(template.FuncMap{"pct": taste.Percent, "verdict": taste.Verdict, "art": taste.Art}).Parse(`
+var tasteTmpl = template.Must(template.New("taste").Funcs(template.FuncMap{"art": taste.Art}).Parse(`
 {{- define "rm"}}<form class="rm" method="post" action="/taste"><input type="hidden" name="do" value="remove"><input type="hidden" name="id" value="{{.ID}}"><button aria-label="Delete {{.Name}}" title="Delete"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button></form>{{end}}
 {{- define "art"}}<span class="ph">{{.Name}}</span>{{with art .Poster}}<img src="{{.}}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">{{end}}{{end}}
 {{- define "tile"}}<div class="tile"><div class="art"><a href="/taste?q={{.ID}}" aria-label="{{.Name}}">{{template "art" .}}</a>{{if not .NoTaste}}<span class="bd {{.Verdict}}">{{.Percent}}%</span>{{end}}{{template "rm" .}}</div>
-<div class="l1" title="{{.Name}}">{{.Name}}</div><div class="l2">{{if .Mine}}<span>You <b class="me">{{.Mine}}</b></span>{{end}}{{if .Stars}}<span>MovieLens <b>{{.MLOutOf10}}</b></span>{{end}}{{if .Criticker}}<span>Criticker <b>{{.CritOutOf10}}</b></span>{{end}}</div></div>{{end}}<!doctype html>
+<div class="l1" title="{{.Name}}">{{.Name}}</div><div class="l2">{{if .Mine}}<span>You <b class="me">{{.Mine}}</b></span>{{end}}{{if .Stars}}<span>MovieLens <b>{{.MLOutOf10}}</b></span>{{end}}{{if .Criticker}}<span>Criticker <b>{{.CritOutOf10}}</b></span>{{end}}</div></div>{{end}}
+{{- define "card"}}<div class="t{{if .Top}} top{{end}}{{if .Twin}} twin{{end}}" data-id="{{.ID}}"><div class="art">{{template "art" .}}</div><div class="in">
+<div class="hd"><div><div class="name"><a href="https://www.imdb.com/title/{{.ID}}/" target="_blank" rel="noopener noreferrer">{{.Name}}</a> <span class="yr">{{if .Year}}{{.Year}}{{end}}</span></div>
+<div class="dim">{{if .IMDb}}IMDb {{.IMDb}}{{if .Votes}} · {{.Votes}} votes{{end}}{{else}}No IMDb score yet{{end}}{{if .Early}} · still early, may change{{end}}</div></div>
+{{with .Overall}}<div class="ov {{.Verdict}}">{{with .Verdict}}<b>{{.}}</b>{{end}}<small>{{.Text}}</small></div>{{end}}</div>
+<div class="scs">{{if .NoTaste}}<div class="sc"><small>Chance</small><span class="none">Too few votes yet</span></div>{{else}}<div class="sc {{.Check.Verdict}}"><small>Chance</small><b>{{.Percent}}%</b><i><u style="width:{{.Percent}}%"></u></i></div>{{end}}
+{{if .Stars}}<div class="sc {{if .MLLikes}}Yes{{else}}No{{end}}"><small>MovieLens</small><b>{{.MLOutOf10}}<em>/10</em></b><i><u style="width:{{.MLPercent}}%"></u></i></div>{{else if not .Mine}}<div class="sc"><small>MovieLens</small><span class="none">{{if .MLNote}}{{.MLNote}}{{else if .MLIn}}No data yet{{else}}<a href="/settings#taste">Sign in</a>{{end}}</span></div>{{end}}
+{{if .Criticker}}<div class="sc {{if .CritLikes}}Yes{{else}}No{{end}}"><small>Criticker</small><b>{{.CritOutOf10}}<em>/10</em></b><i><u style="width:{{.Criticker}}%"></u></i></div>{{else if not .Mine}}<div class="sc"><small>Criticker</small><span class="none">{{if .CritNote}}{{.CritNote}}{{else if .CritIn}}No data yet{{else}}<a href="/settings#taste">Sign in</a>{{end}}</span></div>{{end}}</div>
+{{if .Mine}}<p class="dim">You gave it <b>{{.Mine}}</b>. That score was not used here.</p>{{end}}
+{{if .Why}}<div class="why">{{range .Why}}<span class="{{if .Up}}up{{else}}down{{end}}">{{if .Up}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>{{else}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7l10 10M17 9v8H9"/></svg>{{end}}{{.What}}</span>{{end}}</div>{{end}}</div>
+{{if .Top}}<a class="shut" href="/taste">Close<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></a>{{else}}{{template "rm" .}}{{end}}</div>{{end}}<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -233,10 +268,19 @@ button { border: 0; cursor: pointer; }
 .t { position: relative; display: flex; gap: 1.3rem; background: var(--surface); border: 1px solid var(--line-soft); border-radius: 10px; margin-top: .9rem; padding: 1.1rem; }
 .t > .art { width: 9rem; flex: none; align-self: flex-start; box-shadow: 0 10px 30px rgba(0, 0, 0, .45); }
 .t > .in { flex: 1; min-width: 0; align-self: center; }
-.shut { position: absolute; top: .6rem; right: .6rem; display: grid; place-items: center; width: 1.9rem; height: 1.9rem; border-radius: 99px; color: var(--text-faint); }
-.shut:hover, .shut:focus-visible { background: var(--surface-2); color: var(--text); outline: none; } .shut svg { width: 1.05rem; height: 1.05rem; }
-.name { font-size: 1.3rem; font-weight: 650; line-height: 1.3; padding-right: 2rem; letter-spacing: -.01em; } .name a { text-decoration: none; } .yr { color: var(--text-faint); font-weight: 400; font-size: .75em; }
-.scs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.4rem; max-width: 36rem; margin: 1.1rem 0; }
+.t.top { border-color: rgba(140, 155, 255, .45); padding-top: 2.6rem; }
+.t > .rm { position: absolute; top: .6rem; right: .6rem; }
+.shut { position: absolute; top: .55rem; right: .6rem; display: flex; align-items: center; gap: .25rem; padding: .25rem .5rem .25rem .7rem; border-radius: 99px; font-size: .8rem; text-decoration: none; color: var(--text-faint); }
+.shut:hover, .shut:focus-visible { background: var(--surface-2); color: var(--text); outline: none; } .shut svg { width: 1rem; height: 1rem; }
+/* while it is at the top, the list goes without it */
+main:has(.t.top) .twin, main:has(.t.top) section:not(:has(.t:not(.twin))) { display: none; }
+/* the summary in the corner */
+.hd { display: flex; align-items: flex-start; justify-content: space-between; gap: 1.2rem; } .hd > :first-child { min-width: 0; }
+.ov { flex: none; text-align: right; margin-right: 2.4rem; } .t.top .ov { margin-right: .4rem; }
+.ov b { display: block; font-size: 2.3rem; font-weight: 700; letter-spacing: -.03em; line-height: 1; } .ov small { display: block; margin-top: .35rem; font-size: .8rem; color: var(--text-dim); }
+.ov.Yes b { color: #43d492; } .ov.Maybe b { color: #ffd166; } .ov.No b { color: #ff8783; }
+.name { font-size: 1.3rem; font-weight: 650; line-height: 1.3; letter-spacing: -.01em; } .name a { text-decoration: none; } .yr { color: var(--text-faint); font-weight: 400; font-size: .75em; }
+.scs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.4rem; max-width: 42rem; margin: 1.1rem 0; }
 .sc > small { display: block; font-size: .76rem; color: var(--text-faint); } .sc b { font-size: 1.35rem; font-weight: 650; line-height: 1.35; font-variant-numeric: tabular-nums; }
 .sc em { margin-left: .1rem; font-style: normal; font-size: .75rem; font-weight: 500; color: var(--text-faint); }
 .sc .none { font-size: .85rem; line-height: 1.9rem; color: var(--text-faint); } .sc .none a { color: var(--accent); }
@@ -256,6 +300,8 @@ button { border: 0; cursor: pointer; }
   .tile .rm svg { width: 1.35rem; height: 1.35rem; padding: .2rem; border-radius: 99px; background: rgba(20, 22, 28, .78); } .bd { top: .4rem; right: .35rem; font-size: .7rem; padding: .2rem .45rem; }
   .order { flex-direction: column-reverse; gap: .7rem; }
   .t { gap: .9rem; padding: .8rem; } .t > .art { width: 5.4rem; } .name { font-size: 1.1rem; }
+  .hd { flex-direction: column; gap: .5rem; } .t:not(.top) .name { padding-right: 1.6rem; }
+  .ov { text-align: left; display: flex; align-items: baseline; gap: .5rem; } .ov b { font-size: 1.6rem; } .ov small { margin: 0; }
   .scs { gap: .6rem; margin: .8rem 0; } .sc b { font-size: 1.1rem; } .sc > small { font-size: .68rem; }
 }
 ` + tabbarCSS + `</style>
@@ -268,19 +314,11 @@ button { border: 0; cursor: pointer; }
 {{if .Rated}}<form class="find" method="get" action="/taste"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg><input name="q" value="{{if .T}}{{.T.Name}}{{else}}{{.Q}}{{end}}" placeholder="Movie title or IMDb link" aria-label="Movie title or IMDb link" autocomplete="off" enterkeyhint="search" required><button>Will I like it?</button></form>{{end}}
 {{with .Error}}<p class="msg err" role="alert">{{.}}</p>{{end}}
 {{if .List}}<div class="pop">{{range .List}}<a class="pick" href="/taste?q={{.ID}}"><span class="art">{{template "art" .}}</span><span>{{.Name}}<small>{{if .Year}}{{.Year}}{{end}}{{if .IMDb}} · IMDb {{.IMDb}}{{end}}</small></span></a>{{end}}</div>{{end}}
-{{with .T}}<div class="t" data-id="{{.ID}}"><div class="art">{{template "art" .}}</div><div class="in">
-<div class="name"><a href="https://www.imdb.com/title/{{.ID}}/" target="_blank" rel="noopener noreferrer">{{.Name}}</a> <span class="yr">{{if .Year}}{{.Year}}{{end}}</span></div>
-<div class="dim">{{if .IMDb}}IMDb {{.IMDb}} · {{.Votes}} votes{{else}}No IMDb score yet{{end}}{{if $.Early}} · still early, may change{{end}}</div>
-<div class="scs">{{if $.Show}}<div class="sc {{verdict $.Chance}}"><small>Chance</small><b>{{pct $.Chance}}%</b><i><u style="width:{{pct $.Chance}}%"></u></i></div>{{else}}<div class="sc"><small>Chance</small><span class="none">Too few votes yet</span></div>{{end}}
-{{with $.Saved}}{{if .Stars}}<div class="sc {{if .MLLikes}}Yes{{else}}No{{end}}"><small>MovieLens</small><b>{{.MLOutOf10}}<em>/10</em></b><i><u style="width:{{.MLPercent}}%"></u></i></div>{{else if not $.Mine}}<div class="sc"><small>MovieLens</small><span class="none">{{if $.MLNote}}{{$.MLNote}}{{else if $.MLIn}}No data yet{{else}}<a href="/settings#taste">Sign in</a>{{end}}</span></div>{{end}}
-{{if .Criticker}}<div class="sc {{if .CritLikes}}Yes{{else}}No{{end}}"><small>Criticker</small><b>{{.CritOutOf10}}<em>/10</em></b><i><u style="width:{{.Criticker}}%"></u></i></div>{{else if not $.Mine}}<div class="sc"><small>Criticker</small><span class="none">{{if $.CritNote}}{{$.CritNote}}{{else if $.CritIn}}No data yet{{else}}<a href="/settings#taste">Sign in</a>{{end}}</span></div>{{end}}{{end}}</div>
-{{if $.Mine}}<p class="dim">You gave it <b>{{$.Mine}}</b>. That score was not used here.</p>{{end}}
-{{if $.Why}}<div class="why">{{range $.Why}}<span class="{{if .Up}}up{{else}}down{{end}}">{{if .Up}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>{{else}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7l10 10M17 9v8H9"/></svg>{{end}}{{.What}}</span>{{end}}</div>{{end}}</div>
-<a class="shut" href="/taste" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></a></div>{{end}}
-<div id="lists">{{if .Groups}}<div class="order"><p class="key">The percentage is the chance that you would rate it 7 or higher, going by your own IMDb ratings.</p>
+{{with .Top}}{{template "card" .}}{{end}}
+<div id="lists">{{if .Groups}}<div class="order"><p class="key">The big answer is what most predictions say. Chance: how likely you are to rate it 7 or higher.</p>
 <div class="sort" role="group" aria-label="Order"><button type="button" data-o="best">Best</button><button type="button" data-o="new">Newest</button></div></div>
-<div class="by-best">{{range .Groups}}<h2>{{.Name}}</h2><div class="grid">{{range .Rows}}{{template "tile" .}}{{end}}</div>{{end}}</div>
-<div class="by-new"><div class="grid">{{range .Waiting}}{{template "tile" .}}{{end}}</div></div>{{end}}
+<div class="by-best">{{range .Groups}}<section><h2>{{.Name}}</h2>{{range .Cards}}{{template "card" .}}{{end}}</section>{{end}}</div>
+<div class="by-new">{{range .Newest}}{{template "card" .}}{{end}}</div>{{end}}
 {{if and .Waiting (not (and .MLIn .CritIn))}}<p class="msg">Sign in to {{if not .MLIn}}MovieLens{{if not .CritIn}} and {{end}}{{end}}{{if not .CritIn}}Criticker{{end}} in <a href="/settings#taste">Settings</a> to see what they expect.</p>{{end}}
 {{if .Done}}<h2>How it did</h2><p class="key" style="margin-top:0">Right on {{.TasteOK}} of {{len .Done}}. The IMDb score alone: {{.RawOK}}.{{range .Sites}}<br>On the {{.N}} with a {{.Name}} score: {{.Name}} {{.OK}}, Controllarr {{.TasteOK}}, IMDb alone {{.RawOK}}.{{end}}</p><br>
 <div class="grid">{{range .Done}}{{template "tile" .}}{{end}}</div>{{end}}</div>
@@ -292,8 +330,8 @@ document.querySelectorAll("form:not(.rm)").forEach(function (f) {
   f.addEventListener("submit", function () { var b = f.querySelector("button"); setTimeout(function () { b.disabled = true; }); });
 });
 // the card of a search is closed by its X, and gone after a reload
-function shut() { document.querySelector(".t").remove(); document.querySelector(".find input").value = ""; }
-if (document.querySelector(".t")) {
+function shut() { document.querySelector(".t.top").remove(); document.querySelector(".find input").value = ""; }
+if (document.querySelector(".t.top")) {
   history.replaceState(history.state, "", "/taste");
   document.querySelector(".shut").addEventListener("click", function (e) { e.preventDefault(); shut(); });
 }
@@ -309,7 +347,7 @@ document.querySelector("main").addEventListener("submit", function (e) {
   var f = e.target;
   if (!f.matches(".rm")) return;
   e.preventDefault();
-  var id = f.elements.id.value, row = f.closest(".tile"), card = document.querySelector('.t[data-id="' + id + '"]');
+  var id = f.elements.id.value, row = f.closest(".tile, .t"), card = document.querySelector(".t.top");
   if (row) row.style.opacity = .35;
   fetch("/taste", { method: "POST", body: new URLSearchParams(new FormData(f)) }).then(function (r) {
     if (!r.ok) throw 0;
@@ -317,7 +355,8 @@ document.querySelector("main").addEventListener("submit", function (e) {
   }).then(function (t) {
     var d = new DOMParser().parseFromString(t, "text/html");
     ["lists", "stat"].forEach(function (k) { document.getElementById(k).replaceWith(d.getElementById(k)); });
-    if (card) shut();
+    if (card && card.dataset.id === id) shut();
+    else if (card) document.querySelectorAll('#lists .t[data-id="' + card.dataset.id + '"]').forEach(function (c) { c.classList.add("twin"); });
   }).catch(function () { if (row) row.style.opacity = ""; f.submit(); });
 });
 window.addEventListener("pageshow", function () { document.querySelectorAll("button:disabled").forEach(function (b) { b.disabled = false; }); });
