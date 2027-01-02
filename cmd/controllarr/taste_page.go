@@ -1,9 +1,12 @@
 package main
 
 import (
+	"errors"
 	"html/template"
 	"net/http"
+	"net/url"
 	"path/filepath"
+	"strings"
 
 	"github.com/controllarr/controllarr/cmd/controllarr/taste"
 )
@@ -11,16 +14,67 @@ import (
 // ── /taste — will you like it? ────────────────────────────────────────────────
 //
 // The work is in the taste package; this is its page. It does nothing, and
-// fetches nothing, until an IMDb export is uploaded on Settings.
+// fetches nothing, until an IMDb export is uploaded on Settings. Movies and their
+// IMDb scores come from Radarr.
 
-var tasteApp = taste.New("", func(string, ...any) {})
+var tasteApp = taste.New("", tasteSource, func(string, ...any) {})
+
+var tasteSource = taste.Source{
+	Movie: func(id string) (taste.Title, error) {
+		var m radarrMovie
+		if err := tasteRadarr("/api/v3/movie/lookup/imdb?imdbId="+url.QueryEscape(id), &m); err != nil {
+			return taste.Title{}, err
+		}
+		if m.Title == "" || m.Year == 0 || len(m.Genres) == 0 && m.Runtime == 0 { // a show: an empty movie with its score
+			return taste.Title{}, taste.ErrUnknown
+		}
+		m.ImdbID = id
+		return tasteTitle(m), nil
+	},
+	Search: func(name string) ([]taste.Title, error) {
+		var ms []radarrMovie
+		if err := tasteRadarr("/api/v3/movie/lookup?term="+url.QueryEscape(name), &ms); err != nil {
+			return nil, err
+		}
+		var out []taste.Title
+		for _, m := range ms {
+			if imdbLink(m.ImdbID) != "" {
+				out = append(out, tasteTitle(m))
+			}
+		}
+		return out, nil
+	},
+}
+
+func tasteRadarr(path string, out any) error {
+	c := conf()
+	if c.RadarrURL == "" {
+		return errors.New("this needs Radarr: add it in Settings")
+	}
+	if err := arrGet(c.RadarrURL, c.RadarrAPIKey, path, out); err != nil {
+		logTaste("Radarr lookup failed — %v", err)
+		return errors.New("Radarr could not look it up, check the link or try again later")
+	}
+	return nil
+}
+
+func tasteTitle(m radarrMovie) taste.Title {
+	t := taste.Title{ID: m.ImdbID, Name: m.Title, Type: "Movie", Year: m.Year, Mins: m.Runtime, Genres: m.Genres, IMDb: m.Ratings.Imdb.Value, Votes: m.Ratings.Imdb.Votes}
+	for _, i := range m.Images {
+		if i.CoverType == "poster" && strings.HasPrefix(i.RemoteURL, "https://image.tmdb.org/") {
+			t.Poster = i.RemoteURL
+			break
+		}
+	}
+	return t
+}
 
 func setupTaste() {
 	dir := "config"
 	if logFilePath != "" {
 		dir = filepath.Dir(logFilePath)
 	}
-	tasteApp = taste.New(filepath.Join(dir, "taste"), logTaste)
+	tasteApp = taste.New(filepath.Join(dir, "taste"), tasteSource, logTaste)
 	if n := tasteApp.Rated(); n > 0 {
 		logTaste("on — learned from %d ratings", n)
 	}
@@ -162,9 +216,9 @@ td:first-child { font-weight: 600; } td a { text-decoration: none; } td a:hover 
 <main>
 {{if .Rated}}<form class="find" method="get" action="/taste"><input name="q" value="{{.Q}}" placeholder="IMDb link or title" aria-label="IMDb link or title" autocomplete="off" required><button>Will I like it?</button></form>{{end}}
 {{with .Error}}<p class="msg err" role="alert">{{.}}</p>{{end}}
-{{if .List}}<div class="card flush">{{range .List}}<a class="pick" href="/taste?q={{.ID}}">{{.Name}}<small>{{if .Year}}{{.Year}} · {{end}}{{.Type}} · {{.IMDb}}</small></a>{{end}}</div>{{end}}
+{{if .List}}<div class="card flush">{{range .List}}<a class="pick" href="/taste?q={{.ID}}">{{.Name}}<small>{{if .Year}}{{.Year}}{{end}}{{if .IMDb}} · {{.IMDb}}{{end}}</small></a>{{end}}</div>{{end}}
 {{with .T}}<div class="card t" data-id="{{.ID}}">{{if not $.Mine}}{{template "rm" .}}{{end}}<div class="name"><a href="https://www.imdb.com/title/{{.ID}}/" target="_blank" rel="noopener noreferrer" style="text-decoration:none">{{.Name}}</a> <span class="yr">{{if .Year}}{{.Year}}{{end}}</span></div>
-<div class="dim">{{.Type}} · IMDb {{.IMDb}} · {{.Votes}} votes</div>
+<div class="dim">{{if .IMDb}}IMDb {{.IMDb}} · {{.Votes}} votes{{else}}No IMDb score yet{{end}}</div>
 <div class="says"><div><h3>Chance of a 7 or more</h3>{{if $.Show}}{{template "chance" $.Chance}}{{else}}<small class="none">Too few votes yet</small>{{end}}</div>
 {{with $.Saved}}{{if or .Stars (not $.Mine)}}<div><h3>MovieLens expects</h3>{{if .Stars}}{{template "ml" .}}{{else}}<small class="none">{{if $.MLNote}}{{$.MLNote}}{{else if $.MLIn}}No data yet{{else}}<a href="/settings#taste">Sign in</a>{{end}}</small>{{end}}</div>{{end}}
 {{if or .Criticker (not $.Mine)}}<div><h3>Criticker expects</h3>{{if .Criticker}}{{template "crit" .}}{{else}}<small class="none">{{if $.CritNote}}{{$.CritNote}}{{else if $.CritIn}}No data yet{{else}}<a href="/settings#taste">Sign in</a>{{end}}</small>{{end}}</div>{{end}}{{end}}</div>

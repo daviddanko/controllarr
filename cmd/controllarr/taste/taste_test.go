@@ -10,7 +10,7 @@ import (
 
 func testApp(t *testing.T) *App {
 	dir := t.TempDir()
-	var csv, idx strings.Builder
+	var csv strings.Builder
 	csv.WriteString("Const,Your Rating,Date Rated,Title,Original Title,URL,Title Type,IMDb Rating,Runtime (mins),Year,Genres,Num Votes,Release Date,Directors\n")
 	for i := 0; i < 80; i++ {
 		good := i%2 == 0
@@ -20,16 +20,47 @@ func testApp(t *testing.T) *App {
 		}
 		fmt.Fprintf(&csv, "tt%07d,%d,2026-01-01,M%d,M%d,u,Movie,%.1f,100,2020,Drama,50000,2020-01-01,Someone\n", i+1, mine, i, i, imdb)
 	}
-	idx.WriteString("tt0000900\tMovie\tGood One\tGood One\t2026\t100\tDrama\tSomeone\t8.4\t50000\n")
-	idx.WriteString("tt0000901\tMovie\tNew One\tNew One\t2026\t100\tDrama\tSomeone\t8.4\t60\n")
 	os.WriteFile(filepath.Join(dir, "ratings.csv"), []byte(csv.String()), 0o600)
-	os.WriteFile(filepath.Join(dir, "titles.tsv"), []byte(idx.String()), 0o600)
-	return New(dir, t.Logf)
+	movies = map[string]Title{
+		"tt0000900": {ID: "tt0000900", Type: "Movie", Name: "Good One", Year: 2026, Mins: 100, Genres: []string{"Drama"}, IMDb: 8.4, Votes: 50000},
+		"tt0000901": {ID: "tt0000901", Type: "Movie", Name: "New One", Year: 2026, Mins: 100, Genres: []string{"Drama"}, IMDb: 8.4, Votes: 60},
+	}
+	return New(dir, testSource, t.Logf)
+}
+
+var movies map[string]Title
+
+var testSource = Source{
+	Movie: func(id string) (Title, error) {
+		if t, ok := movies[id]; ok {
+			return t, nil
+		}
+		return Title{}, ErrUnknown
+	},
+	Search: func(string) ([]Title, error) { return []Title{movies["tt0000900"]}, nil },
+}
+
+func TestLook(t *testing.T) {
+	a := testApp(t)
+	v := View{Q: "good"}
+	if err := a.look(&v); err != nil || len(v.List) != 1 {
+		t.Error("by name:", v.List, err)
+	}
+	if err := a.look(&View{Q: "tt7777777"}); err != ErrUnknown {
+		t.Error("unknown:", err)
+	}
+	v = View{Q: "tt0000901"}
+	if err := a.look(&v); err != nil || v.Show || v.Saved == nil || !v.Saved.NoTaste {
+		t.Errorf("few votes: %+v %v", v, err)
+	}
+	if g := genres([]string{"Biography", "Sci-Fi", "Science Fiction", "Musical"}); len(g) != 2 || g[0] != "Sci-Fi" || g[1] != "Music" {
+		t.Error("genres:", g)
+	}
 }
 
 func TestCalendarMovies(t *testing.T) {
 	a := testApp(t)
-	a.Want([]Movie{{"tt0000900", "Good One", 2026}, {"tt0000901", "New One", 2026}, {"tt0000001", "M0", 2020}, {"", "No id", 2026}})
+	a.Want([]Title{movies["tt0000900"], movies["tt0000901"], {ID: "tt0000001", Name: "M0"}, {Name: "No id"}})
 	c := a.Saved("tt0000900")
 	if c == nil || c.Verdict() != "Yes" || !c.Auto {
 		t.Fatalf("calendar movie: %+v", c)
@@ -50,14 +81,15 @@ func TestCalendarMovies(t *testing.T) {
 		t.Errorf("waiting: %+v", v.Waiting)
 	}
 	a.remove("tt0000900")
-	a.Want([]Movie{{"tt0000900", "Good One", 2026}})
+	a.Want([]Title{movies["tt0000900"], movies["tt0000901"]})
 	v = View{}
 	if a.results(&v); len(v.Waiting) != 0 || a.Saved("tt0000900") == nil {
 		t.Error("a deleted one is back on the list, or gone from its calendar card")
 	}
 	// the other one gets its votes
-	b, _ := os.ReadFile(a.path("titles.tsv"))
-	os.WriteFile(a.path("titles.tsv"), []byte(strings.Replace(string(b), "\t60\n", "\t6000\n", 1)), 0o600)
+	m := movies["tt0000901"]
+	m.Votes = 6000
+	movies["tt0000901"] = m
 	a.found("tt0000901", nil, func(c *Check) { s := 4.1; c.Stars = &s })
 	a.predictMissing()
 	if c := a.Saved("tt0000901"); c == nil || c.NoTaste || c.MLOutOf10() != "8.2" {
@@ -84,8 +116,8 @@ func TestScorecard(t *testing.T) {
 }
 
 func TestNotInUse(t *testing.T) {
-	a := New(filepath.Join(t.TempDir(), "taste"), t.Logf)
-	a.Want([]Movie{{"tt0000900", "X", 2026}})
+	a := New(filepath.Join(t.TempDir(), "taste"), testSource, t.Logf)
+	a.Want([]Title{{ID: "tt0000900"}})
 	a.update()
 	if err := a.look(&View{Q: "x"}); err == nil || a.Saved("tt0000900") != nil {
 		t.Error("works without ratings")
@@ -100,16 +132,5 @@ func TestMovieLensGoesByTheShownNumber(t *testing.T) {
 		if c := (Check{Stars: &stars}); c.MLLikes() != want {
 			t.Errorf("%v shows %s, likes %v", stars, c.MLOutOf10(), c.MLLikes())
 		}
-	}
-}
-
-func TestRescore(t *testing.T) {
-	a := testApp(t)
-	if err := rescore(a.path("titles.tsv"), map[string]string{"tt0000901": "9.1\t2000", "tt9999999": "1.0\t99"}); err != nil {
-		t.Fatal(err)
-	}
-	got, _ := lookup(a.path("titles.tsv"), map[string]bool{"tt0000900": true, "tt0000901": true, "tt9999999": true})
-	if n := got["tt0000901"]; len(got) != 2 || n.IMDb != 9.1 || n.Votes != 2000 || n.Name != "New One" || got["tt0000900"].Votes != 50000 {
-		t.Errorf("%+v", got)
 	}
 }

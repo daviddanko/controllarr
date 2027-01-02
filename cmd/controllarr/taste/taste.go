@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -29,6 +30,7 @@ type Check struct {
 	ID, Name   string
 	Year       int
 	IMDb       float64
+	Poster     string  `json:",omitempty"`
 	Taste, Raw float64 // chance that you like it: from everything, and from the IMDb score alone
 	When       string
 	NoTaste    bool `json:",omitempty"` // too few votes for a percentage so far
@@ -43,11 +45,13 @@ type Check struct {
 	MLTried int64    `json:",omitempty"`
 }
 
-// Movie is one the calendar shows.
-type Movie struct {
-	ID, Name string
-	Year     int
+// Source finds movies and their IMDb score, by IMDb id or by name.
+type Source struct {
+	Movie  func(id string) (Title, error) // ErrUnknown: there is no such movie
+	Search func(name string) ([]Title, error)
 }
+
+var ErrUnknown = errors.New("no movie with that IMDb link (shows and episodes are not covered)")
 
 type App struct {
 	mu      sync.Mutex // never held during a download or a lookup
@@ -57,31 +61,25 @@ type App struct {
 	crowd   map[string]*Crowd
 	models  map[bool]*Model // with and without MovieLens, learned from ratings
 	wanted  map[string]bool // in the calendar now
-	tried   time.Time       // last download of the scores
-	full    time.Time       // last download of everything
+	checked time.Time       // last time titles without a percentage were asked about again
+	source  Source
 	crit    *Criticker
 	ml      *MovieLens
-
-	refreshing sync.Mutex
 }
 
 func (a *App) path(n string) string { return filepath.Join(a.dir, n) }
 
 // New opens the folder. Start must be called for anything to be fetched.
-func New(dir string, log func(format string, args ...any)) *App {
-	a := &App{dir: dir, log: log, models: map[bool]*Model{}, wanted: map[string]bool{}}
+func New(dir string, source Source, log func(format string, args ...any)) *App {
+	a := &App{dir: dir, source: source, log: log, models: map[bool]*Model{}, wanted: map[string]bool{}}
 	a.crit = newCriticker(a.path("criticker.json"), log)
 	a.ml = newMovieLens(a.path("movielens-session.json"), log)
-	if st, err := os.Stat(a.path("titles.tsv")); err == nil {
-		a.tried = st.ModTime()
-	}
-	if st, err := os.Stat(a.path("titles.full")); err == nil {
-		a.full = st.ModTime()
-	}
 	b, err := os.ReadFile(a.path("ratings.csv"))
 	if err != nil {
 		return a // not used so far
 	}
+	os.Remove(a.path("titles.tsv")) // IMDb's data, from before Radarr was asked
+	os.Remove(a.path("titles.full"))
 	a.readCrowd()
 	ts, err := readExport(bytes.NewReader(b))
 	if err != nil {
@@ -99,7 +97,7 @@ func (a *App) readCrowd() {
 	}
 }
 
-// Start keeps IMDb's scores fresh and looks up what is missing.
+// Start looks up what is missing, now and then.
 func (a *App) Start() {
 	for ; ; time.Sleep(time.Hour) {
 		a.update()
@@ -108,19 +106,14 @@ func (a *App) Start() {
 
 func (a *App) update() {
 	a.mu.Lock()
-	on, old, all := len(a.ratings) > 0, time.Since(a.tried) > 24*time.Hour, time.Since(a.full) > 7*24*time.Hour
+	on, old := len(a.ratings) > 0, time.Since(a.checked) > 24*time.Hour
 	a.mu.Unlock()
 	if !on {
 		return
 	}
-	if old || all { // scores of new titles move daily; the titles themselves can wait
-		if err := a.refresh(all); err != nil {
-			a.log("IMDb data not updated — %v", err)
-		}
+	if old {
+		a.predictMissing()
 	}
-	a.mu.Lock()
-	a.predictMissing()
-	a.mu.Unlock()
 	go a.fillCriticker()
 	a.fillMovieLens()
 }
@@ -132,51 +125,34 @@ func (a *App) Rated() int {
 	return len(a.ratings)
 }
 
-// sameSource takes genres from IMDb's files, which list at most three; the
-// export lists more, and the model must see both kinds of title the same way.
+// sameSource gives your ratings the genres Radarr uses, as the model must see
+// both kinds of title the same way.
 func (a *App) sameSource(ts []Title) []Title {
-	want := map[string]bool{}
-	for _, t := range ts {
-		want[t.ID] = true
-	}
-	got, _ := lookup(a.path("titles.tsv"), want)
 	out := append([]Title(nil), ts...)
 	for i := range out {
-		if g := got[out[i].ID]; len(g.Genres) > 0 {
-			out[i].Genres = g.Genres
-		}
+		out[i].Genres = genres(out[i].Genres)
 		out[i].Crowd = a.crowd[out[i].ID]
 	}
 	return out
 }
 
-// refresh downloads the scores, or all of IMDb's files. The app must not be locked.
-func (a *App) refresh(all bool) error {
-	a.refreshing.Lock()
-	defer a.refreshing.Unlock()
-	a.mu.Lock()
-	keep := a.rated()
-	if a.tried = time.Now(); all {
-		a.full = a.tried
-	}
-	a.mu.Unlock()
-	if all {
-		if _, err := buildIndex(a.path("titles.tsv"), keep); err != nil {
-			return err
+// genres brings IMDb's and Radarr's (TMDB's) genres down to what both have.
+func genres(list []string) []string {
+	var out []string
+	for _, g := range list {
+		switch g {
+		case "Science Fiction":
+			g = "Sci-Fi"
+		case "Musical":
+			g = "Music"
+		case "Biography", "Sport", "Film-Noir", "News", "Reality-TV", "Talk-Show", "Game-Show", "TV Movie":
+			continue
 		}
-		if err := writeFile(a.path("titles.full"), nil); err != nil { // its date is what counts
-			return err
+		if !slices.Contains(out, g) {
+			out = append(out, g)
 		}
-		a.log("IMDb titles and scores updated")
-	} else if err := updateScores(a.path("titles.tsv")); err != nil {
-		return err
-	} else {
-		a.log("IMDb scores updated")
 	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	a.ratings, a.models = a.sameSource(a.ratings), map[bool]*Model{}
-	return nil
+	return out
 }
 
 // ── Saved predictions. These all need the app to be locked ────────────────────
@@ -245,7 +221,8 @@ func (a *App) rated() map[string]bool {
 
 // newCheck makes the prediction for a title you have not rated.
 func (a *App) newCheck(t Title) Check {
-	c := Check{ID: t.ID, Name: t.Name, Year: t.Year, IMDb: t.IMDb, When: time.Now().Format("2006-01-02"), NoTaste: t.Votes < minVotes}
+	t.Genres, t.Crowd = genres(t.Genres), a.crowd[t.ID]
+	c := Check{ID: t.ID, Name: t.Name, Year: t.Year, IMDb: t.IMDb, Poster: t.Poster, When: time.Now().Format("2006-01-02"), NoTaste: t.Votes < minVotes}
 	if !c.NoTaste {
 		c.Taste, c.Raw, _ = a.model(t.Crowd != nil).predict(t)
 	}
@@ -260,56 +237,51 @@ func (a *App) model(crowd bool) *Model {
 	return a.models[crowd]
 }
 
-// predictMissing gives a percentage to titles that had too few votes before.
+// predictMissing asks again about titles that had too few votes before. The app
+// must not be locked.
 func (a *App) predictMissing() {
-	all, rated, want := a.checks(), a.rated(), map[string]bool{}
-	for id, c := range all {
-		if c.NoTaste && !rated[id] {
-			want[id] = true
+	a.mu.Lock()
+	a.checked = time.Now()
+	rated, ids := a.rated(), []string(nil)
+	for id, c := range a.checks() {
+		if c.NoTaste && !rated[id] && (!c.Auto || a.wanted[id]) {
+			ids = append(ids, id)
 		}
 	}
-	if len(want) == 0 {
-		return
-	}
-	got, _ := lookup(a.path("titles.tsv"), want)
-	n := 0
-	for id, t := range got {
-		t.Crowd = a.crowd[id]
-		if c := a.newCheck(t); !c.NoTaste {
-			old := all[id]
-			c.Auto, c.Criticker, c.Pctile, c.CritTried, c.Stars, c.MLTried = old.Auto, old.Criticker, old.Pctile, old.CritTried, old.Stars, old.MLTried
-			all[id] = c
-			n++
+	a.mu.Unlock()
+	for _, id := range ids {
+		if t, err := a.source.Movie(id); err == nil && t.Votes >= minVotes {
+			a.mu.Lock()
+			c := a.newCheck(t)
+			c.Auto = true // changes nothing for one on the list
+			a.save(c)
+			a.mu.Unlock()
 		}
-	}
-	if n > 0 {
-		a.write(all)
 	}
 }
 
-// Want predicts the calendar's movies in the background, so their cards have it.
-func (a *App) Want(ms []Movie) {
+// Want predicts the calendar's movies, so their cards have it. What other
+// sites say is looked up in the background.
+func (a *App) Want(ms []Title) {
 	a.mu.Lock()
 	if len(a.ratings) == 0 {
 		a.mu.Unlock()
 		return
 	}
 	all, rated, now, n := a.checks(), a.rated(), map[string]bool{}, 0
-	for _, m := range ms {
-		if !idRe.MatchString(m.ID) || rated[m.ID] {
+	for _, t := range ms {
+		if !idRe.MatchString(t.ID) || rated[t.ID] {
 			continue
 		}
-		now[m.ID] = true
-		if _, ok := all[m.ID]; !ok {
-			all[m.ID] = Check{ID: m.ID, Name: m.Name, Year: m.Year, When: time.Now().Format("2006-01-02"), NoTaste: true, Auto: true}
+		now[t.ID] = true
+		if old, ok := all[t.ID]; !ok || old.NoTaste && t.Votes >= minVotes {
+			c := a.newCheck(t)
+			c.Auto = true
+			a.save(c)
 			n++
 		}
 	}
 	a.wanted = now
-	if n > 0 {
-		a.write(all)
-		a.predictMissing()
-	}
 	a.mu.Unlock()
 	if n > 0 {
 		go a.fillCriticker()
@@ -458,42 +430,23 @@ func (a *App) look(v *View) error {
 		if strings.Contains(v.Q, "://") {
 			return errors.New("that link has no IMDb title in it")
 		}
-		list, err := search(a.path("titles.tsv"), v.Q)
+		list, err := a.source.Search(v.Q)
 		if err != nil {
-			return errNotReady
+			return err
 		}
 		if len(list) == 0 {
 			return errors.New("nothing found with that name, try the IMDb link")
 		}
-		v.List = list
+		v.List = list[:min(len(list), 8)]
 		return nil
 	}
-	find := func() (Title, bool, error) {
-		m, err := lookup(a.path("titles.tsv"), map[string]bool{id: true})
-		t, ok := m[id]
-		return t, ok, err
-	}
-	t, ok, err := find()
+	t, err := a.source.Movie(id)
 	if err != nil {
-		return errNotReady
-	}
-	a.mu.Lock()
-	old := time.Since(a.full) > 12*time.Hour
-	a.mu.Unlock()
-	if !ok && old { // maybe new since the last download
-		if err := a.refresh(true); err != nil {
-			return errors.New("could not get IMDb's data, try again later")
-		}
-		if t, ok, err = find(); err != nil {
-			return err
-		}
-	}
-	if !ok {
-		return errors.New("IMDb has no score for it yet (or it is an episode or a game)")
+		return err
 	}
 
 	a.mu.Lock()
-	t.Crowd = a.crowd[t.ID]
+	t.Genres, t.Crowd = genres(t.Genres), a.crowd[t.ID]
 	v.T = &t
 	m := (*Model)(nil)
 	if a.rated()[id] { // never from the title itself
@@ -546,8 +499,7 @@ func (a *App) look(v *View) error {
 }
 
 var (
-	errNotReady = errors.New("IMDb's data is still being downloaded, try again in a minute or two")
-	errNoFile   = errors.New("choose the CSV file first")
+	errNoFile = errors.New("choose the CSV file first")
 )
 
 // results fills in the waiting list and how the predictions did.

@@ -20,6 +20,7 @@ type Title struct {
 	Genres, Directors []string
 	Mine              int
 	Rated, Released   string
+	Poster            string // its address at TMDB
 	Crowd             *Crowd // nil when MovieLens does not have it
 }
 

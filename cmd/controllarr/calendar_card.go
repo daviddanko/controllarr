@@ -27,6 +27,7 @@ import (
 
 type radarrRating struct {
 	Value float64 `json:"value"`
+	Votes int     `json:"votes"`
 }
 
 // arrFile is a movie or episode file, which Radarr and Sonarr describe alike.
@@ -57,6 +58,10 @@ type radarrMovie struct {
 		Imdb           radarrRating `json:"imdb"`
 		RottenTomatoes radarrRating `json:"rottenTomatoes"`
 	} `json:"ratings"`
+	Images []struct {
+		CoverType string `json:"coverType"`
+		RemoteURL string `json:"remoteUrl"`
+	} `json:"images"`
 	MovieFile *arrFile `json:"movieFile"`
 }
 
@@ -606,7 +611,7 @@ func handleCalendarCard(w http.ResponseWriter, r *http.Request) {
 // prewarmCards fetches the slow parts ahead, one title at a time, so a card opens at once.
 func prewarmCards(entries []calEntry) {
 	cardUsers()
-	var movies []taste.Movie
+	var movies []taste.Title
 	defer func() { tasteApp.Want(movies) }()
 	done := map[int]bool{}
 	for _, e := range entries {
@@ -614,7 +619,7 @@ func prewarmCards(entries []calEntry) {
 		case e.Source == "movie" && e.PosterID > 0:
 			if m, _, err := getMovie(strconv.Itoa(e.PosterID)); err == nil {
 				moviePage(m.TmdbID)
-				movies = append(movies, taste.Movie{ID: m.ImdbID, Name: m.Title, Year: m.Year})
+				movies = append(movies, tasteTitle(m))
 			}
 		case e.Source == "tv" && !done[e.TmdbID]:
 			done[e.TmdbID] = true
