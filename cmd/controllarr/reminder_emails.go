@@ -583,14 +583,14 @@ func buildReminderEmail(m *seerrMail, u seerrUser, titles []remindTitle, shows [
 			name += " (" + titles[0].What + ")"
 		}
 		v.Subject = fmt.Sprintf("Reminder: %s is ready to watch", name)
-		v.Intro = "This is ready to watch and you haven't started it yet:"
+		v.Intro = "You haven't started watching this yet:"
 	} else {
 		yours := " you requested"
 		if interested {
 			yours = ""
 		}
 		v.Subject = fmt.Sprintf("Reminder: %d titles%s are ready to watch", len(titles), yours)
-		v.Intro = "These are ready to watch and you haven't started them yet:"
+		v.Intro = "You haven't started watching these yet:"
 	}
 	if n := u.name(); n != u.Email {
 		v.Greeting = n
