@@ -33,8 +33,9 @@ type Check struct {
 	Poster     string  `json:",omitempty"`
 	Taste, Raw float64 // chance that you like it: from everything, and from the IMDb score alone
 	When       string
-	NoTaste    bool `json:",omitempty"` // too few votes for a percentage so far
-	Auto       bool `json:",omitempty"` // from the calendar: not on the waiting list
+	Added      int64 `json:",omitempty"` // when you looked it up; 0 for the calendar's own
+	NoTaste    bool  `json:",omitempty"` // too few votes for a percentage so far
+	Auto       bool  `json:",omitempty"` // from the calendar: not on the waiting list
 
 	// From criticker.com, before you rated the title.
 	Criticker *int  `json:",omitempty"` // probable score, 0-100
@@ -185,12 +186,18 @@ func writeFile(path string, b []byte) error {
 // save keeps the first prediction for a title; later ones would be easier.
 func (a *App) save(c Check) {
 	all := a.checks()
+	if !c.Auto {
+		c.Added = time.Now().UnixMilli()
+	}
 	if old, ok := all[c.ID]; ok {
 		if !old.Auto && (!old.NoTaste || c.NoTaste) {
 			return
 		}
 		if old.NoTaste && !c.NoTaste {
 			old.IMDb, old.Taste, old.Raw, old.NoTaste, old.When = c.IMDb, c.Taste, c.Raw, false, c.When
+		}
+		if old.Auto {
+			old.Added = c.Added
 		}
 		old.Auto = old.Auto && c.Auto
 		c = old
@@ -561,6 +568,7 @@ func (a *App) results(v *View) {
 	for _, r := range [][]Row{v.Done, v.Waiting} { // newest first
 		sort.Slice(r, func(i, j int) bool { return r[i].When > r[j].When || r[i].When == r[j].When && r[i].Name < r[j].Name })
 	}
+	sort.SliceStable(v.Waiting, func(i, j int) bool { return v.Waiting[i].Added > v.Waiting[j].Added })
 }
 
 // upload takes a new IMDb export. A bad file never replaces a good one.

@@ -138,6 +138,7 @@ var tasteTmpl = template.Must(template.New("taste").Funcs(template.FuncMap{"pct"
 <title>Taste</title>
 <link rel="icon" type="image/png" sizes="256x256" href="/favicon.png?v=2">
 ` + faviconLink("/taste") + `
+<script>try { if (localStorage.getItem("tasteOrder") === "new") document.documentElement.dataset.o = "new"; } catch (e) {}</script>
 ` + pageNav + fontPreload + `<style>` + fontCSS + `
 :root {
   color-scheme: dark;
@@ -183,6 +184,16 @@ p { margin: .3rem 0; }
 .msg.err { color: var(--err); }
 .key { margin: 1.1rem .25rem 0; font-size: .82rem; color: var(--text-faint); }
 form { margin: 0; }
+/* the order of the list, a switch like the calendar's filter */
+.order { display: flex; align-items: flex-start; justify-content: space-between; gap: 1.5rem; margin: 1.1rem .25rem 0; } .order .key { margin: 0; }
+.sort { display: flex; gap: 1.1rem; flex: none; }
+.sort button { position: relative; background: none; padding: 0 0 .3rem; font-size: .85rem; font-weight: 600; color: var(--text-faint); transition: color .12s; }
+.sort button::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; border-radius: 2px; background: var(--accent); transform: scaleX(0); transition: transform .15s; }
+.sort button:hover { color: var(--text-dim); }
+html:not([data-o]) .sort [data-o="best"], html[data-o] .sort [data-o="new"] { color: var(--text); }
+html:not([data-o]) .sort [data-o="best"]::after, html[data-o] .sort [data-o="new"]::after { transform: scaleX(1); }
+html:not([data-o]) .by-new, html[data-o] .by-best { display: none; }
+.by-new { margin-top: 1.1rem; }
 button { border: 0; cursor: pointer; }
 
 /* the search, like History's and Cleanup's panel at the top */
@@ -243,6 +254,7 @@ button { border: 0; cursor: pointer; }
   .tile .l1 { font-size: .8rem; margin-top: .35rem; } .tile .l2 { display: block; font-size: .7rem; } .tile .l2 span { display: block; }
   .tile .rm { top: 0; left: 0; } .tile .rm button { width: 2.1rem; height: 2.1rem; background: none; }
   .tile .rm svg { width: 1.35rem; height: 1.35rem; padding: .2rem; border-radius: 99px; background: rgba(20, 22, 28, .78); } .bd { top: .4rem; right: .35rem; font-size: .7rem; padding: .2rem .45rem; }
+  .order { flex-direction: column-reverse; gap: .7rem; }
   .t { gap: .9rem; padding: .8rem; } .t > .art { width: 5.4rem; } .name { font-size: 1.1rem; }
   .scs { gap: .6rem; margin: .8rem 0; } .sc b { font-size: 1.1rem; } .sc > small { font-size: .68rem; }
 }
@@ -265,8 +277,10 @@ button { border: 0; cursor: pointer; }
 {{if $.Mine}}<p class="dim">You gave it <b>{{$.Mine}}</b>. That score was not used here.</p>{{end}}
 {{if $.Why}}<div class="why">{{range $.Why}}<span class="{{if .Up}}up{{else}}down{{end}}">{{if .Up}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>{{else}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7l10 10M17 9v8H9"/></svg>{{end}}{{.What}}</span>{{end}}</div>{{end}}</div>
 <a class="shut" href="/taste" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></a></div>{{end}}
-<div id="lists">{{if .Groups}}<p class="key">The percentage is the chance that you would rate it 7 or higher, going by your own IMDb ratings.</p>{{end}}
-{{range .Groups}}<h2>{{.Name}}</h2><div class="grid">{{range .Rows}}{{template "tile" .}}{{end}}</div>{{end}}
+<div id="lists">{{if .Groups}}<div class="order"><p class="key">The percentage is the chance that you would rate it 7 or higher, going by your own IMDb ratings.</p>
+<div class="sort" role="group" aria-label="Order"><button type="button" data-o="best">Best</button><button type="button" data-o="new">Newest</button></div></div>
+<div class="by-best">{{range .Groups}}<h2>{{.Name}}</h2><div class="grid">{{range .Rows}}{{template "tile" .}}{{end}}</div>{{end}}</div>
+<div class="by-new"><div class="grid">{{range .Waiting}}{{template "tile" .}}{{end}}</div></div>{{end}}
 {{if and .Waiting (not (and .MLIn .CritIn))}}<p class="msg">Sign in to {{if not .MLIn}}MovieLens{{if not .CritIn}} and {{end}}{{end}}{{if not .CritIn}}Criticker{{end}} in <a href="/settings#taste">Settings</a> to see what they expect.</p>{{end}}
 {{if .Done}}<h2>How it did</h2><p class="key" style="margin-top:0">Right on {{.TasteOK}} of {{len .Done}}. The IMDb score alone: {{.RawOK}}.{{range .Sites}}<br>On the {{.N}} with a {{.Name}} score: {{.Name}} {{.OK}}, Controllarr {{.TasteOK}}, IMDb alone {{.RawOK}}.{{end}}</p><br>
 <div class="grid">{{range .Done}}{{template "tile" .}}{{end}}</div>{{end}}</div>
@@ -283,6 +297,13 @@ if (document.querySelector(".t")) {
   history.replaceState(history.state, "", "/taste");
   document.querySelector(".shut").addEventListener("click", function (e) { e.preventDefault(); shut(); });
 }
+// best or newest first, remembered
+document.querySelector("main").addEventListener("click", function (e) {
+  var b = e.target.closest(".sort button"), root = document.documentElement;
+  if (!b) return;
+  if (b.dataset.o === "new") root.dataset.o = "new"; else delete root.dataset.o;
+  try { localStorage.setItem("tasteOrder", b.dataset.o); } catch (e) {}
+});
 // delete in place: the lists come back without it, its own card goes too
 document.querySelector("main").addEventListener("submit", function (e) {
   var f = e.target;

@@ -139,3 +139,29 @@ func TestMovieLensGoesByTheShownNumber(t *testing.T) {
 		}
 	}
 }
+
+func TestNewestFirst(t *testing.T) {
+	a := testApp(t)
+	a.Want([]Title{movies["tt0000900"]})
+	a.write(map[string]Check{
+		"tt0000800": {ID: "tt0000800", Name: "Before times were kept", When: "2027-01-02", Taste: .9},
+		"tt0000900": {ID: "tt0000900", Name: "From the calendar", When: "2026-12-01", Taste: .5, Auto: true},
+		"tt0000801": {ID: "tt0000801", Name: "Earlier", When: "2027-01-02", Added: 5, Taste: .8},
+	})
+	if err := a.look(&View{Q: "tt0000900"}); err != nil {
+		t.Fatal(err)
+	}
+	first := a.checks()["tt0000900"].Added
+	if err := a.look(&View{Q: "tt0000900"}); err != nil || first == 0 || a.checks()["tt0000900"].Added != first {
+		t.Error("looking again must not move it:", first, err)
+	}
+	var v View
+	a.results(&v)
+	var got []string
+	for _, r := range v.Waiting {
+		got = append(got, r.ID)
+	}
+	if strings.Join(got, " ") != "tt0000900 tt0000801 tt0000800" {
+		t.Error("order:", got)
+	}
+}
