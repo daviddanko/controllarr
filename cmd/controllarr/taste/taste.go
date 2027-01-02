@@ -57,7 +57,8 @@ type App struct {
 	crowd   map[string]*Crowd
 	models  map[bool]*Model // with and without MovieLens, learned from ratings
 	wanted  map[string]bool // in the calendar now
-	tried   time.Time       // last download
+	tried   time.Time       // last download of the scores
+	full    time.Time       // last download of everything
 	crit    *Criticker
 	ml      *MovieLens
 
@@ -73,6 +74,9 @@ func New(dir string, log func(format string, args ...any)) *App {
 	a.ml = newMovieLens(a.path("movielens-session.json"), log)
 	if st, err := os.Stat(a.path("titles.tsv")); err == nil {
 		a.tried = st.ModTime()
+	}
+	if st, err := os.Stat(a.path("titles.full")); err == nil {
+		a.full = st.ModTime()
 	}
 	b, err := os.ReadFile(a.path("ratings.csv"))
 	if err != nil {
@@ -104,13 +108,13 @@ func (a *App) Start() {
 
 func (a *App) update() {
 	a.mu.Lock()
-	on, old := len(a.ratings) > 0, time.Since(a.tried) > 24*time.Hour
+	on, old, all := len(a.ratings) > 0, time.Since(a.tried) > 24*time.Hour, time.Since(a.full) > 7*24*time.Hour
 	a.mu.Unlock()
 	if !on {
 		return
 	}
-	if old { // scores of new titles move
-		if err := a.refresh(); err != nil {
+	if old || all { // scores of new titles move daily; the titles themselves can wait
+		if err := a.refresh(all); err != nil {
 			a.log("IMDb data not updated — %v", err)
 		}
 	}
@@ -146,20 +150,29 @@ func (a *App) sameSource(ts []Title) []Title {
 	return out
 }
 
-// refresh downloads IMDb's files. The app must not be locked.
-func (a *App) refresh() error {
+// refresh downloads the scores, or all of IMDb's files. The app must not be locked.
+func (a *App) refresh(all bool) error {
 	a.refreshing.Lock()
 	defer a.refreshing.Unlock()
 	a.mu.Lock()
 	keep := a.rated()
-	a.tried = time.Now()
-	a.mu.Unlock()
-	start := time.Now()
-	n, err := buildIndex(a.path("titles.tsv"), keep)
-	if err != nil {
-		return err
+	if a.tried = time.Now(); all {
+		a.full = a.tried
 	}
-	a.log("IMDb data updated — %d titles in %s", n, time.Since(start).Round(time.Second))
+	a.mu.Unlock()
+	if all {
+		if _, err := buildIndex(a.path("titles.tsv"), keep); err != nil {
+			return err
+		}
+		if err := writeFile(a.path("titles.full"), nil); err != nil { // its date is what counts
+			return err
+		}
+		a.log("IMDb titles and scores updated")
+	} else if err := updateScores(a.path("titles.tsv")); err != nil {
+		return err
+	} else {
+		a.log("IMDb scores updated")
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.ratings, a.models = a.sameSource(a.ratings), map[bool]*Model{}
@@ -208,6 +221,18 @@ func (a *App) save(c Check) {
 	}
 	all[c.ID] = c
 	a.write(all)
+}
+
+// remove forgets a prediction. One in the calendar comes back for its card, but
+// not on the lists.
+func (a *App) remove(id string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	all := a.checks()
+	if _, ok := all[id]; ok {
+		delete(all, id)
+		a.write(all)
+	}
 }
 
 func (a *App) rated() map[string]bool {
@@ -405,7 +430,7 @@ func (s *Site) add(right, taste, raw bool) {
 }
 
 type View struct {
-	Q, Error, Note   string
+	Q, Error         string
 	T                *Title
 	Show, Early      bool
 	Chance, IMDbOnly float64
@@ -426,7 +451,7 @@ var idRe = regexp.MustCompile(`\btt\d{7,}\b`)
 // look fills in the answer for v.Q: a title, or the ones with that name.
 func (a *App) look(v *View) error {
 	if a.Rated() == 0 {
-		return errors.New("upload your IMDb ratings first")
+		return errors.New("upload your IMDb ratings in Settings first")
 	}
 	id := idRe.FindString(v.Q)
 	if id == "" {
@@ -453,10 +478,10 @@ func (a *App) look(v *View) error {
 		return errNotReady
 	}
 	a.mu.Lock()
-	old := time.Since(a.tried) > 12*time.Hour
+	old := time.Since(a.full) > 12*time.Hour
 	a.mu.Unlock()
 	if !ok && old { // maybe new since the last download
-		if err := a.refresh(); err != nil {
+		if err := a.refresh(true); err != nil {
 			return errors.New("could not get IMDb's data, try again later")
 		}
 		if t, ok, err = find(); err != nil {

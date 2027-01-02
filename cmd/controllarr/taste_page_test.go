@@ -19,9 +19,9 @@ func TestTastePage(t *testing.T) {
 		}
 	}
 	w = httptest.NewRecorder()
-	renderTaste(w, taste.View{}) // not in use so far: only the upload
-	if b := w.Body.String(); !strings.Contains(b, `type="file"`) || strings.Contains(b, "password") || strings.Contains(b, `name="q"`) {
-		t.Error("the empty page shows more than the upload")
+	renderTaste(w, taste.View{}) // not in use so far
+	if b := w.Body.String(); !strings.Contains(b, "/settings#taste") || strings.Contains(b, `name="q"`) || strings.Contains(b, `type="file"`) {
+		t.Error("the empty page does not just point to Settings")
 	}
 	w = httptest.NewRecorder()
 	r := httptest.NewRequest("POST", "http://host/taste", nil)
@@ -42,6 +42,9 @@ func TestTasteSignInsOnSettings(t *testing.T) {
 	b := post("do=movielens&user=&pass=secret1").Body.String() // refused before anything is sent
 	if !strings.Contains(b, "fill in the MovieLens name and password") || strings.Contains(b, "secret1") || !strings.Contains(b, "</html>") {
 		t.Error("a failed sign-in does not say so on Settings")
+	}
+	if b := post("do=upload").Body.String(); !strings.Contains(b, "choose the CSV file first") {
+		t.Error("an upload without a file")
 	}
 	if w := post("do=criticker-out"); w.Code != 303 || w.Header().Get("Location") != "/settings#taste" {
 		t.Error("sign out:", w.Code)

@@ -10,7 +10,7 @@ import (
 // Path is where the page lives.
 const Path = "/taste"
 
-// Handler answers the page and its upload; render writes the page.
+// Handler answers the page and its delete buttons; render writes the page.
 func (a *App) Handler(render func(http.ResponseWriter, View)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		v := View{Q: strings.TrimSpace(r.URL.Query().Get("q"))}
@@ -20,31 +20,22 @@ func (a *App) Handler(render func(http.ResponseWriter, View)) http.HandlerFunc {
 				http.Error(w, "not from this page", http.StatusForbidden)
 				return
 			}
-			r.Body = http.MaxBytesReader(w, r.Body, 21<<20)
-			err := errNoFile
-			if f, _, e := r.FormFile("file"); e == nil {
-				err = a.upload(f)
-				f.Close()
-			}
-			if err == nil {
-				http.Redirect(w, r, Path+"?uploaded=1", http.StatusSeeOther) // so a refresh does not send the form again
-				return
-			}
-			v.Error = err.Error()
+			a.remove(r.PostFormValue("id"))
+			http.Redirect(w, r, Path, http.StatusSeeOther)
+			return
 		case v.Q != "":
 			if err := a.look(&v); err != nil {
 				v.Error = err.Error()
 			}
-		case r.URL.Query().Get("uploaded") != "":
-			v.Note = "Ratings updated."
 		}
 		a.results(&v)
 		render(w, v)
 	}
 }
 
-// Accounts is the sign-ins, as Settings shows them.
+// Accounts is where it all comes from, as Settings shows it.
 type Accounts struct {
+	Rated                int    // ratings learned from
 	MovieLens, Criticker bool   // signed in
 	Err                  string // what went wrong, at Site
 	Site                 string
@@ -52,10 +43,10 @@ type Accounts struct {
 }
 
 func (a *App) Accounts() Accounts {
-	return Accounts{MovieLens: a.ml.SignedIn(), Criticker: a.crit.SignedIn()}
+	return Accounts{Rated: a.Rated(), MovieLens: a.ml.SignedIn(), Criticker: a.crit.SignedIn()}
 }
 
-// AccountsHandler signs in and out. It goes back to the address back, or has
+// AccountsHandler takes the IMDb export, and signs in and out. It goes back to the address back, or has
 // show write the page with what went wrong.
 func (a *App) AccountsHandler(back string, show func(http.ResponseWriter, *http.Request, Accounts)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -67,8 +58,18 @@ func (a *App) AccountsHandler(back string, show func(http.ResponseWriter, *http.
 			http.Error(w, "not from this page", http.StatusForbidden)
 			return
 		}
+		r.Body = http.MaxBytesReader(w, r.Body, 21<<20)
 		do := r.PostFormValue("do")
-		err := a.account(do, strings.TrimSpace(r.PostFormValue("user")), r.PostFormValue("pass"), strings.TrimSpace(r.PostFormValue("link")))
+		var err error
+		if do == "upload" {
+			err = errNoFile
+			if f, _, e := r.FormFile("file"); e == nil {
+				err = a.upload(f)
+				f.Close()
+			}
+		} else {
+			err = a.account(do, strings.TrimSpace(r.PostFormValue("user")), r.PostFormValue("pass"), strings.TrimSpace(r.PostFormValue("link")))
+		}
 		if err == nil && do != "sendlink" {
 			http.Redirect(w, r, back, http.StatusSeeOther)
 			return
@@ -76,6 +77,8 @@ func (a *App) AccountsHandler(back string, show func(http.ResponseWriter, *http.
 		acc := a.Accounts()
 		if acc.Site = "Criticker"; strings.HasPrefix(do, "movielens") {
 			acc.Site = "MovieLens"
+		} else if do == "upload" {
+			acc.Site = "IMDb"
 		}
 		if acc.LinkSent = do == "sendlink" || do == "uselink"; err != nil {
 			acc.Err = err.Error()

@@ -11,7 +11,7 @@ import (
 // ── /taste — will you like it? ────────────────────────────────────────────────
 //
 // The work is in the taste package; this is its page. It does nothing, and
-// fetches nothing, until an IMDb export is uploaded.
+// fetches nothing, until an IMDb export is uploaded on Settings.
 
 var tasteApp = taste.New("", func(string, ...any) {})
 
@@ -36,6 +36,7 @@ func renderTaste(w http.ResponseWriter, v taste.View) {
 }
 
 var tasteTmpl = template.Must(template.New("taste").Funcs(template.FuncMap{"pct": taste.Percent, "verdict": taste.Verdict}).Parse(`
+{{- define "rm"}}<form class="rm" method="post" action="/taste"><input type="hidden" name="do" value="remove"><input type="hidden" name="id" value="{{.ID}}"><button aria-label="Delete {{.Name}}" title="Delete"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button></form>{{end}}
 {{- define "chance"}}<span class="v {{verdict .}}">{{verdict .}}</span><small>{{pct .}}%</small>{{end}}
 {{- define "ours"}}{{if .NoTaste}}<small class="none">Too early</small>{{else}}{{template "chance" .Taste}}{{end}}{{end}}
 {{- define "crit"}}{{if .Criticker}}<span class="v {{if .CritLikes}}Yes{{else}}No{{end}}">{{if .CritLikes}}Yes{{else}}No{{end}}</span><small>{{.CritOutOf10}}</small>{{else}}<small class="none">No data</small>{{end}}{{end}}
@@ -100,7 +101,6 @@ input:not([type=hidden]) {
   padding: .5rem .7rem; font-size: .9rem; transition: border-color .12s, box-shadow .12s;
 }
 input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
-input::file-selector-button { font: inherit; font-size: .82rem; margin: -.1rem .7rem -.1rem -.2rem; padding: .15rem .6rem; border: 0; border-radius: 7px; background: var(--surface-2); color: var(--text); }
 button { flex: none; background: var(--accent); color: #14161c; border: 0; border-radius: 10px; padding: .5rem 1.1rem; font-weight: 650; font-size: .9rem; cursor: pointer; }
 button:hover { filter: brightness(1.08); }
 button:disabled { opacity: .6; cursor: default; }
@@ -113,8 +113,20 @@ button:disabled { opacity: .6; cursor: default; }
 .says h3 { margin: 0 0 .3rem; font-size: .8rem; font-weight: 600; color: var(--text-dim); }
 .says .v { font-size: 1.05rem; padding: .2rem .7rem; }
 .says small { font-size: 1.05rem; font-weight: 650; }
-.why { display: flex; flex-wrap: wrap; gap: .3rem .9rem; font-size: .84rem; color: var(--text-dim); margin-top: .8rem; }
-.why b { font-weight: 700; color: #8fe3b0; } .why .down b { color: #ffaaa8; }
+/* what moved the percentage, up or down */
+.why { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: 1rem; }
+.why span { display: inline-flex; align-items: center; gap: .3rem; padding: .18rem .65rem .18rem .45rem; border-radius: 99px; font-size: .8rem; font-weight: 550; color: var(--text-dim); background: var(--surface-2); }
+.why span::first-letter { text-transform: uppercase; }
+.why svg { width: .95rem; height: .95rem; flex: none; } .why .up svg { color: #43d492; } .why .down svg { color: #ff7f7c; }
+/* delete */
+.rm { display: block; }
+.rm button { display: grid; place-items: center; width: 1.9rem; height: 1.9rem; margin-left: auto; padding: 0; border-radius: 99px; background: none; color: var(--text-faint); }
+.rm button:hover, .rm button:focus-visible { background: rgba(255, 107, 107, .14); color: var(--err); outline: none; filter: none; }
+.rm svg { width: 1.1rem; height: 1.1rem; }
+.t { position: relative; } .t .name { padding-right: 2rem; } .t > .rm { position: absolute; top: .8rem; right: .8rem; }
+td.x, th.x { width: 2.6rem; padding-left: 0; } td.x { padding-right: .7rem; }
+.empty { color: var(--text-dim); padding: 3rem 1rem; text-align: center; border: 1px dashed var(--line-soft); border-radius: 10px; font-size: .9rem; }
+.empty b { display: block; margin-bottom: .3rem; color: var(--text); font-size: 1.02rem; } .empty a { color: var(--accent); }
 .pick { display: block; padding: .6rem 1.2rem; text-decoration: none; border-top: 1px solid var(--line-soft); font-weight: 600; }
 .pick:first-child { border-top: 0; }
 .pick small { color: var(--text-faint); font-weight: 400; margin-left: .3rem; }
@@ -140,6 +152,7 @@ td:first-child { font-weight: 600; } td a { text-decoration: none; } td a:hover 
   td .v { display: block; width: max-content; min-width: 3.1rem; padding: .05rem .3rem; font-size: .74rem; }
   td .v + small { display: block; margin: .1rem 0 0; width: 3.1rem; text-align: center; font-size: .74rem; }
   td small.none { font-size: .72rem; }
+  td.x, th.x { width: 1.9rem; padding-right: .3rem; }
 }
 ` + tabbarCSS + `</style>
 </head>
@@ -148,34 +161,44 @@ td:first-child { font-weight: 600; } td a { text-decoration: none; } td a:hover 
 <div class="topbar"><div class="bar"><div class="titles"><h1><a href="/taste">Taste</a></h1></div></div></div>
 <main>
 {{if .Rated}}<form class="find" method="get" action="/taste"><input name="q" value="{{.Q}}" placeholder="IMDb link or title" aria-label="IMDb link or title" autocomplete="off" required><button>Will I like it?</button></form>{{end}}
-{{with .Error}}<p class="msg err" role="alert">{{.}}</p>{{end}}{{with .Note}}<p class="msg" role="status">{{.}}</p>{{end}}
+{{with .Error}}<p class="msg err" role="alert">{{.}}</p>{{end}}
 {{if .List}}<div class="card flush">{{range .List}}<a class="pick" href="/taste?q={{.ID}}">{{.Name}}<small>{{if .Year}}{{.Year}} · {{end}}{{.Type}} · {{.IMDb}}</small></a>{{end}}</div>{{end}}
-{{with .T}}<div class="card"><div class="name"><a href="https://www.imdb.com/title/{{.ID}}/" target="_blank" rel="noopener noreferrer" style="text-decoration:none">{{.Name}}</a> <span class="yr">{{if .Year}}{{.Year}}{{end}}</span></div>
+{{with .T}}<div class="card t" data-id="{{.ID}}">{{if not $.Mine}}{{template "rm" .}}{{end}}<div class="name"><a href="https://www.imdb.com/title/{{.ID}}/" target="_blank" rel="noopener noreferrer" style="text-decoration:none">{{.Name}}</a> <span class="yr">{{if .Year}}{{.Year}}{{end}}</span></div>
 <div class="dim">{{.Type}} · IMDb {{.IMDb}} · {{.Votes}} votes</div>
 <div class="says"><div><h3>Chance of a 7 or more</h3>{{if $.Show}}{{template "chance" $.Chance}}{{else}}<small class="none">Too few votes yet</small>{{end}}</div>
 {{with $.Saved}}{{if or .Stars (not $.Mine)}}<div><h3>MovieLens expects</h3>{{if .Stars}}{{template "ml" .}}{{else}}<small class="none">{{if $.MLNote}}{{$.MLNote}}{{else if $.MLIn}}No data yet{{else}}<a href="/settings#taste">Sign in</a>{{end}}</small>{{end}}</div>{{end}}
 {{if or .Criticker (not $.Mine)}}<div><h3>Criticker expects</h3>{{if .Criticker}}{{template "crit" .}}{{else}}<small class="none">{{if $.CritNote}}{{$.CritNote}}{{else if $.CritIn}}No data yet{{else}}<a href="/settings#taste">Sign in</a>{{end}}</small>{{end}}</div>{{end}}{{end}}</div>
 {{if $.Mine}}<p>You gave it <b>{{$.Mine}}</b>. That score was not used here.</p>{{end}}
 {{if $.Early}}<p class="dim">Still early: the IMDb score may change.</p>{{end}}
-{{if $.Why}}<div class="why">{{range $.Why}}<span{{if not .Up}} class="down"{{end}}><b>{{if .Up}}▲{{else}}▼{{end}}</b> {{.What}}</span>{{end}}</div>{{end}}</div>{{end}}
+{{if $.Why}}<div class="why">{{range $.Why}}<span class="{{if .Up}}up{{else}}down{{end}}">{{if .Up}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>{{else}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7l10 10M17 9v8H9"/></svg>{{end}}{{.What}}</span>{{end}}</div>{{end}}</div>{{end}}
 
-{{if .Waiting}}<h2>Will you like these?</h2><p class="dim">Watch them, rate them on IMDb and upload a fresh export. Yes means a 7 or more.</p>
-<div class="card flush"><table><tr><th>Title<th>Controllarr<th>MovieLens<th>Criticker</tr>{{range .Waiting}}<tr><td><a href="/taste?q={{.ID}}">{{.Name}}</a> <span class="yr">{{if .Year}}{{.Year}}{{end}}</span><td>{{template "ours" .}}<td>{{template "ml" .}}<td>{{template "crit" .}}</tr>{{end}}</table></div>{{if not (and .MLIn .CritIn)}}<p class="msg">Sign in to {{if not .MLIn}}MovieLens{{if not .CritIn}} and {{end}}{{end}}{{if not .CritIn}}Criticker{{end}} on <a href="/settings#taste">Settings</a> for their side of it.</p>{{end}}{{end}}
+<div id="lists">{{if .Waiting}}<h2>Will you like these?</h2><p class="dim">Yes means you would probably rate it 7 or higher.</p>
+<div class="card flush"><table><tr><th>Title<th>Controllarr<th>MovieLens<th>Criticker<th class="x"></tr>{{range .Waiting}}<tr><td><a href="/taste?q={{.ID}}">{{.Name}}</a> <span class="yr">{{if .Year}}{{.Year}}{{end}}</span><td>{{template "ours" .}}<td>{{template "ml" .}}<td>{{template "crit" .}}<td class="x">{{template "rm" .}}</tr>{{end}}</table></div>{{if not (and .MLIn .CritIn)}}<p class="msg">Sign in to {{if not .MLIn}}MovieLens{{if not .CritIn}} and {{end}}{{end}}{{if not .CritIn}}Criticker{{end}} on <a href="/settings#taste">Settings</a> for their side of it.</p>{{end}}{{end}}
 
 {{if .Done}}<h2>How it did</h2><p class="dim">Right on {{.TasteOK}} of {{len .Done}}. The IMDb score alone: {{.RawOK}}.{{range .Sites}}<br>On the {{.N}} with a {{.Name}} score: {{.Name}} {{.OK}}, Controllarr {{.TasteOK}}, IMDb alone {{.RawOK}}.{{end}}</p>
-<div class="card flush"><table><tr><th>Title<th>Controllarr<th>MovieLens<th>Criticker<th>You</tr>{{range .Done}}<tr><td><a href="/taste?q={{.ID}}">{{.Name}}</a> <span class="yr">{{if .Year}}{{.Year}}{{end}}</span><td>{{template "ours" .}}<td>{{template "ml" .}}<td>{{template "crit" .}}<td><b>{{.Mine}}</b></tr>{{end}}</table></div>{{end}}
-
-<h2>{{if .Rated}}Your ratings{{else}}Will you like a movie?{{end}}</h2>
-{{if not .Rated}}<p class="dim">Controllarr learns it from your own IMDb ratings. On IMDb, open Your ratings, choose Export, and upload the file here.</p>{{end}}
-{{if .Rated}}<p class="dim">Learned from {{.Rated}} ratings. Upload a fresh IMDb export to add new ones.</p>{{end}}
-<div class="card">
-<form method="post" action="/taste" enctype="multipart/form-data"><input type="file" name="file" accept=".csv" aria-label="IMDb export" required><button>Upload</button></form>
+<div class="card flush"><table><tr><th>Title<th>Controllarr<th>MovieLens<th>Criticker<th>You<th class="x"></tr>{{range .Done}}<tr><td><a href="/taste?q={{.ID}}">{{.Name}}</a> <span class="yr">{{if .Year}}{{.Year}}{{end}}</span><td>{{template "ours" .}}<td>{{template "ml" .}}<td>{{template "crit" .}}<td><b>{{.Mine}}</b><td class="x">{{template "rm" .}}</tr>{{end}}</table></div>{{end}}
 </div>
+{{if not .Rated}}<div class="empty"><b>Will you like a movie?</b>Controllarr learns it from your own IMDb ratings. <a href="/settings#taste">Add them in Settings</a>.</div>{{end}}
 </main>
 <script>
-// a lookup or an upload takes a moment: no second click
-document.querySelectorAll("form").forEach(function (f) {
+// a lookup takes a moment: no second click
+document.querySelectorAll("form:not(.rm)").forEach(function (f) {
   f.addEventListener("submit", function () { var b = f.querySelector("button"); setTimeout(function () { b.disabled = true; }); });
+});
+// delete in place: the lists come back without it, its own card goes too
+document.querySelector("main").addEventListener("submit", function (e) {
+  var f = e.target;
+  if (!f.matches(".rm")) return;
+  e.preventDefault();
+  var id = f.elements.id.value, row = f.closest("tr"), card = document.querySelector('.t[data-id="' + id + '"]');
+  if (row) row.style.opacity = .35;
+  fetch("/taste", { method: "POST", body: new URLSearchParams(new FormData(f)) }).then(function (r) {
+    if (!r.ok) throw 0;
+    return r.text();
+  }).then(function (t) {
+    document.getElementById("lists").replaceWith(new DOMParser().parseFromString(t, "text/html").getElementById("lists"));
+    if (card) { card.remove(); document.querySelector(".find input").value = ""; history.replaceState(history.state, "", "/taste"); }
+  }).catch(function () { if (row) row.style.opacity = ""; f.submit(); });
 });
 window.addEventListener("pageshow", function () { document.querySelectorAll("button:disabled").forEach(function (b) { b.disabled = false; }); });
 </script>

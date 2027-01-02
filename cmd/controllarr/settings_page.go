@@ -60,7 +60,7 @@ var settingsParts = []struct{ ID, Name string }{
 	{"calendar", "Calendar"},
 	{"plex", "Plex"},
 	{"cleanup", "Cleanup"},
-	{"taste", "Taste"}, // the sign-ins, which are saved on their own (taste/http.go)
+	{"taste", "Taste"}, // the IMDb ratings and sign-ins, which are saved on their own (taste/http.go)
 	{"seerr", "Seerr"},
 	{"qbit", "qBittorrent"},
 	{"prowlarr", "Prowlarr"},
@@ -246,6 +246,9 @@ main { max-width: 820px; margin: 0 auto; }
 .acc .fx { flex: none; }
 .acc button { border: 0; border-radius: 10px; padding: .45rem 1rem; background: var(--c); color: #14161c; font-size: .88rem; font-weight: 650; cursor: pointer; }
 .acc.in { flex-direction: row; align-items: center; justify-content: flex-end; gap: .9rem; font-size: .88rem; color: #43d492; }
+.acc .up { position: relative; cursor: pointer; } .acc .up input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
+.acc .up span { display: block; border-radius: 10px; padding: .45rem 1rem; background: var(--c); color: #14161c; font-size: .88rem; font-weight: 650; }
+.acc .up input::file-selector-button { cursor: pointer; } .acc .up input:focus-visible + span { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 30%, transparent); }
 .acc button.out { background: none; padding: .2rem 0; color: var(--text-faint); font-weight: 500; }
 .acc button.out:hover { color: var(--text); }
 .acc summary { font-size: .8rem; color: var(--text-faint); cursor: pointer; }
@@ -366,7 +369,12 @@ code { font-size: .74rem; color: var(--text-dim); }
 {{range .Parts}}<section class="part p-{{.ID}}" id="{{.ID}}">
 <header><h2><i></i>{{.Name}}</h2></header>
 <div class="pbody">
-{{if eq .ID "taste"}}{{$t := $.Taste}}<div class="field{{if and $t.Err (eq $t.Site "MovieLens")}} bad{{end}}">
+{{if eq .ID "taste"}}{{$t := $.Taste}}<div class="field{{if and $t.Err (eq $t.Site "IMDb")}} bad{{end}}">
+  <div class="lb">IMDb ratings<span class="help">What Taste learns from. On IMDb, open Your ratings and choose Export.</span></div>
+  <div class="box acc in">{{if $t.Rated}}<span>{{$t.Rated}} ratings</span>{{end}}<label class="up"><input type="file" name="file" form="t-upload" accept=".csv" id="tup"><span>{{if $t.Rated}}Update{{else}}Upload{{end}}</span></label></div>
+  {{if and $t.Err (eq $t.Site "IMDb")}}<div class="msg err">{{$t.Err}}</div>{{end}}
+</div>
+<div class="field{{if and $t.Err (eq $t.Site "MovieLens")}} bad{{end}}">
   <div class="lb">MovieLens<span class="help">The rating it expects from you. Import your IMDb ratings at movielens.org first.</span></div>
   {{if $t.MovieLens}}<div class="box acc in"><span>Signed in</span><button form="t-movielens-out" class="out">Sign out</button></div>
   {{else}}<div class="box acc"><span class="fx"><input type="text" name="user" form="t-movielens" placeholder="Name or email" aria-label="Name or email" autocomplete="username" spellcheck="false" autocapitalize="off" required></span><span class="fx"><input type="password" name="pass" form="t-movielens" placeholder="Password" aria-label="Password" autocomplete="current-password" spellcheck="false" autocapitalize="off" required></span><button form="t-movielens">Sign in</button></div>{{end}}
@@ -397,7 +405,7 @@ code { font-size: .74rem; color: var(--text-dim); }
   <button id="sv">Save</button>
 </div>
 </form>
-<form method="post" action="/settings/taste" id="t-movielens"><input type="hidden" name="do" value="movielens"></form><form method="post" action="/settings/taste" id="t-movielens-out"><input type="hidden" name="do" value="movielens-out"></form><form method="post" action="/settings/taste" id="t-criticker"><input type="hidden" name="do" value="criticker"></form><form method="post" action="/settings/taste" id="t-criticker-out"><input type="hidden" name="do" value="criticker-out"></form><form method="post" action="/settings/taste" id="t-sendlink"><input type="hidden" name="do" value="sendlink"></form><form method="post" action="/settings/taste" id="t-uselink"><input type="hidden" name="do" value="uselink"></form>
+<form method="post" action="/settings/taste" enctype="multipart/form-data" id="t-upload"><input type="hidden" name="do" value="upload"></form><form method="post" action="/settings/taste" id="t-movielens"><input type="hidden" name="do" value="movielens"></form><form method="post" action="/settings/taste" id="t-movielens-out"><input type="hidden" name="do" value="movielens-out"></form><form method="post" action="/settings/taste" id="t-criticker"><input type="hidden" name="do" value="criticker"></form><form method="post" action="/settings/taste" id="t-criticker-out"><input type="hidden" name="do" value="criticker-out"></form><form method="post" action="/settings/taste" id="t-sendlink"><input type="hidden" name="do" value="sendlink"></form><form method="post" action="/settings/taste" id="t-uselink"><input type="hidden" name="do" value="uselink"></form>
 {{if .Overlays}}<form method="post" action="/cleanup/purge-posters" id="purge" onsubmit="return confirm({{printf "Restore the original posters of %d items in Plex and turn off Days-left posters?" .Overlays}})"></form>{{end}}
 <p class="note">Saved in <code>{{if .Path}}{{.Path}}{{else}}settings.json{{end}}</code>{{if not .Path}} (lost on restart: nothing is mounted at /config){{end}}. New links apply after a restart. API keys and the Plex token are set as environment variables.<br>Controllarr {{.Version}}</p>
 </main>
@@ -430,6 +438,10 @@ code { font-size: .74rem; color: var(--text-dim); }
   f.addEventListener("input", update);
   f.addEventListener("change", update);
   update();
+
+  // the IMDb export goes as soon as it is chosen
+  var up = document.getElementById("tup");
+  up.addEventListener("change", function () { if (up.files.length) { up.nextElementSibling.textContent = "Uploading…"; up.form.requestSubmit(); } });
 
   // pickers: the box keeps the names, comma-separated (or the one name); chips
   // show them by their display name and the menu ticks them on and off

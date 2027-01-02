@@ -148,6 +148,45 @@ func buildIndex(path string, keep map[string]bool) (int, error) {
 	return len(ids), os.Rename(path+".new", path)
 }
 
+// updateScores puts the current scores and votes in the titles already there.
+// That is one small file (9 MB); buildIndex downloads all four (640 MB).
+func updateScores(path string) error {
+	now := map[string]string{}
+	if err := eachLine("title.ratings.tsv.gz", func(f []string) {
+		if n, _ := strconv.Atoi(f[2]); n >= minIndex {
+			now[strings.Clone(f[0])] = f[1] + "\t" + f[2]
+		}
+	}); err != nil {
+		return err
+	}
+	if len(now) < 50000 {
+		return fmt.Errorf("IMDb's scores look incomplete: %d titles", len(now))
+	}
+	return rescore(path, now)
+}
+
+func rescore(path string, now map[string]string) error {
+	out, err := os.Create(path + ".new")
+	if err != nil {
+		return err
+	}
+	defer out.Close()
+	w := bufio.NewWriter(out)
+	if err := scanIndex(path, func(l string) {
+		f := strings.Split(l, "\t")
+		if s, ok := now[f[0]]; ok && len(f) == 10 {
+			l = strings.Join(f[:8], "\t") + "\t" + s
+		}
+		w.WriteString(l + "\n")
+	}); err != nil {
+		return err
+	}
+	if err := w.Flush(); err != nil {
+		return err
+	}
+	return os.Rename(path+".new", path)
+}
+
 func parseLine(l string) (t Title, original string) {
 	f := strings.Split(l, "\t")
 	if len(f) < 10 {

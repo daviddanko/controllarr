@@ -49,6 +49,12 @@ func TestCalendarMovies(t *testing.T) {
 	if a.results(&v); len(v.Waiting) != 1 || v.Waiting[0].Taste != c.Taste {
 		t.Errorf("waiting: %+v", v.Waiting)
 	}
+	a.remove("tt0000900")
+	a.Want([]Movie{{"tt0000900", "Good One", 2026}})
+	v = View{}
+	if a.results(&v); len(v.Waiting) != 0 || a.Saved("tt0000900") == nil {
+		t.Error("a deleted one is back on the list, or gone from its calendar card")
+	}
 	// the other one gets its votes
 	b, _ := os.ReadFile(a.path("titles.tsv"))
 	os.WriteFile(a.path("titles.tsv"), []byte(strings.Replace(string(b), "\t60\n", "\t6000\n", 1)), 0o600)
@@ -94,5 +100,16 @@ func TestMovieLensGoesByTheShownNumber(t *testing.T) {
 		if c := (Check{Stars: &stars}); c.MLLikes() != want {
 			t.Errorf("%v shows %s, likes %v", stars, c.MLOutOf10(), c.MLLikes())
 		}
+	}
+}
+
+func TestRescore(t *testing.T) {
+	a := testApp(t)
+	if err := rescore(a.path("titles.tsv"), map[string]string{"tt0000901": "9.1\t2000", "tt9999999": "1.0\t99"}); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := lookup(a.path("titles.tsv"), map[string]bool{"tt0000900": true, "tt0000901": true, "tt9999999": true})
+	if n := got["tt0000901"]; len(got) != 2 || n.IMDb != 9.1 || n.Votes != 2000 || n.Name != "New One" || got["tt0000900"].Votes != 50000 {
+		t.Errorf("%+v", got)
 	}
 }
