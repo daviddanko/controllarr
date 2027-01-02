@@ -245,7 +245,9 @@ main { max-width: 820px; margin: 0 auto; }
 .acc, .acc details[open] { flex-direction: column; align-items: stretch; }
 .acc .fx { flex: none; }
 .acc button { border: 0; border-radius: 10px; padding: .45rem 1rem; background: var(--c); color: #14161c; font-size: .88rem; font-weight: 650; cursor: pointer; }
-.acc.in { flex-direction: row; align-items: center; justify-content: flex-end; gap: .9rem; font-size: .88rem; color: #43d492; }
+.acc.in { flex-direction: row; align-items: center; justify-content: flex-end; gap: .7rem; }
+.acc .ok { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; min-width: 7.6rem; box-sizing: border-box; padding: .28rem .7rem .28rem .55rem; border-radius: 99px; background: rgba(67, 212, 146, .12); color: #7fdfae; font-size: .8rem; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.acc .ok svg { width: .85rem; height: .85rem; flex: none; }
 .acc .up { position: relative; cursor: pointer; } .acc .up input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
 .acc .up span { display: block; border-radius: 10px; padding: .45rem 1rem; background: var(--c); color: #14161c; font-size: .88rem; font-weight: 650; }
 .acc .up input::file-selector-button { cursor: pointer; } .acc .up input:focus-visible + span { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 30%, transparent); }
@@ -372,18 +374,18 @@ code { font-size: .74rem; color: var(--text-dim); }
 <div class="pbody">
 {{if eq .ID "taste"}}{{$t := $.Taste}}<div class="field{{if and $t.Err (eq $t.Site "IMDb")}} bad{{end}}">
   <div class="lb">IMDb ratings<span class="help">What Taste learns from. On IMDb, open Your ratings and choose Export.</span></div>
-  <div class="box acc in">{{if $t.Rated}}<span>{{$t.Rated}} ratings</span>{{end}}<label class="up"><input type="file" name="file" form="t-upload" accept=".csv" id="tup"><span>{{if $t.Rated}}Update{{else}}Upload{{end}}</span></label></div>
+  <div class="box acc in">{{if $t.Rated}}<span class="ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>{{$t.Rated}} ratings</span>{{end}}<label class="up"><input type="file" name="file" form="t-upload" accept=".csv" id="tup"><span>{{if $t.Rated}}Update{{else}}Upload{{end}}</span></label></div>
   {{if and $t.Err (eq $t.Site "IMDb")}}<div class="msg err">{{$t.Err}}</div>{{end}}
 </div>
 <div class="field{{if and $t.Err (eq $t.Site "MovieLens")}} bad{{end}}">
   <div class="lb">MovieLens<span class="help">The rating it expects from you. Import your IMDb ratings at movielens.org first.</span></div>
-  {{if $t.MovieLens}}<div class="box acc in"><span>Signed in</span><button form="t-movielens-out" class="out">Sign out</button></div>
+  {{if $t.MovieLens}}<div class="box acc in"><span class="ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Signed in</span><button form="t-movielens-out" class="out">Sign out</button></div>
   {{else}}<div class="box acc"><span class="fx"><input type="text" name="user" form="t-movielens" placeholder="Name or email" aria-label="Name or email" autocomplete="username" spellcheck="false" autocapitalize="off" required></span><span class="fx"><input type="password" name="pass" form="t-movielens" placeholder="Password" aria-label="Password" autocomplete="current-password" spellcheck="false" autocapitalize="off" required></span><button form="t-movielens">Sign in</button></div>{{end}}
   {{if and $t.Err (eq $t.Site "MovieLens")}}<div class="msg err">{{$t.Err}}</div>{{end}}
 </div>
 <div class="field{{if and $t.Err (eq $t.Site "Criticker")}} bad{{end}}">
   <div class="lb">Criticker<span class="help">The rating it expects from you. Import your IMDb ratings there first.</span></div>
-  {{if $t.Criticker}}<div class="box acc in"><span>Signed in</span><button form="t-criticker-out" class="out">Sign out</button></div>
+  {{if $t.Criticker}}<div class="box acc in"><span class="ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Signed in</span><button form="t-criticker-out" class="out">Sign out</button></div>
   {{else}}<div class="box acc"><span class="fx"><input type="text" name="user" form="t-criticker" placeholder="Name (not email)" aria-label="Name (not email)" autocomplete="username" spellcheck="false" autocapitalize="off" required></span><span class="fx"><input type="password" name="pass" form="t-criticker" placeholder="Password" aria-label="Password" autocomplete="current-password" spellcheck="false" autocapitalize="off" required></span><button form="t-criticker">Sign in</button><details{{if $t.LinkSent}} open{{end}}><summary>No password? Use an email link</summary><span class="fx"><input type="text" name="user" form="t-sendlink" placeholder="Name (not email)" aria-label="Name (not email)" autocomplete="off" spellcheck="false" autocapitalize="off" required></span><button form="t-sendlink">1. Email me a link</button>{{if $t.LinkSent}}<span class="help">Copy the link from the email without opening it.</span>{{end}}<span class="fx"><input type="text" name="link" form="t-uselink" placeholder="Link from the email" aria-label="Link from the email" autocomplete="off" spellcheck="false" autocapitalize="off" required></span><button form="t-uselink">2. Sign in</button></details></div>{{end}}
   {{if and $t.Err (eq $t.Site "Criticker")}}<div class="msg err">{{$t.Err}}</div>{{end}}
 </div>
