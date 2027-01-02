@@ -216,9 +216,9 @@ var tasteTmpl = template.Must(template.New("taste").Funcs(template.FuncMap{"art"
 {{- define "art"}}<span class="ph">{{.Name}}</span>{{with art .Poster}}<img src="{{.}}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">{{end}}{{end}}
 {{- define "tile"}}<div class="tile"><div class="art"><a href="/taste?q={{.ID}}" aria-label="{{.Name}}">{{template "art" .}}</a>{{if not .NoTaste}}<span class="bd {{.Verdict}}">{{.Percent}}%</span>{{end}}{{template "rm" .}}</div>
 <div class="l1" title="{{.Name}}">{{.Name}}</div><div class="l2">{{if .Mine}}<span>You <b class="me">{{.Mine}}</b></span>{{end}}{{if .Stars}}<span>MovieLens <b>{{.MLOutOf10}}</b></span>{{end}}{{if .Criticker}}<span>Criticker <b>{{.CritOutOf10}}</b></span>{{end}}</div></div>{{end}}
-{{- define "card"}}<div class="t{{if .Top}} top{{end}}{{if .Twin}} twin{{end}}" data-id="{{.ID}}"><div class="art">{{template "art" .}}</div><div class="in">
-<div class="hd"><div><div class="name"><a href="https://www.imdb.com/title/{{.ID}}/" target="_blank" rel="noopener noreferrer">{{.Name}}</a> <span class="yr">{{if .Year}}{{.Year}}{{end}}</span></div>
-<div class="dim">{{if .Show}}Show · {{end}}{{if .IMDb}}IMDb {{.IMDb}}{{if .Votes}} · {{.Votes}} votes{{end}}{{else}}No IMDb score yet{{end}}{{if .Early}} · still early, may change{{end}}</div></div>
+{{- define "card"}}<div class="t{{if .Top}} top{{end}}{{if .Twin}} twin{{end}}" data-id="{{.ID}}"><a class="art" href="https://www.imdb.com/title/{{.ID}}/" target="_blank" rel="noopener noreferrer" aria-label="{{.Name}} on IMDb">{{template "art" .}}</a><div class="in">
+<div class="hd"><div><div class="name"><a href="https://www.imdb.com/title/{{.ID}}/" target="_blank" rel="noopener noreferrer">{{.Name}}</a> <span class="yr">{{if .Year}}{{.Year}}{{end}}{{if .Show}} · Show{{end}}</span></div>
+<div class="im">{{if .IMDb}}<b>IMDb</b>{{printf "%.1f" .IMDb}}{{else}}<span>No IMDb score yet</span>{{end}}{{if .Early}}<span>still early, may change</span>{{end}}</div></div>
 {{with .Overall}}<div class="ov {{.Verdict}}">{{with .Verdict}}<b>{{.}}</b>{{end}}<small>{{.Text}}</small></div>{{end}}</div>
 <div class="scs">{{if .NoTaste}}<div class="sc"><small>Chance</small><span class="none">Too few votes yet</span></div>{{else}}<div class="sc {{.Check.Verdict}}"><small>Chance</small><b>{{.Percent}}%</b><i><u style="width:{{.Percent}}%"></u></i></div>{{end}}
 {{if .Stars}}<div class="sc {{if .MLLikes}}Yes{{else}}No{{end}}"><small>MovieLens</small><b>{{.MLOutOf10}}<em>/10</em></b><i><u style="width:{{.MLPercent}}%"></u></i></div>{{else if not (or .Mine .Show)}}<div class="sc"><small>MovieLens</small><span class="none">{{if .MLNote}}{{.MLNote}}{{else if .MLIn}}No data yet{{else}}<a href="/settings#taste">Sign in</a>{{end}}</span></div>{{end}}
@@ -346,7 +346,10 @@ main:has(.t.top) .twin, main:has(.t.top) section:not(:has(.t:not(.twin))) { disp
 .ov { flex: none; text-align: right; margin-right: 2.4rem; } .t.top .ov { margin-right: .4rem; }
 .ov b { display: block; font-size: 2.3rem; font-weight: 700; letter-spacing: -.03em; line-height: 1; } .ov small { display: block; margin-top: .35rem; font-size: .8rem; color: var(--text-dim); }
 .ov.Yes b { color: #43d492; } .ov.Maybe b { color: #ffd166; } .ov.No b { color: #ff8783; }
-.name { font-size: 1.3rem; font-weight: 650; line-height: 1.3; letter-spacing: -.01em; } .name a { text-decoration: none; } .yr { color: var(--text-faint); font-weight: 400; font-size: .75em; }
+.name { font-size: 1.3rem; font-weight: 650; line-height: 1.3; letter-spacing: -.01em; } .name a { text-decoration: none; } .yr { white-space: nowrap; color: var(--text-faint); font-weight: 400; font-size: .75em; }
+.im { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .4rem; margin-top: .3rem; font-size: .9rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.im b { background: #f5c518; color: #14161c; border-radius: 4px; padding: 0 .35rem; font-size: .7rem; font-weight: 800; line-height: 1.6; } .im span { color: var(--text-faint); font-weight: 400; font-size: .85rem; }
+.t > .art img { transition: transform .25s; } .t > .art:hover img { transform: scale(1.03); }
 .scs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.4rem; max-width: 42rem; margin: 1.1rem 0; }
 .sc > small { display: block; font-size: .76rem; color: var(--text-faint); } .sc b { font-size: 1.35rem; font-weight: 650; line-height: 1.35; font-variant-numeric: tabular-nums; }
 .sc em { margin-left: .1rem; font-style: normal; font-size: .75rem; font-weight: 500; color: var(--text-faint); }
