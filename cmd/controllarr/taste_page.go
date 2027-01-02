@@ -1,11 +1,13 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"html/template"
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/controllarr/controllarr/cmd/controllarr/taste"
@@ -84,17 +86,44 @@ func setupTaste() {
 func renderTaste(w http.ResponseWriter, v taste.View) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	if err := tasteTmpl.Execute(w, v); err != nil && !clientGone(err) {
+	if err := tasteTmpl.Execute(w, groupTaste(v)); err != nil && !clientGone(err) {
 		logError("Taste: ERROR rendering page — %v", err)
 	}
 }
 
-var tasteTmpl = template.Must(template.New("taste").Funcs(template.FuncMap{"pct": taste.Percent, "verdict": taste.Verdict}).Parse(`
+type tasteGroup struct {
+	Name string
+	Rows []taste.Row
+}
+
+type tastePage struct {
+	taste.View
+	Groups []tasteGroup // the waiting list, the likeliest first
+}
+
+func groupTaste(v taste.View) tastePage {
+	rows := slices.Clone(v.Waiting)
+	slices.SortStableFunc(rows, func(a, b taste.Row) int { return cmp.Compare(b.Taste, a.Taste) })
+	p := tastePage{View: v}
+	for _, g := range []struct{ verdict, name string }{{"Yes", "You'll like these"}, {"Maybe", "Could go either way"}, {"No", "Probably not"}, {"", "Too early to say"}} {
+		var in []taste.Row
+		for _, r := range rows {
+			if r.NoTaste && g.verdict == "" || !r.NoTaste && r.Verdict() == g.verdict {
+				in = append(in, r)
+			}
+		}
+		if len(in) > 0 {
+			p.Groups = append(p.Groups, tasteGroup{g.name, in})
+		}
+	}
+	return p
+}
+
+var tasteTmpl = template.Must(template.New("taste").Funcs(template.FuncMap{"pct": taste.Percent, "verdict": taste.Verdict, "art": taste.Art}).Parse(`
 {{- define "rm"}}<form class="rm" method="post" action="/taste"><input type="hidden" name="do" value="remove"><input type="hidden" name="id" value="{{.ID}}"><button aria-label="Delete {{.Name}}" title="Delete"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button></form>{{end}}
-{{- define "chance"}}<span class="v {{verdict .}}">{{verdict .}}</span><small>{{pct .}}%</small>{{end}}
-{{- define "ours"}}{{if .NoTaste}}<small class="none">Too early</small>{{else}}{{template "chance" .Taste}}{{end}}{{end}}
-{{- define "crit"}}{{if .Criticker}}<span class="v {{if .CritLikes}}Yes{{else}}No{{end}}">{{if .CritLikes}}Yes{{else}}No{{end}}</span><small>{{.CritOutOf10}}</small>{{else}}<small class="none">No data</small>{{end}}{{end}}
-{{- define "ml"}}{{if .Stars}}<span class="v {{if .MLLikes}}Yes{{else}}No{{end}}">{{if .MLLikes}}Yes{{else}}No{{end}}</span><small>{{.MLOutOf10}}</small>{{else}}<small class="none">No data</small>{{end}}{{end}}<!doctype html>
+{{- define "art"}}<span class="ph">{{.Name}}</span>{{with art .Poster}}<img src="{{.}}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">{{end}}{{end}}
+{{- define "tile"}}<div class="tile"><div class="art"><a href="/taste?q={{.ID}}" aria-label="{{.Name}}">{{template "art" .}}</a>{{if not .NoTaste}}<span class="bd {{.Verdict}}">{{.Percent}}%</span>{{end}}{{template "rm" .}}</div>
+<div class="l1" title="{{.Name}}">{{.Name}}</div><div class="l2">{{if .Mine}}<span>You <b class="me">{{.Mine}}</b></span>{{end}}{{if .Stars}}<span>MovieLens <b>{{.MLOutOf10}}</b></span>{{end}}{{if .Criticker}}<span>Criticker <b>{{.CritOutOf10}}</b></span>{{end}}</div></div>{{end}}<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -142,96 +171,103 @@ button, input { font: inherit; }
 .titles { display: flex; flex-direction: column; gap: .12rem; position: relative; }
 h1 { margin: 0; font-size: 1.05rem; font-weight: 650; letter-spacing: -.01em; }
 h1 a { text-decoration: none; }
-main { max-width: 820px; margin: 0 auto; }
-h2 { margin: 2.2rem 0 .2rem; font-size: 1.02rem; font-weight: 650; }
+.stat { display: flex; gap: 1.5rem; margin-left: auto; }
+.stat div { display: flex; flex-direction: column; align-items: flex-end; }
+.stat b { font-size: 1.05rem; font-weight: 650; letter-spacing: -.01em; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.stat span { font-size: .64rem; color: var(--text-faint); text-transform: uppercase; letter-spacing: .07em; font-weight: 600; }
+main { max-width: 1200px; margin: 0 auto; }
+h2 { font-size: .7rem; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--text-faint); margin: 1.75rem 0 .55rem; padding: 0 .25rem; }
 p { margin: .3rem 0; }
 .dim { color: var(--text-dim); font-size: .85rem; }
-.msg { margin: .8rem 0 0; font-size: .88rem; color: var(--text-dim); }
+.msg { margin: 1rem .25rem 0; font-size: .85rem; color: var(--text-dim); }
 .msg.err { color: var(--err); }
+.key { margin: 1.1rem .25rem 0; font-size: .82rem; color: var(--text-faint); }
+form { margin: 0; }
+button { border: 0; cursor: pointer; }
 
-form { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0; }
-input:not([type=hidden]) {
-  flex: 1 1 11rem; min-width: 0; background: var(--bg); border: 1px solid var(--surface-2); border-radius: 10px; color: var(--text);
-  padding: .5rem .7rem; font-size: .9rem; transition: border-color .12s, box-shadow .12s;
-}
-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
-button { flex: none; background: var(--accent); color: #14161c; border: 0; border-radius: 10px; padding: .5rem 1.1rem; font-weight: 650; font-size: .9rem; cursor: pointer; }
-button:hover { filter: brightness(1.08); }
-button:disabled { opacity: .6; cursor: default; }
-.find input { background: var(--surface); padding: .7rem .9rem; font-size: 1rem; }
+/* the search, like History's and Cleanup's panel at the top */
+.find { display: flex; align-items: center; gap: .6rem; background: var(--surface); border: 1px solid rgba(140, 155, 255, .22); border-radius: 10px; padding: 0 .4rem 0 1rem; transition: border-color .12s; }
+.find:hover, .find:focus-within { border-color: rgba(140, 155, 255, .5); }
+.find svg { width: 1rem; height: 1rem; flex: none; color: var(--accent); }
+.find input { flex: 1; min-width: 0; background: none; border: 0; outline: none; color: var(--text); padding: .65rem 0; font-size: .9rem; }
+.find button { background: none; color: var(--accent); font-weight: 600; font-size: .85rem; padding: .4rem .7rem; border-radius: 8px; white-space: nowrap; }
+.find button:hover { background: rgba(140, 155, 255, .12); } .find button:disabled { opacity: .6; }
+.pop { background: var(--surface); border: 1px solid var(--line-soft); border-radius: 10px; margin-top: .6rem; overflow: hidden; }
+.pick { display: flex; align-items: center; gap: .9rem; padding: .5rem; text-decoration: none; border-top: 1px solid var(--line-soft); font-weight: 600; }
+.pick:first-child { border-top: 0; } .pick:hover { background: rgba(255, 255, 255, .03); }
+.pick .art { width: 2.7rem; flex: none; } .pick .ph { display: none; } .pick small { display: block; color: var(--text-faint); font-weight: 400; font-size: .8rem; }
 
-.card { background: var(--surface); border-radius: 10px; margin-top: .7rem; padding: 1.1rem 1.2rem; }
-.card.flush { padding: 0; }
-.name { font-size: 1.1rem; font-weight: 650; }
-.says { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 1rem; margin: 1rem 0 .3rem; }
-.says h3 { margin: 0 0 .3rem; font-size: .8rem; font-weight: 600; color: var(--text-dim); }
-.says .v { font-size: 1.05rem; padding: .2rem .7rem; }
-.says small { font-size: 1.05rem; font-weight: 650; }
-/* what moved the percentage, up or down */
-.why { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: 1rem; }
-.why span { display: inline-flex; align-items: center; gap: .3rem; padding: .18rem .65rem .18rem .45rem; border-radius: 99px; font-size: .8rem; font-weight: 550; color: var(--text-dim); background: var(--surface-2); }
-.why span::first-letter { text-transform: uppercase; }
-.why svg { width: .95rem; height: .95rem; flex: none; } .why .up svg { color: #43d492; } .why .down svg { color: #ff7f7c; }
+/* posters */
+.art { position: relative; aspect-ratio: 2 / 3; border-radius: 10px; overflow: hidden; background: var(--surface-2); }
+.art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.ph { position: absolute; inset: 0; display: grid; place-items: center; padding: .6rem; text-align: center; font-size: .82rem; font-weight: 600; color: var(--text-faint); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 1.4rem 1rem; }
+.tile { min-width: 0; } .tile .art a { position: absolute; inset: 0; }
+.tile .art img { transition: transform .25s; } .tile .art:hover img { transform: scale(1.03); }
+.tile .l1 { margin-top: .5rem; font-size: .9rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile .l2 { display: flex; flex-wrap: wrap; gap: 0 .7rem; font-size: .76rem; color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.tile .l2 b { font-weight: 650; color: var(--text); } .tile .l2 .me { color: var(--accent); }
+.bd { position: absolute; top: .5rem; right: .5rem; padding: .22rem .55rem; border-radius: 99px; font-size: .74rem; font-weight: 700; line-height: 1.2; color: #14161c; box-shadow: 0 4px 12px rgba(0, 0, 0, .35); font-variant-numeric: tabular-nums; pointer-events: none; }
+.bd.Yes { background: #43d492; } .bd.Maybe { background: #ffd166; } .bd.No { background: #ff6b6b; }
 /* delete */
-.rm { display: block; }
-.rm button { display: grid; place-items: center; width: 1.9rem; height: 1.9rem; margin-left: auto; padding: 0; border-radius: 99px; background: none; color: var(--text-faint); }
-.rm button:hover, .rm button:focus-visible { background: rgba(255, 107, 107, .14); color: var(--err); outline: none; filter: none; }
-.rm svg { width: 1.1rem; height: 1.1rem; }
-.t { position: relative; } .t .name { padding-right: 2rem; } .t > .rm { position: absolute; top: .8rem; right: .8rem; }
-td.x, th.x { width: 2.6rem; padding-left: 0; } td.x { padding-right: .7rem; }
+.rm button { display: grid; place-items: center; width: 1.9rem; height: 1.9rem; padding: 0; border-radius: 99px; background: none; color: var(--text-faint); transition: background .12s, color .12s, opacity .15s; }
+.rm svg { width: 1.05rem; height: 1.05rem; }
+.rm button:hover, .rm button:focus-visible { background: rgba(255, 107, 107, .16); color: var(--err); outline: none; }
+.tile .rm { position: absolute; top: .35rem; left: .35rem; }
+.tile .rm button { background: rgba(20, 22, 28, .78); color: var(--text); opacity: 0; }
+.tile:hover .rm button, .tile .rm button:focus-visible { opacity: 1; } .tile .rm button:hover { background: var(--err); color: #2a0b0b; }
+@media (hover: none) { .tile .rm button { opacity: .85; } }
+
+/* what you searched for */
+.t { position: relative; display: flex; gap: 1.3rem; background: var(--surface); border: 1px solid var(--line-soft); border-radius: 10px; margin-top: .9rem; padding: 1.1rem; }
+.t > .art { width: 9rem; flex: none; align-self: flex-start; box-shadow: 0 10px 30px rgba(0, 0, 0, .45); }
+.t > .in { flex: 1; min-width: 0; align-self: center; } .t > .rm { position: absolute; top: .6rem; right: .6rem; }
+.name { font-size: 1.3rem; font-weight: 650; line-height: 1.3; padding-right: 2rem; letter-spacing: -.01em; } .name a { text-decoration: none; } .yr { color: var(--text-faint); font-weight: 400; font-size: .75em; }
+.scs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.4rem; max-width: 36rem; margin: 1.1rem 0; }
+.sc > small { display: block; font-size: .76rem; color: var(--text-faint); } .sc b { font-size: 1.35rem; font-weight: 650; line-height: 1.35; font-variant-numeric: tabular-nums; }
+.sc em { margin-left: .1rem; font-style: normal; font-size: .75rem; font-weight: 500; color: var(--text-faint); }
+.sc .none { font-size: .85rem; line-height: 1.9rem; color: var(--text-faint); } .sc .none a { color: var(--accent); }
+.sc i { display: block; height: 5px; margin-top: .25rem; border-radius: 9px; background: var(--surface-2); overflow: hidden; } .sc u { display: block; height: 100%; border-radius: 9px; }
+.sc.Yes b { color: #43d492; } .sc.Maybe b { color: #ffd166; } .sc.No b { color: #ff8783; } .sc.Yes u { background: #43d492; } .sc.Maybe u { background: #ffd166; } .sc.No u { background: #ff6b6b; }
+.why { display: flex; flex-wrap: wrap; gap: .4rem; }
+.why span { display: inline-flex; align-items: center; gap: .3rem; padding: .18rem .65rem .18rem .45rem; border-radius: 99px; font-size: .78rem; font-weight: 550; color: var(--text-dim); background: var(--surface-2); }
+.why svg { width: .95rem; height: .95rem; flex: none; } .why .up svg { color: #43d492; } .why .down svg { color: #ff7f7c; }
 .empty { color: var(--text-dim); padding: 3rem 1rem; text-align: center; border: 1px dashed var(--line-soft); border-radius: 10px; font-size: .9rem; }
-.empty b { display: block; margin-bottom: .3rem; color: var(--text); font-size: 1.02rem; } .empty a { color: var(--accent); }
-.pick { display: block; padding: .6rem 1.2rem; text-decoration: none; border-top: 1px solid var(--line-soft); font-weight: 600; }
-.pick:first-child { border-top: 0; }
-.pick small { color: var(--text-faint); font-weight: 400; margin-left: .3rem; }
-
-.v { display: inline-block; min-width: 3.9rem; text-align: center; border-radius: 6px; padding: .08rem .5rem; font-size: .82rem; font-weight: 650; }
-.Yes { background: #1f4a33; color: #8fe3b0; } .Maybe { background: #4d4120; color: #f2d27a; } .No { background: #532a2d; color: #ffaaa8; }
-.v + small { margin-left: .5rem; }
-small { font-size: .82rem; font-variant-numeric: tabular-nums; } small.none { color: var(--text-faint); font-weight: 400; }
-table { width: 100%; border-collapse: collapse; }
-th { text-align: left; font-size: .78rem; font-weight: 600; color: var(--text-faint); padding: .6rem .5rem; }
-td { border-top: 1px solid var(--line-soft); padding: .55rem .5rem; }
-th:first-child, td:first-child { padding-left: 1.2rem; } th:last-child, td:last-child { padding-right: 1.2rem; }
-td:first-child { font-weight: 600; } td a { text-decoration: none; } td a:hover { color: var(--accent); }
-.yr { color: var(--text-faint); font-weight: 400; font-size: .85em; }
-
-@media (max-width: 900px) { html { font-size: 17px; } body { font-size: 16px; } input:not([type=hidden]) { font-size: 16px; } }
+.empty b { display: block; margin-bottom: .3rem; color: var(--text); font-size: 1.02rem; } .empty a, .msg a { color: var(--accent); }
+@media (max-width: 900px) { html { font-size: 17px; } body { font-size: 16px; } .find input { font-size: 16px; } }
 @media (max-width: 640px) {
   body { padding-left: .8rem; padding-right: .8rem; } .topbar { margin-left: -.8rem; margin-right: -.8rem; }
-  th, td { padding-left: .25rem; padding-right: .25rem; } th { font-size: .7rem; }
-  th:first-child, td:first-child { padding-left: .8rem; } th:last-child, td:last-child { padding-right: .6rem; }
-  td:first-child { font-size: .88rem; line-height: 1.35; }
-  /* the number goes under its Yes or No */
-  td .v { display: block; width: max-content; min-width: 3.1rem; padding: .05rem .3rem; font-size: .74rem; }
-  td .v + small { display: block; margin: .1rem 0 0; width: 3.1rem; text-align: center; font-size: .74rem; }
-  td small.none { font-size: .72rem; }
-  td.x, th.x { width: 1.9rem; padding-right: .3rem; }
+  .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem .6rem; }
+  .tile .l1 { font-size: .8rem; margin-top: .35rem; } .tile .l2 { display: block; font-size: .7rem; } .tile .l2 span { display: block; }
+  .tile .rm { top: 0; left: 0; } .tile .rm button { width: 2.1rem; height: 2.1rem; background: none; }
+  .tile .rm svg { width: 1.35rem; height: 1.35rem; padding: .2rem; border-radius: 99px; background: rgba(20, 22, 28, .78); } .bd { top: .4rem; right: .35rem; font-size: .7rem; padding: .2rem .45rem; }
+  .t { gap: .9rem; padding: .8rem; } .t > .art { width: 5.4rem; } .name { font-size: 1.1rem; }
+  .scs { gap: .6rem; margin: .8rem 0; } .sc b { font-size: 1.1rem; } .sc > small { font-size: .68rem; }
 }
 ` + tabbarCSS + `</style>
 </head>
 <body>
 <aside class="side rail navonly">` + railHead("/taste") + `</aside>
-<div class="topbar"><div class="bar"><div class="titles"><h1><a href="/taste">Taste</a></h1></div></div></div>
+<div class="topbar"><div class="bar"><div class="titles"><h1><a href="/taste">Taste</a></h1></div>
+<div class="stat" id="stat">{{if .Waiting}}<div><b>{{len .Waiting}}</b><span>To watch</span></div>{{end}}{{if .Done}}<div><b>{{.TasteOK}} / {{len .Done}}</b><span>Right</span></div>{{end}}</div></div></div>
 <main>
-{{if .Rated}}<form class="find" method="get" action="/taste"><input name="q" value="{{.Q}}" placeholder="IMDb link or title" aria-label="IMDb link or title" autocomplete="off" required><button>Will I like it?</button></form>{{end}}
+{{if .Rated}}<form class="find" method="get" action="/taste"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg><input name="q" value="{{if .T}}{{.T.Name}}{{else}}{{.Q}}{{end}}" placeholder="Movie title or IMDb link" aria-label="Movie title or IMDb link" autocomplete="off" enterkeyhint="search" required><button>Will I like it?</button></form>{{end}}
 {{with .Error}}<p class="msg err" role="alert">{{.}}</p>{{end}}
-{{if .List}}<div class="card flush">{{range .List}}<a class="pick" href="/taste?q={{.ID}}">{{.Name}}<small>{{if .Year}}{{.Year}}{{end}}{{if .IMDb}} · {{.IMDb}}{{end}}</small></a>{{end}}</div>{{end}}
-{{with .T}}<div class="card t" data-id="{{.ID}}">{{if not $.Mine}}{{template "rm" .}}{{end}}<div class="name"><a href="https://www.imdb.com/title/{{.ID}}/" target="_blank" rel="noopener noreferrer" style="text-decoration:none">{{.Name}}</a> <span class="yr">{{if .Year}}{{.Year}}{{end}}</span></div>
-<div class="dim">{{if .IMDb}}IMDb {{.IMDb}} · {{.Votes}} votes{{else}}No IMDb score yet{{end}}</div>
-<div class="says"><div><h3>Chance of a 7 or more</h3>{{if $.Show}}{{template "chance" $.Chance}}{{else}}<small class="none">Too few votes yet</small>{{end}}</div>
-{{with $.Saved}}{{if or .Stars (not $.Mine)}}<div><h3>MovieLens expects</h3>{{if .Stars}}{{template "ml" .}}{{else}}<small class="none">{{if $.MLNote}}{{$.MLNote}}{{else if $.MLIn}}No data yet{{else}}<a href="/settings#taste">Sign in</a>{{end}}</small>{{end}}</div>{{end}}
-{{if or .Criticker (not $.Mine)}}<div><h3>Criticker expects</h3>{{if .Criticker}}{{template "crit" .}}{{else}}<small class="none">{{if $.CritNote}}{{$.CritNote}}{{else if $.CritIn}}No data yet{{else}}<a href="/settings#taste">Sign in</a>{{end}}</small>{{end}}</div>{{end}}{{end}}</div>
-{{if $.Mine}}<p>You gave it <b>{{$.Mine}}</b>. That score was not used here.</p>{{end}}
-{{if $.Early}}<p class="dim">Still early: the IMDb score may change.</p>{{end}}
-{{if $.Why}}<div class="why">{{range $.Why}}<span class="{{if .Up}}up{{else}}down{{end}}">{{if .Up}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>{{else}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7l10 10M17 9v8H9"/></svg>{{end}}{{.What}}</span>{{end}}</div>{{end}}</div>{{end}}
-
-<div id="lists">{{if .Waiting}}<h2>Will you like these?</h2><p class="dim">Yes means you would probably rate it 7 or higher.</p>
-<div class="card flush"><table><tr><th>Title<th>Controllarr<th>MovieLens<th>Criticker<th class="x"></tr>{{range .Waiting}}<tr><td><a href="/taste?q={{.ID}}">{{.Name}}</a> <span class="yr">{{if .Year}}{{.Year}}{{end}}</span><td>{{template "ours" .}}<td>{{template "ml" .}}<td>{{template "crit" .}}<td class="x">{{template "rm" .}}</tr>{{end}}</table></div>{{if not (and .MLIn .CritIn)}}<p class="msg">Sign in to {{if not .MLIn}}MovieLens{{if not .CritIn}} and {{end}}{{end}}{{if not .CritIn}}Criticker{{end}} on <a href="/settings#taste">Settings</a> for their side of it.</p>{{end}}{{end}}
-
-{{if .Done}}<h2>How it did</h2><p class="dim">Right on {{.TasteOK}} of {{len .Done}}. The IMDb score alone: {{.RawOK}}.{{range .Sites}}<br>On the {{.N}} with a {{.Name}} score: {{.Name}} {{.OK}}, Controllarr {{.TasteOK}}, IMDb alone {{.RawOK}}.{{end}}</p>
-<div class="card flush"><table><tr><th>Title<th>Controllarr<th>MovieLens<th>Criticker<th>You<th class="x"></tr>{{range .Done}}<tr><td><a href="/taste?q={{.ID}}">{{.Name}}</a> <span class="yr">{{if .Year}}{{.Year}}{{end}}</span><td>{{template "ours" .}}<td>{{template "ml" .}}<td>{{template "crit" .}}<td><b>{{.Mine}}</b><td class="x">{{template "rm" .}}</tr>{{end}}</table></div>{{end}}
-</div>
+{{if .List}}<div class="pop">{{range .List}}<a class="pick" href="/taste?q={{.ID}}"><span class="art">{{template "art" .}}</span><span>{{.Name}}<small>{{if .Year}}{{.Year}}{{end}}{{if .IMDb}} · IMDb {{.IMDb}}{{end}}</small></span></a>{{end}}</div>{{end}}
+{{with .T}}<div class="t" data-id="{{.ID}}"><div class="art">{{template "art" .}}</div><div class="in">
+<div class="name"><a href="https://www.imdb.com/title/{{.ID}}/" target="_blank" rel="noopener noreferrer">{{.Name}}</a> <span class="yr">{{if .Year}}{{.Year}}{{end}}</span></div>
+<div class="dim">{{if .IMDb}}IMDb {{.IMDb}} · {{.Votes}} votes{{else}}No IMDb score yet{{end}}{{if $.Early}} · still early, may change{{end}}</div>
+<div class="scs">{{if $.Show}}<div class="sc {{verdict $.Chance}}"><small>Chance</small><b>{{pct $.Chance}}%</b><i><u style="width:{{pct $.Chance}}%"></u></i></div>{{else}}<div class="sc"><small>Chance</small><span class="none">Too few votes yet</span></div>{{end}}
+{{with $.Saved}}{{if .Stars}}<div class="sc {{if .MLLikes}}Yes{{else}}No{{end}}"><small>MovieLens</small><b>{{.MLOutOf10}}<em>/10</em></b><i><u style="width:{{.MLPercent}}%"></u></i></div>{{else if not $.Mine}}<div class="sc"><small>MovieLens</small><span class="none">{{if $.MLNote}}{{$.MLNote}}{{else if $.MLIn}}No data yet{{else}}<a href="/settings#taste">Sign in</a>{{end}}</span></div>{{end}}
+{{if .Criticker}}<div class="sc {{if .CritLikes}}Yes{{else}}No{{end}}"><small>Criticker</small><b>{{.CritOutOf10}}<em>/10</em></b><i><u style="width:{{.Criticker}}%"></u></i></div>{{else if not $.Mine}}<div class="sc"><small>Criticker</small><span class="none">{{if $.CritNote}}{{$.CritNote}}{{else if $.CritIn}}No data yet{{else}}<a href="/settings#taste">Sign in</a>{{end}}</span></div>{{end}}{{end}}</div>
+{{if $.Mine}}<p class="dim">You gave it <b>{{$.Mine}}</b>. That score was not used here.</p>{{end}}
+{{if $.Why}}<div class="why">{{range $.Why}}<span class="{{if .Up}}up{{else}}down{{end}}">{{if .Up}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>{{else}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7l10 10M17 9v8H9"/></svg>{{end}}{{.What}}</span>{{end}}</div>{{end}}</div>
+{{if not $.Mine}}{{template "rm" .}}{{end}}</div>{{end}}
+<div id="lists">{{if .Groups}}<p class="key">The percentage is the chance that you would rate it 7 or higher, going by your own IMDb ratings.</p>{{end}}
+{{range .Groups}}<h2>{{.Name}}</h2><div class="grid">{{range .Rows}}{{template "tile" .}}{{end}}</div>{{end}}
+{{if and .Waiting (not (and .MLIn .CritIn))}}<p class="msg">Sign in to {{if not .MLIn}}MovieLens{{if not .CritIn}} and {{end}}{{end}}{{if not .CritIn}}Criticker{{end}} in <a href="/settings#taste">Settings</a> to see what they expect.</p>{{end}}
+{{if .Done}}<h2>How it did</h2><p class="key" style="margin-top:0">Right on {{.TasteOK}} of {{len .Done}}. The IMDb score alone: {{.RawOK}}.{{range .Sites}}<br>On the {{.N}} with a {{.Name}} score: {{.Name}} {{.OK}}, Controllarr {{.TasteOK}}, IMDb alone {{.RawOK}}.{{end}}</p><br>
+<div class="grid">{{range .Done}}{{template "tile" .}}{{end}}</div>{{end}}</div>
 {{if not .Rated}}<div class="empty"><b>Will you like a movie?</b>Controllarr learns it from your own IMDb ratings. <a href="/settings#taste">Add them in Settings</a>.</div>{{end}}
 </main>
 <script>
@@ -244,13 +280,14 @@ document.querySelector("main").addEventListener("submit", function (e) {
   var f = e.target;
   if (!f.matches(".rm")) return;
   e.preventDefault();
-  var id = f.elements.id.value, row = f.closest("tr"), card = document.querySelector('.t[data-id="' + id + '"]');
+  var id = f.elements.id.value, row = f.closest(".tile"), card = document.querySelector('.t[data-id="' + id + '"]');
   if (row) row.style.opacity = .35;
   fetch("/taste", { method: "POST", body: new URLSearchParams(new FormData(f)) }).then(function (r) {
     if (!r.ok) throw 0;
     return r.text();
   }).then(function (t) {
-    document.getElementById("lists").replaceWith(new DOMParser().parseFromString(t, "text/html").getElementById("lists"));
+    var d = new DOMParser().parseFromString(t, "text/html");
+    ["lists", "stat"].forEach(function (k) { document.getElementById(k).replaceWith(d.getElementById(k)); });
     if (card) { card.remove(); document.querySelector(".find input").value = ""; history.replaceState(history.state, "", "/taste"); }
   }).catch(function () { if (row) row.style.opacity = ""; f.submit(); });
 });

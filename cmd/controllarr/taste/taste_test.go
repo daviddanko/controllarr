@@ -77,7 +77,7 @@ func TestCalendarMovies(t *testing.T) {
 	if err := a.look(&v); err != nil {
 		t.Fatal(err)
 	}
-	if a.results(&v); len(v.Waiting) != 1 || v.Waiting[0].Taste != c.Taste {
+	if a.results(&v); len(v.Waiting) != 1 || v.Waiting[0].Taste != c.Taste || v.Chance != c.Taste {
 		t.Errorf("waiting: %+v", v.Waiting)
 	}
 	a.remove("tt0000900")
@@ -108,6 +108,11 @@ func TestScorecard(t *testing.T) {
 	a.results(&v)
 	if len(v.Done) != 1 || v.TasteOK != 1 || v.RawOK != 0 || len(v.Sites) != 1 || v.Sites[0] != (Site{"MovieLens", 1, 0, 1, 0}) {
 		t.Errorf("%+v", v)
+	}
+	movies["tt0000001"] = Title{ID: "tt0000001", Name: "M0", Votes: 9000, IMDb: 7, Poster: "https://image.tmdb.org/t/p/original/x.jpg"}
+	a.predictMissing()
+	if c := a.checks()["tt0000001"]; c.Art() != "https://image.tmdb.org/t/p/w342/x.jpg" || c.Taste != .8 {
+		t.Errorf("a missing poster is added and nothing else: %+v", c)
 	}
 	a.found("tt0000001", nil, func(c *Check) { c.Stars = nil })
 	if a.checks()["tt0000001"].Stars == nil {

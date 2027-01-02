@@ -13,7 +13,7 @@ func TestTastePage(t *testing.T) {
 	row := taste.Row{Check: taste.Check{ID: "tt0000001", Name: "A <b>", Year: 2026, Taste: .45, Stars: &s, Criticker: &c}}
 	w := httptest.NewRecorder()
 	renderTaste(w, taste.View{Rated: 60, Waiting: []taste.Row{row}})
-	for _, want := range []string{"A &lt;b&gt;", "Maybe", "45%", "7.2", "</html>"} {
+	for _, want := range []string{"A &lt;b&gt;", "Could go either way", "45%", "7.2", "</html>"} {
 		if !strings.Contains(w.Body.String(), want) {
 			t.Errorf("no %q", want)
 		}

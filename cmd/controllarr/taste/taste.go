@@ -237,26 +237,36 @@ func (a *App) model(crowd bool) *Model {
 	return a.models[crowd]
 }
 
-// predictMissing asks again about titles that had too few votes before. The app
-// must not be locked.
+// predictMissing asks again about titles that had too few votes before, or have
+// no poster. The app must not be locked.
 func (a *App) predictMissing() {
 	a.mu.Lock()
 	a.checked = time.Now()
 	rated, ids := a.rated(), []string(nil)
 	for id, c := range a.checks() {
-		if c.NoTaste && !rated[id] && (!c.Auto || a.wanted[id]) {
+		if c.Poster == "" && (!c.Auto || rated[id]) || c.NoTaste && !rated[id] && (!c.Auto || a.wanted[id]) {
 			ids = append(ids, id)
 		}
 	}
 	a.mu.Unlock()
 	for _, id := range ids {
-		if t, err := a.source.Movie(id); err == nil && t.Votes >= minVotes {
-			a.mu.Lock()
+		t, err := a.source.Movie(id)
+		if err != nil {
+			continue
+		}
+		a.mu.Lock()
+		if all := a.checks(); all[id].ID != "" && all[id].Poster == "" && t.Poster != "" {
+			c := all[id]
+			c.Poster = t.Poster
+			all[id] = c
+			a.write(all)
+		}
+		if !a.rated()[id] && t.Votes >= minVotes {
 			c := a.newCheck(t)
 			c.Auto = true // changes nothing for one on the list
 			a.save(c)
-			a.mu.Unlock()
 		}
+		a.mu.Unlock()
 	}
 }
 
@@ -495,6 +505,9 @@ func (a *App) look(v *View) error {
 		a.mu.Unlock()
 	}
 	v.Saved = &c
+	if v.Mine == 0 && !c.NoTaste { // the same number as on the list: the first one counts
+		v.Show, v.Chance, v.IMDbOnly = true, c.Taste, c.Raw
+	}
 	return nil
 }
 
@@ -594,6 +607,11 @@ func Percent(f float64) int { return int(f*100 + .5) }
 
 func (c Check) Percent() int { return Percent(c.Taste) }
 
+// Art is the poster's address in the size of a tile; "" when there is none.
+func (c Check) Art() string { return Art(c.Poster) }
+
+func Art(poster string) string { return strings.Replace(poster, "/original/", "/w342/", 1) }
+
 // CritLikes: a Criticker score of 70 is your 7.
 func (c Check) CritLikes() bool { return c.Criticker != nil && *c.Criticker >= liked*10 }
 
@@ -605,6 +623,9 @@ func (c Check) CritOutOf10() string {
 // MLLikes: 3.5 stars is your 7, MovieLens imported your ratings that way. It
 // goes by the rounded number, so two that read 7.0 get the same answer.
 func (c Check) MLLikes() bool { return c.Stars != nil && math.Round(*c.Stars*20) >= liked*10 }
+
+// MLPercent is how long its bar is.
+func (c Check) MLPercent() int { return Percent(*c.Stars / 5) }
 
 // MLOutOf10 shows MovieLens's stars on the same scale.
 func (c Check) MLOutOf10() string { return strconv.FormatFloat(*c.Stars*2, 'f', 1, 64) }
